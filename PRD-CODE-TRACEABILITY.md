@@ -1,3 +1,20 @@
+# Functional closeout crosswalk — 2026-11-19 (current)
+New features are **headless backend capabilities**. No HTML/CSS, Case 360, cockpit or admin UI was changed.
+
+| PRD | New implementation and verification | Limit |
+|---|---|---|
+| VD-02 | core/transaction-intake.js: validated synthetic PO/invoice/receipt/return/IMEI JSON with provenance | No PDF/OCR/browser intake yet |
+| VD-03/04 | core/debit-triggers.js, expanded synthetic domain rules and shared orchestrator; 4 claim types with safety holds | No live vendor agreements |
+| VD-06/08/09/10/14 | core/workflow-runtime.js: straight-through routine path, evidence correction, dispute, escalation, AP mock handover | No real vendor communications, AP clearing or multi-user store |
+| VD-15 | Rule-hold, correction, reassignment, reviewer rationale and immutable source-backed event journal | No new visual twin |
+| VD-16 | core/weighted-productivity.js: APAC/EMEA weighted synthetic volume/AHT/rework/approval modeling | No actual measured productivity |
+| VD-17 | core/agent-personas.js, core/agent-workflow.js, api/agent-personas.js and persona-bound model instructions | No autonomous financial agents or live model acceptance |
+| VD-18 | Seven structured synthetic fixture cases and scripts/rehearse.cjs wired to CI | Seven **headless** journeys; old UI still has 8 browser regression journeys |
+
+**Acceptance evidence:** vendor-debit/tests/EVIDENCE-FUNCTIONAL-CLOSURE-20261119.md. **Owner-deferred:** visual redesign and multi-user persistence/load. **External pending:** live protected OpenRouter, Redis/admin, real rules and demonstration signoff.
+
+---
+
 # Current implementation-to-test coverage — 2026-11-19
 The original PRD v1.1 matrix below is a **historical baseline assessment**, not the current execution truth. Current PRD addenda in §§21–22 and [evidence](vendor-debit/tests/EVIDENCE-MVP-INCREMENT-20261119.md) supersede the specific rows below where new code/tests exist.
 
