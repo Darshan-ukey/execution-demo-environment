@@ -1,3 +1,55 @@
+# Feature Acceptance — frozen PRD v1.1 (active)
+**Authority:** [PRD v1.1](../../PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md), frozen commit `a762fbc1`. **Detailed VD-01–VD-23 feature mapping:** [PRD-CODE-TRACEABILITY.md](../../PRD-CODE-TRACEABILITY.md). **Architecture:** [Consolidated Product Architecture v1.0](../../CONSOLIDATED-PRODUCT-ARCHITECTURE-v1.0.md).
+
+## Completion contract — applies to every VD feature
+A feature can be marked **VERIFIED** only when: (1) implementation and source review committed; (2) named positive, boundary and negative tests executed and PASS; (3) browser test PASS if UI-facing; (4) shared state/trace/control and no-real-posting invariants PASS; (5) dated evidence (commit, CI run, browser/version, test IDs, defects, tester) linked. **BUILT, tests defined, syntax PASS and CI pending are not VERIFIED.** A failing test keeps the feature QA_PENDING/FAILED.
+
+## PRD coverage summary (do not mistake for sign-off)
+- VD-01–VD-18 and VD-21: MVP-1 scope; all PARTIAL or MISSING, none VERIFIED.
+- VD-19, VD-20, VD-22, VD-23: P1; deferred without deleting acceptance obligations.
+- S1–S5: all mandatory; end-to-end tests not yet executed.
+- G0–G5: no gate formally passed; G5 belongs to MVP-2.
+
+## New acceptance IDs — add to test suite and record observed results
+| Test ID | PRD | Positive / negative acceptance | Execution |
+|---|---|---|---|
+| VD01-T01 | VD-01 | Filter cases by APAC/EMEA, country, vendor, claim type, owner, age, state and value; drill into same case | NOT RUN |
+| VD02-T01 | VD-02 | Normalize synthetic PO, invoice, receipt, return and vendor response; reject malformed fields | NOT RUN |
+| VD03-T01 | VD-03 | Detect shortage, eligible return and price discrepancy; cite triggering records | NOT RUN |
+| VD04-T01 | VD-04 | Validate eligibility, identifiers, duplicates, quantities, currency, agreement and calculation boundaries | NOT RUN |
+| VD05-T01 | VD-05 | Create versioned MOCK debit once; repeated issuance with same idempotency key cannot duplicate | NOT RUN |
+| VD06-T01 | VD-06 | Simulate vendor submission, acknowledgment, acceptance, rejection and partial response | NOT RUN |
+| VD07-T01 | VD-07 | IMEI/serial/SKU mismatch investigation with linked source evidence and missing-evidence branch | NOT RUN |
+| VD08-T01 | VD-08 | Correct/resubmit, uphold, evidence request, escalation, cancellation and leave-open path | NOT RUN |
+| VD09-T01 | VD-09 | HITL pauses on conflicts/amounts; reviewer rationale; unauthorized action denied; resume | NOT RUN |
+| VD10-T01 | VD-10 | Export accepted/disputed/open AP package with provenance; no AP clearing | NOT RUN |
+| VD11-T01 | VD-11 | Resolve effective-dated country/vendor/claim/agreement rule; inspect version | NOT RUN |
+| VD12-T01 | VD-12 | Precedence explicit; missing/conflicting rule blocks automated action | NOT RUN |
+| VD13-T01 | VD-13 | Country/vendor assignment, override and reassignment audit | NOT RUN |
+| VD14-T01 | VD-14 | Multi-state transitions, retry/reopen, timeout, partial acceptance, idempotency and recovery | NOT RUN |
+| VD15-T01 | VD-15 | Actual event before/after, rule, evidence, actor, tool/model and uncertainty replay | NOT RUN |
+| VD16-T01 | VD-16 | Weighted productivity/AHT and 52% uplift ≈34.2% hours reduction; AP excluded | NOT RUN |
+| VD17-T01 | VD-17 | Structured AI result, invalid JSON, timeout, no key, outage, prompt injection and fallback | NOT RUN |
+| VD18-T01 | VD-18 | Seed/reset/replay all five scenarios online/offline without inconsistent state | NOT RUN |
+| VD19-T01 | VD-19 | Vendor dispute rate, aging, resolution and repeat causes (P1) | DEFERRED |
+| VD20-T01 | VD-20 | Governed rule editing, validation, promotion and rollback (P1) | DEFERRED |
+| VD21-T01 | VD-21 | Persona switching, owner/approver separation and authorization; synthetic identity clearly labeled | NOT RUN |
+| VD22-T01 | VD-22 | Per-agent provider selection and fallback (P1) | DEFERRED |
+| VD23-T01 | VD-23 | Versioned mock ERP/vendor/AP import-export adapter contract (P1) | DEFERRED |
+| S1-E2E | S1 | Shortage → memo → vendor acceptance → closure → AP handoff | NOT RUN |
+| S2-E2E | S2 | IMEI rejection → evidence → HITL → correction/resubmission or open | NOT RUN |
+| S3-E2E | S3 | Partial acceptance → correct balances → partial AP export | NOT RUN |
+| S4-E2E | S4 | Same trade record → country/vendor rule variation → explainable outcome | NOT RUN |
+| S5-E2E | S5 | Duplicate/missing agreement → block → safe retry/recovery | NOT RUN |
+
+## Cross-feature requirements
+Also execute X01–X10 in `PRD-CODE-TRACEABILITY.md`; evidence must reference exact source version and actual observed outcomes. A failure in shared case/event consistency blocks sign-off for dependent features.
+
+---
+
+## Historical acceptance register (preserved; superseded where conflicting)
+**Historical F01–F11 and T01–T42 remain for traceability.** Some older expected results (e.g. unquantified IMEI approval) conflict with the later no-unsupported-debit control; the frozen PRD and current deterministic safety control take precedence. Reconcile test expectations before running them.
+
 # Feature acceptance matrix — maintained alongside implementation
 A feature is DONE only after code is committed, automated tests pass, browser test passes (where applicable), and evidence is linked. **Implementation is not equivalent to acceptance.**
 
