@@ -66,10 +66,10 @@ test("custom case intake is synthetic-only and stateless",()=>{
  assert.throws(()=>workbench.result("CUSTOM",[],{bad:true}),/INVALID_/);
 });
 test("HTTP GET/POST invoke the canonical engine, reject unsafe actions and support forecast",async()=>{
- const response=()=>{let result={code:null,body:null,headers:{}};return {result,bridge:{setHeader(k,v){result.headers[k]=v;},status(code){result.code=code;return this;},json(body){result.body=body;return this;}}};};
- let x=response();await workbench({method:"GET"},x.bridge);assert.equal(x.result.code,200);assert.equal(x.result.body.cases.length,7);
- x=response();await workbench({method:"POST",body:{key:"S1",actions:[responseEvent()]}},x.bridge);assert.equal(x.result.code,200);assert.equal(x.result.body.status,"AP_HANDED_OVER");
- x=response();await workbench({method:"POST",body:{key:"S1",actions:[{type:"HACK"}]}},x.bridge);assert.equal(x.result.code,422);assert.equal(x.result.body.error,"UNSUPPORTED_ACTION");
- x=response();await workbench({method:"POST",body:{mode:"FORECAST",segments:[{region:"APAC",vendor:"Alpha",type:"SHORTAGE",volume:10,baseline:{intake:35},residual:{intake:20}}]}},x.bridge);assert.equal(x.result.code,200);assert.equal(x.result.body.apExcluded,true);assert.equal(x.result.body.volume,10);
+ const makeRes=()=>{let result={code:null,body:null,headers:{}};return {result,bridge:{setHeader(k,v){result.headers[k]=v;},status(code){result.code=code;return this;},json(body){result.body=body;return this;}}};};
+ let x=makeRes();await workbench({method:"GET"},x.bridge);assert.equal(x.result.code,200);assert.equal(x.result.body.cases.length,7);
+ x=makeRes();await workbench({method:"POST",body:{key:"S1",actions:[responseEvent()]}},x.bridge);assert.equal(x.result.code,200);assert.equal(x.result.body.status,"AP_HANDED_OVER");
+ x=makeRes();await workbench({method:"POST",body:{key:"S1",actions:[{type:"HACK"}]}},x.bridge);assert.equal(x.result.code,422);assert.equal(x.result.body.error,"UNSUPPORTED_ACTION");
+ x=makeRes();await workbench({method:"POST",body:{mode:"FORECAST",segments:[{region:"APAC",vendor:"Alpha",type:"SHORTAGE",volume:10,baseline:{intake:35},residual:{intake:20}}]}},x.bridge);assert.equal(x.result.code,200);assert.equal(x.result.body.apExcluded,true);assert.equal(x.result.body.volume,10);
  function responseEvent(){return response("ACCEPT","VEND-S1-ACCEPT");}
 });
