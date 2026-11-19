@@ -1,3 +1,12 @@
+## CI failure investigation — 2026-11-19
+- [x] Read failed GitHub Actions run 44505121805 and job logs
+- [x] Root cause: 1/23 tests failed in old commit 2eb10d8 because zero-value identifier mismatch expected HUMAN_REVIEW, while corrected control returned HOLD
+- [x] Verify current test source has updated expectation and separate quantified-mismatch HUMAN_REVIEW test (commit a60dcd5)
+- [x] Add browser JavaScript syntax compilation to CI and update Node runtime to 22
+- [ ] Inspect new push-triggered CI run and confirm tests + browser syntax check PASS
+- [ ] Execute interactive browser acceptance scenarios (not covered by Node CI)
+- [ ] Do not declare release VERIFIED until all required gates pass
+
 # Action Checklist
 ## Baseline
 - [x] Owner confirmed: no Vendor Debit agentic prototype has been built; planning only
