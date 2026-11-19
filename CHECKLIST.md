@@ -7,7 +7,8 @@
 - [x] Case and process twin based on actual recorded event transitions, actor, source refs and before/after state; corrected evidence shown alongside preserved original.
 - [x] Named multiagent personas, conditional read-only agent advice and synthetic weighted APAC/EMEA value lab.
 - [x] Native workbench API and Chromium UI journey tests added to CI; legacy 8 Chromium journeys retained.
-- [ ] Final CI/workbench browser screenshots/main merge and Vercel alias readback — close on verified run evidence.
+- [x] Full source QA run #258: **163 native / 7 headless / 18 Chromium** (including phone) passed; evidence artifact retained.
+- [ ] Merge PR #14 and read back the production Vercel alias plus hosted API HTTP response.
 - [ ] Owner experience review and actual Ingram policy threshold/source verification.
 - [ ] Live OpenRouter with replacement key, authenticated/limited gateway and optional shared admin Redis — separate external config gate.
 - [ ] PDF/OCR ingestion, real source systems and secure multi-user persistence — not in this visual demo phase.
