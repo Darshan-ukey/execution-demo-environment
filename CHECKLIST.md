@@ -1,3 +1,13 @@
+## Next P0 increment — VD-13 assignment/routing (2026-11-19)
+- [x] Add deterministic country/vendor routing with exact vendor precedence, country fallback and missing/conflicting assignment HOLD.
+- [x] Add synthetic supervisor-only reassignment with reason, prior owner and history.
+- [x] Show current owner, queue and routing provenance in integrated Case 360.
+- [x] Add seven native routing tests.
+- [ ] Verify native CI + Chromium regression against this new commit; S1–S5 evidence from run #76 applies to the earlier tested commit only.
+- [ ] Extend browser tests to assert queue, override and routing conflict, and capture evidence.
+- [ ] Extend owner/next-action/due-date filters for full VD-01/13 acceptance.
+**Status:** VD-13 PARTIAL / QA PENDING. No production identity or shared-user authorization claimed.
+
 ## Verified S1–S5 scripted QA — 2026-11-19
 - [x] Native Node 22 suite **68/68 PASS**, no failures or skips.
 - [x] Chromium **S1–S5 5/5 PASS**, no browser page errors.
