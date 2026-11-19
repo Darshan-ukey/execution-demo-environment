@@ -1,3 +1,9 @@
+## Control-gap remediation — revalidation and repeated disputes
+- **Changed:** `vendor-debit/core/shared-case-events.js`, `vendor-debit/core/demo-orchestrator.js`, `vendor-debit/demo/mvp1-integrated.html`.
+- **Resubmission invariant:** corrected evidence revision must be revalidated against applicable agreement/rules; prior reviewer approval cannot authorize a later revision; HITL is reopened and must be approved again with rationale. Invalid agreement or incomplete evidence blocks.
+- **Repeat cycle:** rejected resubmission can enter a new correction cycle; revision and correction rationale retained; mock debit is not issued again.
+- **New regression cases:** `scenarios-e2e.test.js` checks stale approval, two cycles, invalid correction; `shared-case-events.test.js` checks resubmission without validation.
+- **Verification:** code committed and inline browser JavaScript syntax checked; Node suite and browser execution not yet verified. **Do not mark S2 or G2 VERIFIED.**
 ## Interactive common-engine checkpoint
 - **Implementation:** `vendor-debit/core/demo-orchestrator.js` and `vendor-debit/demo/mvp1-integrated.html` share the same rule, case/event and money contracts; legacy `mvp1.html` remains for regression.
 - **Automated tests defined:** `vendor-debit/tests/scenarios-e2e.test.js` includes 10 tests: S1 full mock acceptance/AP, S2 IMEI HITL/rejection/correction/resubmission, S3 partial AP, S4 missing evidence/correction, S5 missing/conflicting agreement and safe recovery, duplicate issuance, cockpit, productivity, AP guard.
