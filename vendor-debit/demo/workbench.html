@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102637">
+  <meta name="description" content="Execution Lab — synthetic Ingram vendor debit operations workbench, exception management and event-backed process twin.">
+  <title>Execution Lab · Vendor Debit Workspace</title>
+  <link rel="stylesheet" href="/vendor-debit/demo/workbench.css">
+  <script src="/vendor-debit/demo/workbench.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <a class="brand" href="/" aria-label="Execution Lab home">
+        <span class="brand-symbol"><span></span><span></span><span></span></span>
+        <span class="brand-name"><strong>execution<span class="accent">lab</span></strong><small>PROCESS RUNTIME SANDBOX</small></span>
+      </a>
+      <div class="sidebar-label">WORKSPACE</div>
+      <nav class="main-nav" aria-label="Workspaces">
+        <button class="nav-link active" data-nav="operations"><span class="nav-icon">▦</span>Operations <span class="nav-shortcut">01</span></button>
+        <button class="nav-link" data-nav="exceptions"><span class="nav-icon">◇</span>Exception work <span id="sideExceptionCount" class="sidebar-count">–</span></button>
+        <button class="nav-link" data-nav="twin"><span class="nav-icon">⌁</span>Process twin <span class="nav-shortcut">03</span></button>
+        <button class="nav-link" data-nav="productivity"><span class="nav-icon">▥</span>Productivity lab <span class="nav-shortcut">04</span></button>
+        <button class="nav-link" data-nav="agents"><span class="nav-icon">◎</span>Agent directory <span class="nav-shortcut">05</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="env-card"><span class="env-led"></span><strong>Simulation active</strong><p>Illustrative records and vendor rules only. No ERP or vendor transactions.</p></div>
+        <div class="sidebar-meta">EXECUTION LAB · MVP DEMO<br>CASE STATE: BROWSER SESSION<br>ATLAS ADAPTER: NOT CONNECTED</div>
+      </div>
+    </aside>
+    <div class="shell-content">
+      <header class="topbar">
+        <div class="topbar-title"><div class="breadcrumbs">Execution Lab <span>/</span> Ingram Micro <span>/</span> <strong>Vendor Debit</strong></div><div id="viewHeading">Operations workspace</div></div>
+        <div class="topbar-right">
+          <span class="demo-pill"><span class="demo-dot"></span>SYNTHETIC DATA</span>
+          <label class="role-switch" for="demoRole">Viewing as
+            <select id="demoRole"><option value="operator">Debit processor</option><option value="specialist">Dispute specialist</option><option value="supervisor">Supervisor</option></select>
+          </label>
+        </div>
+      </header>
+      <main id="app" class="main-content" aria-label="Vendor debit operations workspace">
+        <div class="initial-loading"><div class="spinner"></div><h2>Loading executable cases</h2><p>Checking the synthetic case engine and source records.</p></div>
+      </main>
+      <footer class="footer-note">Execution-ready demonstration environment <span>·</span> Not the Atlas knowledge platform <span>·</span> No real financial settlement</footer>
+    </div>
+  </div>
+  <div id="modalHost"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <input id="jsonImport" type="file" accept=".json,application/json" hidden aria-label="Upload synthetic structured case JSON">
+</body>
+</html>
