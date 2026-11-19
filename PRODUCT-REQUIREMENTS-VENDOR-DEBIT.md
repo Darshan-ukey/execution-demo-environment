@@ -1,5 +1,5 @@
 # Product Requirements — Ingram Vendor Debit Demo Instance
-Version: 1.0 | 2026-11-19 | Status: REQUIREMENTS BASELINE — NOT IMPLEMENTED
+Version: 1.1 | 2026-11-19 | Status: MVP PRODUCT REQUIREMENTS BASELINE — NOT IMPLEMENTED
 Owner intent: working synthetic demonstration for Ingram site visit next week; validate on site before presenting rules as Ingram policy.
 
 ## 1. Objective and success
@@ -48,8 +48,8 @@ The workflow must support parallel work, partial acceptance, multiple dispute cy
 | VD-18 | P0 | Demo control | Reset/replay synthetic cases; stable scripted and interactive modes, clear simulation banner |
 | VD-19 | P1 | Vendor performance | Analyze dispute incidence, aging, resolution and repeat causes by vendor/region |
 | VD-20 | P1 | Rule administration | UI to edit/test draft rules and approvals without code changes, with versioning |
-| VD-21 | P1 | Role-based access | Investigator, vendor specialist, supervisor, administrator; role checks for sensitive actions |
-| VD-22 | P1 | Multi-model routing | Assign separate permitted models to extraction, interpretation and drafting; fallback per task |
+| VD-21 | P0 (pilot minimum) | Basic identity and role-aware actions | Named users, investigator/vendor specialist/supervisor/admin roles, ownership and approval authorization; enterprise SSO deferred. Demo may use labeled synthetic personas |
+| VD-22 | P1 | Advanced multi-model routing | Per-agent provider/model configuration and fallbacks; demo P0 uses one centrally configured Gemini-compatible adapter, with ability to add providers later |
 | VD-23 | P1 | Integration adapters | Export/import API contract for future ERP/vendor portal/AP, not live integration |
 
 ## 6. Rule architecture and control requirements
@@ -97,3 +97,73 @@ Gate A: requirement baseline agreed. Gate B: synthetic end-to-end tests pass. Ga
 ## 13. Delivery priority
 Build order: shared data/state and rule model → S1 debit creation → S2 dispute/HITL → S3 partial outcome/AP handover → S4 regional/vendor rule variation → dashboards/productivity → S5 negative controls → tests/rehearsal.
 Explicitly defer real ERP/AP integration, enterprise BPM/RPA, full contract ingestion and Atlas certification. Atlas compatibility remains a later independent workstream.
+
+## 14. MVP product vision and operating personas (2026-11-19 refinement)
+**Product positioning:** Case-centric Vendor Debit Operations Control Tower for a managed-service provider. Target operating scale is 200+ users across APAC and EMEA; the 200+ figure is a planning premise, not a verified active-user count or a claim that the demo supports production concurrency.
+
+The application must function as a single operating workspace for the full Vendor Debit lifecycle, not a disconnected process explorer, chatbot, simulated transaction screen, or dispute-only tool. Each case, including disputes, retains one stable case ID and event/evidence history. Separate operational towers remain identifiable: **Debit Operations** and **Vendor Disputes & Resolution**. AP receives output, but AP reconciliation and settlement remain out of scope.
+
+**Personas:** analyst / debit processor; vendor specialist / dispute investigator; country or vendor queue owner; supervisor / approver; operations manager; product/demo administrator. Maintain explicit originator, current owner, queue, next action, due date and authorization. For the demo, persona-switching is synthetic and clearly labeled; for a controlled multi-user pilot, authenticate named users and enforce action-level role authorization.
+
+## 15. MVP information architecture and product experience
+Six primary workspaces plus preserved V4 process knowledge:
+1. **Operations Control Tower** — regional and vendor views; backlog count/value, aging, SLA risk, dispute incidence, open financial exposure, owner capacity, exception causes, straight-through processing and automation/HITL health. Filters: APAC/EMEA → country, vendor, claim type, assigned owner, queue, status, age and value. Distinguish EMEA higher dispute count from an unverified dispute rate.
+2. **Case 360° / Execution Workbench** — the primary working screen. Unified case header and money position; transaction and line items; linked PO, invoice, receipt, return and agreement references; source/provenance; timeline; debit preparation; vendor response; dispute investigation; operational disposition; handover. Tabs: Overview, Documents, Execution, Disputes, Decisions, Audit. Every action updates the same underlying case and downstream dashboards.
+3. **My Work & HITL** — persona-specific queues and next-best-action cards; tasks needing human evidence, correction, approval, escalation or vendor follow-up; assignment by country/vendor with explicit precedence; reassignment and supervisor override trace; resume after decision; deadline, aging and due-date awareness.
+4. **Digital Twin & Execution Inspector** — both **case execution twin** (actual events/state transitions executed by this prototype, including rule version, model/tool, evidence, reviewer, exception, retries, duration and recovery) and **process twin** (aggregated route/branch frequencies, queue and dwell time, bottlenecks, rework loops and what-if scenarios). Do not depict scripted animations as observed executions.
+5. **Productivity & Value Lab** — by-stage baseline AHT, manual touches, exception/rework/cycle counts, human residual effort, automation coverage, model cost, error/quality and volumes by segment. Weighted APAC/EMEA, vendor, claim-type and case-mix scenarios. Show baseline output per labor hour, future output per labor hour, productivity uplift and its distinct equivalent labor-hour reduction; preserve 52% uplift target without claiming a validated business case.
+6. **Configuration & Governance** — synthetic vendor/country/claim/agreement rule matrix, effective dates and precedence; assignment and escalation policies; agent permissions/model registry; rule status/version; demo scenario reset; data/assumption provenance. P0: view + seeded configuration and bounded scenario switches; P1: governed editing/testing/promotion of rules.
+7. **Process Knowledge (V4 reuse, not rebuilt)** — retain Vendor Debit lifecycle, 55 A5 definitions, narrative rules/exceptions, concepts and site-validation library as reference knowledge. Derive only the executable subset needed for the five demo scenarios. The knowledge explorer is not itself the transaction engine.
+
+**Usability requirements:** case details must always surface *current state, owner, next permitted action, blocker/reason, deadline and claim/accepted/disputed/open balance*. Supervisor drill-down from KPIs to real synthetic cases is required. UI must clearly label MOCK transactions, SYNTHETIC rules and AI suggestions.
+
+## 16. Shared case/event backbone (non-negotiable)
+All modules read the same canonical case store and append-only event journal. A debit action in the engine must change Case 360°, queues, process twin, case twin, financial exposure, AP handover eligibility and productivity measures consistently. No separate pre-scripted state for the visual twin.
+
+Minimum entities and relationships: Case/TradeTransaction, Claim and ClaimLine, VendorResponse, DisputeCycle, SupportingDocument/Evidence, RuleResolution and RuleVersion, Assignment/Queue, HumanTask/Approval, ExecutionStep/AgentCall, CaseEvent, MockERPAction, APHandover and EffortObservation. Link parent/child and related cases where applicable; support case reopen and partial acceptance. Use stable IDs, version/time stamps and explicit UNKNOWN for unresolved facts.
+
+Minimum state dimensions: debit-processing state; vendor-response/dispute state; human-task state; AP-handover state; financial settlement state as **EXTERNAL/UNCONFIRMED** only. Do not collapse operational closure, AP handover and financial settlement into one CLOSED flag. Store monetary fields with currency and preserve claim = accepted + rejected/cancelled + open/disputed (subject to explicit adjustments and version history) using non-double-counting semantics.
+
+**State-machine controls:** permissible event transitions, preconditions, evidence checks, idempotent simulated issuance, retries, partial outcomes, reopen, timeout, pending evidence, unauthorized-action rejection and safe recovery must be tested. The same engine must execute S1–S5.
+
+## 17. Bounded agentic operating design
+P0 logical roles:
+- **Intake/Classification Agent:** interpret supplied synthetic vendor communications and documents; extract structured candidate fields, classify debit or response type; identify missing fields and uncertainty.
+- **Evidence/Matching Assistant:** find available case evidence and summarize document/identifier inconsistencies; deterministic matching remains authoritative.
+- **Dispute Investigation Agent:** investigate vendor rejection or IMEI mismatch against supplied evidence, identify plausible cause and propose action with citations to case records.
+- **Communication Agent:** draft vendor clarifications, evidence requests and resubmission text; messages are not actually transmitted by the MVP.
+
+**Orchestration contract:** workflow state and applicable rules determine which task to execute, whether an agent may be called, what evidence it can read, allowed tools and output schema, who can authorize an action, and the success/failure transition. Agents do not own transitions or finances. LLM outputs must be parsed/validated before use; unsupported assertions and low confidence route to HITL. Deterministic engines own money calculations, agreement effective-date eligibility, document/IMEI equality, duplicate detection, rule precedence, thresholds and action permissions. Failed LLM calls cannot silently change state; deterministic offline replay must work.
+
+**Provider configuration:** initial Gemini-capable adapter permitted if credentials available; OpenRouter and OmniRoute remain optional provider adapters. Locally opened HTML may demonstrate deterministic execution and experimental browser-key AI only with explicitly acknowledged security limitations. For Vercel, LLM calls and secrets remain server-side. P0 requires one working AI-assisted case path *when access is available* and reliable fallback; it does not require four different models, four separate services or a commercial agent framework. Trace provider/model, input references, schema validity, latency, tool use, cost where available and resulting human decision.
+
+## 18. Digital twin, visibility and productivity acceptance
+**Case twin:** for any scenario, inspectors can view a replayable, event-sourced path with event → before-state → rule/control → execution actor/tool → evidence → action → after-state → outcome. Rule failures, retries and HITL pauses visibly alter the path. Log the actual simulated execution rather than a hardcoded flow.
+
+**Process twin:** aggregate *only recorded synthetic-run data*; compare baseline/manual, hybrid and high-automation designs using configurable transaction mix, work times, rule-failure rates, dispute incidence, human review rates, automation-success rates and escalation/rework. Mark forecast inputs vs measurements. Support region/vendor comparison and explain causes of queue and value exposure.
+
+**Productivity definition:** baseline hours = sum by segment and task of transactions × manual effort. Future hours = residual human handling + reviews + rework + supervision/support in scope. Productivity uplift at fixed throughput = baseline hours / future hours − 1. At 52% uplift, equivalent effort reduction = 1 − 1/1.52 ≈ 34.2%. Do not use the 52% target as 52% hours saved. AP effort is excluded.
+
+## 19. Two-stage MVP release and explicit acceptance
+**MVP-1 — Wednesday synthetic demonstration (scope-limited):** one locally runnable demo with realistic seeded synthetic transactions and deterministic execution; optional Gemini agent calls through secure hosted API when enabled; five scenarios S1–S5 working against one engine; Case 360°, operator/HITL actions, simulated debit posting, vendor responses and AP handover, visible event trace, reset/replay, and weighted productivity simulator. No assertion of concurrent 200-user readiness, real vendor email transmission or actual ERP operations. If hosting is selected, the same UI and engine contracts should support Vercel without reworking business logic.
+
+**MVP-2 — Controlled operational pilot:** named-user authentication and role-gated actions, centrally persisted cases/evidence, simultaneous users, basic audit integrity, upload security, approved de-identified operational samples, governed rule changes, queue performance and measured task timings. Enterprise SSO, full integrations, formal resiliency/scale/security certification and production posting are later gates.
+
+**Minimum demonstrations / acceptance tests:**
+- S1 shortage: 100 invoiced, 95 received → verified rule → calculated claim → mock debit → simulated vendor acceptance → AP-ready package.
+- S2 IMEI dispute: vendor rejection → evidence-based mismatch → pending HITL when unresolved → authorized correct/resubmit or leave open; complete trace.
+- S3 partial acceptance: accepted and disputed/open amounts accurate, partial AP handover, no false financial closure.
+- S4 variation: same transaction under different vendor/country/agreement effective-date rules yields justified differences in evidence, owner queue or approval path, with rule version shown.
+- S5 negative control: duplicate or missing/conflicting agreement blocks memo creation; retry cannot create a duplicate; safe corrective action recorded.
+- Human routing and authorization: rule-based queue, approval/rejection/escalation/reassignment, reviewer, rationale and resumption; unauthorized action blocked in pilot.
+- Agent failure: invalid output, model outage or unsupported inference triggers retry/fallback or HITL; no invented financial decisions or skipped control.
+- Shared state: every action updates case, queue, execution trace, financial exposure and relevant KPI/twin views.
+- Productivity: demonstrable weighted case-mix model distinguishing uplift vs effort reduction, assumptions vs measured data and AP exclusion.
+- Audit: stable transaction IDs, source/evidence references, rule/agent versions, before/after state and actor for all state-changing events.
+
+## 20. Development boundaries and readiness gates
+Use V4 as a reference knowledge source; do not claim V4 already implements agent execution. Reuse its lifecycle/stage/task semantics, rule catalogue and exception terminology only after mapping each selected executable task to a typed contract. Preserve source-native versus Atlas crosswalk distinctions.
+
+P0 should not be blocked by full enterprise integrations, BPM/RPA tools, 55 independently executable A5 tasks, all-vendor agreement ingestion, advanced workforce scheduling or Atlas certification. Maintain tool-neutral adapter contracts for later handover to the technology team. No real Ingram policy claims without SITE_CONFIRMED evidence, no sensitive data in cloud LLMs without approval, and no production-readiness claim from simulation.
+
+**Release gates:** G0 requirements reviewed; G1 synthetic common-engine scenario tests; G2 negative and HITL controls; G3 demonstration review; G4 site validation / deltas; G5 controlled-pilot security and multi-user readiness. No gate is considered passed by this requirements document.
