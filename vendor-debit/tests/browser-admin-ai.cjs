@@ -32,16 +32,19 @@ try{
  await admin.goto(origin+"/admin/models.html");
  await admin.locator("#load").click();assert.match(await admin.locator("#status").innerText(),/UNAUTHORIZED/);
  await admin.locator("#token").fill("demo-token");await admin.locator("#load").click();
+ await admin.waitForFunction(()=>document.querySelector("#status")?.textContent.includes("revision 0"));
  assert.match(await admin.locator("#status").innerText(),/revision 0/);
  await admin.locator('[data-field="intake-primary-model"]').fill("demo-gemini");
  await admin.locator('[data-field="intake-fallback-model"]').fill("demo-openrouter");
  await admin.locator('[data-field="intake-fallback-provider"]').selectOption("openrouter");
  await admin.locator("#actor").fill("QA Administrator");await admin.locator("#reason").fill("Synthetic regression model switch");
  await admin.locator("#publish").click();
+ await admin.waitForFunction(()=>document.querySelector("#status")?.textContent.includes("revision 1"));
  assert.match(await admin.locator("#status").innerText(),/revision 1/);
  assert.match(await admin.locator("#history").innerText(),/QA Administrator/);
  assert.equal(store.agents.intake.primary.model,"demo-gemini");assert.equal(store.agents.intake.fallback.provider,"openrouter");
  await admin.locator('[data-test="intake"]').click();
+ await admin.waitForFunction(()=>document.querySelector("#testResult")?.textContent.includes("Synthetic test successful"));
  assert.match(await admin.locator("#testResult").innerText(),/Synthetic test successful/);
  assert.match(await admin.locator('[data-health="intake"]').innerText(),/1 calls/);
  await admin.screenshot({path:path.join(evidence,"admin-models.png"),fullPage:true});assert.deepEqual(errors,[]);
@@ -52,6 +55,7 @@ try{
  await page.goto(origin+"/vendor-debit/demo/mvp1-integrated.html");
  await page.getByRole("button",{name:/^S2 ·/}).click();
  await page.getByRole("button",{name:"Investigate with AI"}).click();
+ await page.waitForFunction(()=>document.querySelector("#aiStatus")?.textContent.includes("AI proposal"));
  assert.match(await page.locator("#aiStatus").innerText(),/AI proposal gemini\/synthetic-model/);
  assert.match(await page.locator("#aiOutput").innerText(),/IMEI source mismatch/);
  assert.equal(await page.locator("#aiOutput img").count(),0);
@@ -67,6 +71,7 @@ try{
  assert.equal(await page.locator("#aiAcknowledge").isDisabled(),true);
  await page.locator("#aiAgent").selectOption("dispute");
  await page.locator("#aiRun").click();
+ await page.waitForFunction(()=>document.querySelector("#aiStatus")?.textContent.includes("Deterministic fallback"));
  assert.match(await page.locator("#aiStatus").innerText(),/Deterministic fallback/);
  assert.equal(await page.locator("#aiAcknowledge").isDisabled(),true);
  await page.screenshot({path:path.join(evidence,"case360-ai-fallback.png"),fullPage:true});
