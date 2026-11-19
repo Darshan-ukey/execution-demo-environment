@@ -1,0 +1,70 @@
+# PRD v1.1 → code → tests traceability
+**Source:** frozen PRD v1.1, commit `a762fbc1`, blob `fc691a9254066eb94e5acbc6802fc8d85f43f5b5`. This matrix is a **coverage assessment**, not executed QA. Paths below are relative to `vendor-debit/` unless otherwise indicated.
+
+**State rules:** MISSING = no implementation; PARTIAL = some code but PRD acceptance not met; DEFERRED P1 = outside MVP-1. **VERIFIED** requires commit + automated PASS + browser PASS where relevant + dated evidence. No row currently meets that gate.
+
+| PRD | Priority | Requirement | Current code / reuse | Coverage | Required tests before VERIFIED |
+|---|---|---|---|---|---|
+| VD-01 | P0 | Operations cockpit | demo/index.html (basic 3-case queue) | PARTIAL | filters by region/country/vendor/type/owner/state/age/value; KPI drill-down |
+| VD-02 | P0 | Intake | demo/index.html (seeded case fields) | PARTIAL | synthetic PO/invoice/receipt/return/response normalization; malformed payload |
+| VD-03 | P0 | Trigger detection | core/case-engine.js (shortage only) | PARTIAL | shortage/return/pricing detection and evidence citations |
+| VD-04 | P0 | Eligibility & calculation | core/case-engine.js (basic checks) | PARTIAL | agreement eligibility, duplicate/IMEI/quantity/price/tolerance and boundary controls |
+| VD-05 | P0 | Debit preparation | core/case-engine.js (draft only) | PARTIAL | versioned mock memo, issuance idempotency, repeated request |
+| VD-06 | P0 | Vendor interaction | not implemented | MISSING | submit/ack/accept/partial/reject and response event tests |
+| VD-07 | P0 | Dispute investigation | basic serialMatch boolean | PARTIAL | document-level IMEI/SKU/PO/invoice/receipt/return evidence reconciliation |
+| VD-08 | P0 | Resolution options | basic approve/reject only | PARTIAL | correct/resubmit/uphold/request evidence/escalate/cancel/leave open |
+| VD-09 | P0 | Human review | core/case-engine.js (basic HITL) | PARTIAL | missing/conflicting evidence, authority, reviewer rationale, resume |
+| VD-10 | P0 | AP handover | demo/index.html (draft export) | PARTIAL | accepted/disputed/open amounts, evidence manifest, handover state, no AP clearing |
+| VD-11 | P0 | Multi-region/vendor configuration | region threshold settings only | PARTIAL | country/vendor/claim/agreement/effective-dated rule versions |
+| VD-12 | P0 | Rule resolution | not implemented | MISSING | precedence, conflict/missing rule HOLD, effective-date boundary |
+| VD-13 | P0 | Assignment/routing | not implemented | MISSING | country/vendor queue precedence, override, reassignment trace |
+| VD-14 | P0 | Workflow/state engine | core/case-engine.js (limited transitions) | PARTIAL | multi-dimensional state, reopen, partial, retry, timeout, idempotency |
+| VD-15 | P0 | Agent/tool trace | demo/index.html (basic trace) | PARTIAL | before/after, model/tool, rule version, evidence, uncertainty, duration |
+| VD-16 | P0 | Productivity measurement | not implemented | MISSING | weighted case mix/AHT/rework and 52% uplift vs 34.2% effort |
+| VD-17 | P0 | Secure AI gateway | api/investigate.js (OpenRouter) | PARTIAL | Gemini-compatible hosted adapter, strict schema, fallback and security |
+| VD-18 | P0 | Demo control | demo/index.html (reset) | PARTIAL | scripted S1–S5 replay, offline restart, simulation labels |
+| VD-19 | P1 | Vendor performance | not implemented | DEFERRED P1 | vendor/region incidence, aging, repeat cause analysis |
+| VD-20 | P1 | Rule administration | basic threshold controls only | DEFERRED P1 | governed edit/test/version/promotion of rules |
+| VD-21 | P0 (pilot minimum) | Basic identity and role-aware actions | synthetic reviewer label only | PARTIAL P0 | named synthetic personas, ownership and role-aware actions; real auth MVP-2 |
+| VD-22 | P1 | Advanced multi-model routing | not implemented | DEFERRED P1 | advanced per-agent model/provider routing |
+| VD-23 | P1 | Integration adapters | draft JSON export only | DEFERRED P1 | versioned ERP/vendor/AP adapter contracts |
+
+## Mandatory common-engine scenario tests
+| Scenario | Required execution | State | Evidence |
+|---|---|---|---|
+| S1 | 100 invoiced / 95 received → rule → claim → mock memo → vendor accepts → operational closure → AP export | NOT RUN / INCOMPLETE | None |
+| S2 | Vendor IMEI rejection → evidence comparison → HITL → authorized correction/resubmission or open disposition | NOT RUN / INCOMPLETE | None |
+| S3 | Partial acceptance → accepted/disputed/open ledger balance → partial AP handover, no false closure | NOT RUN / MISSING | None |
+| S4 | Identical trade transaction, different vendor/country/agreement rules → different evidence/queue/approval with rule version | NOT RUN / MISSING | None |
+| S5 | Duplicate memo or missing/conflicting agreement blocks; retry idempotent; correction trace | NOT RUN / MISSING | None |
+
+## Cross-feature integration and negative test requirements
+- **X01:** Every state-changing event updates Case 360°, queues, exposure, execution inspector, twin and KPI consistently.
+- **X02:** Every case shows current owner, next permitted action, blocker, due date and claim/accepted/disputed/open amounts.
+- **X03:** Reviewer authorization, unauthorized approval, reassignment and escalation; synthetic persona labels for MVP-1.
+- **X04:** Invalid LLM JSON, outage, timeout, unsupported claims and prompt injection do not mutate money or bypass policy.
+- **X05:** Retry/replay/reopen, duplicate request and browser reload do not double issue or double count.
+- **X06:** Money reconciliation across currencies and partial outcomes; settlement remains EXTERNAL/UNCONFIRMED.
+- **X07:** Source provenance distinguishes SYNTHETIC, ASSUMED, DOCUMENTED_REFERENCE and SITE_CONFIRMED.
+- **X08:** Offline execution, reset, stable seeded data, trace export and demo-machine browser test.
+- **X09:** Weighted productivity calculations and 52% uplift vs ~34.2% hours reduction, excluding AP.
+- **X10:** Tampered localStorage cannot create valid approval, debit or AP output; production storage/auth is MVP-2.
+
+## Release gates
+| Gate | Required evidence | Status |
+|---|---|---|
+| G0 | Frozen PRD review and mapping | MAPPED; formal owner sign-off not recorded |
+| G1 | S1–S5 automated + browser execution from one engine | NOT PASSED |
+| G2 | Negative controls, HITL, permission and fallback | NOT PASSED |
+| G3 | Target laptop demo rehearsal and recorded defects | NOT PASSED |
+| G4 | Site facts, rules, ownership and assumptions reconciled | NOT PASSED |
+| G5 | Auth, shared persistence, security and multi-user pilot evidence | DEFERRED MVP-2 |
+
+## Evidence log (append, do not overwrite)
+| Date | Commit | Test | Result | Evidence |
+|---|---|---|---|---|
+| 2026-11-19 | `44505121805` (Actions run ID) | Historical Node CI | FAIL (outdated expectation) | [Failed run](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44505121805) |
+| 2026-11-19 | v0.8 commits | Inline JS syntax compilation during development | PASS (syntax only) | Development check; not browser QA |
+| Pending | latest | All automated and interactive acceptance | NOT VERIFIED | Attach CI URL, browser/version, tester, timestamps and artifacts |
+
+**Change discipline:** Preserve F01–F11 and T01–T42 as historical test IDs in `vendor-debit/tests/FEATURE-ACCEPTANCE.md`; map new tests to VD IDs, not a parallel independent product backlog.
