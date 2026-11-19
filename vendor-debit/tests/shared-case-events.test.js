@@ -16,5 +16,7 @@ test("events contain immutable before/after snapshots",()=>{const a=createCase("
 test("missing actor and key rejected",()=>{const r=createCase("X",1);assert.throws(()=>applyEvent(r,{type:"INTAKE",key:"k"}));assert.throws(()=>applyEvent(r,{type:"INTAKE",actor:"a"}))});
 
 test("review approval without authorization is blocked",()=>{let r=createCase("X",100);r=advance(r,"OPEN_REVIEW","review");assert.throws(()=>advance(r,"APPROVE_REVIEW","unauthorized"))});
-test("vendor rejection can enter correction and resubmission",()=>{let r=issued();r=advance(r,"SUBMIT_MOCK_VENDOR","send");r=advance(r,"VENDOR_REJECT","reject");r=advance(r,"REQUEST_CORRECTION","correct");r=advance(r,"RESUBMIT_MOCK","resend");assert.equal(r.state.vendor,"SUBMITTED_MOCK")});
+test("vendor rejection can enter correction and resubmission",()=>{let r=issued();r=advance(r,"SUBMIT_MOCK_VENDOR","send");r=advance(r,"VENDOR_REJECT","reject");r=advance(r,"REQUEST_CORRECTION","correct");r=advance(r,"RESUBMIT_MOCK","resend",{revalidated:true});assert.equal(r.state.vendor,"SUBMITTED_MOCK")});
 test("unquantified mock debit cannot issue",()=>{let r=createCase("X",0);r=advance(r,"INTAKE","i");r=advance(r,"VALIDATE","v");assert.throws(()=>advance(r,"ISSUE_MOCK_DEBIT","issue",{authorized:true}))});
+
+test("resubmission without explicit revalidation is rejected",()=>{let r=issued();r=advance(r,"SUBMIT_MOCK_VENDOR","send");r=advance(r,"VENDOR_REJECT","reject");r=advance(r,"REQUEST_CORRECTION","correct");assert.throws(()=>advance(r,"RESUBMIT_MOCK","resend"),/Revalidation required/)});
