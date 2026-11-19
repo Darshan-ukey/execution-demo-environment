@@ -33,6 +33,17 @@ All tests are specified; do not mark PASS until the corresponding run has been i
 ## v0.4 architecture note
 `vendor-debit/core/case-engine.js` is a standalone reusable deterministic module, currently **not yet wired to the HTML UI**. Its automated tests are defined in `vendor-debit/tests/case-engine.test.js`. This separation is intentional until UI integration and regression QA.
 
+## v0.6 additional acceptance cases
+- F09-T25: Change APAC threshold; reload; value persists for APAC only.
+- F09-T26: Change EMEA threshold; reload; value persists for EMEA only.
+- F08-T27: Mark invoice missing; reload; missing state persists; case must HOLD.
+- F08-T28: Restore reference defaults; original synthetic evidence and thresholds return.
+- F02-T29: IMEI mismatch with zero quantified debit: HOLD, not draft, even if reviewer would approve.
+- F02-T30: IMEI mismatch with quantified debit: human review required.
+- F10-T31: Browser storage disabled: workflow remains usable without persistence.
+- F10-T32: Malformed local storage: ignored safely, reference defaults used.
+**Execution and sign-off remain pending.**
+
 ## Release gate
 - **Code gate:** repository commit and source review
 - **Logic gate:** automated unit tests and negative tests executed and passing
