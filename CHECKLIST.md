@@ -1,3 +1,10 @@
+## Native execution evidence — 2026-11-19
+- **PASS:** GitHub Actions run [#64](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44516900442) executed Node 22 `npm test`: **68 passed / 0 failed / 0 skipped**.
+- **BLOCKED:** first Chromium run could not install Playwright on unsupported Ubuntu 26.04; browser scenarios did not execute and no screenshot artifact exists for run #64.
+- **FIX:** pin runner to Ubuntu 24.04; browser retry [run #68](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44516991453), [PR #2](https://github.com/Darshan-ukey/execution-demo-environment/pull/2).
+- **Status:** native Node gate PASS; browser gate remains pending until actual scenario results and screenshots are reviewed. S1–S5 full VERIFIED remains withheld.
+- **Evidence authority:** [EVIDENCE-S1-S5-20261119.md](vendor-debit/tests/EVIDENCE-S1-S5-20261119.md).
+
 ## Executed QA checkpoint — 2026-11-19
 - [x] Execute **38/38** retrieved JavaScript test definitions in isolated compatibility harness: 15 shared-event, 10 domain-rule and 13 S1–S5 orchestration tests; **0 failures**.
 - [x] Publish reproducible test evidence and limitations: [EVIDENCE-S1-S5-20261119.md](vendor-debit/tests/EVIDENCE-S1-S5-20261119.md).
