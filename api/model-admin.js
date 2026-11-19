@@ -19,5 +19,24 @@ table.insert(old.history,1,{revision=old.revision,actor=ARGV[3],reason=ARGV[4],a
 while #old.history>50 do table.remove(old.history) end
 redis.call('SET',KEY,cjson.encode(old))
 return old.revision`;const result=await redis(["EVAL",script,"1",KEY,String(expected),JSON.stringify({agents}),String(actor).slice(0,120),String(reason),new Date().toISOString()],env,fetchImpl);if(result===-1)throw Error("REVISION_CONFLICT");return {revision:result};}
-async function handler(req,res){res.setHeader("Cache-Control","no-store");if(!authorized(req))return res.status(401).json({error:"UNAUTHORIZED"});try{if(req.method==="GET")return res.status(200).json(await read());if(req.method==="PUT"){const {revision,agents,actor,reason}=req.body||{};return res.status(200).json(await publish(revision,agents,actor,reason));}return res.status(405).json({error:"METHOD_NOT_ALLOWED"});}catch(e){return res.status(e.message==="REVISION_CONFLICT"?409:e.message.startsWith("INVALID")?400:503).json({error:e.message});}}
-module.exports=handler;Object.assign(module.exports,{authorized,validateConfig,read,publish,configured,redis});
+async function recordHealth(agent,provider,model,ok,latencyMs,env=process.env,fetchImpl=fetch){
+ if(!["intake","evidence","dispute","communication"].includes(agent))throw Error("INVALID_AGENT");
+ const script=`local raw=redis.call("GET",KEY)
+ local data=raw and cjson.decode(raw) or {revision=0,history={},health={}}
+ data.health=data.health or {}
+ local a=ARGV[1]
+ local h=data.health[a] or {calls=0,success=0,failures=0}
+ h.calls=h.calls+1
+ if ARGV[4]=="1" then h.success=h.success+1 else h.failures=h.failures+1 end
+ h.lastProvider=ARGV[2]
+ h.lastModel=ARGV[3]
+ h.lastStatus=ARGV[4]=="1" and "SUCCESS" or "FAILED"
+ h.lastLatencyMs=tonumber(ARGV[5])
+ h.updatedAt=ARGV[6]
+ data.health[a]=h
+ redis.call("SET",KEY,cjson.encode(data))
+ return h.calls`;
+ return redis(["EVAL",script,"1",KEY,agent,provider,model,ok?"1":"0",String(Math.max(0,Math.round(latencyMs))),new Date().toISOString()],env,fetchImpl);
+}
+async function handler(req,res){res.setHeader("Cache-Control","no-store");if(!authorized(req))return res.status(401).json({error:"UNAUTHORIZED"});try{if(req.method==="GET")return res.status(200).json(await read());if(req.method==="PUT"){const {revision,agents,actor,reason}=req.body||{};return res.status(200).json(await publish(revision,agents,actor,reason));}if(req.method==="POST"){if(req.body?.action!=="TEST"||!["intake","evidence","dispute","communication"].includes(req.body?.agent))return res.status(400).json({error:"INVALID_TEST"});const gateway=require("./agents");const result=await gateway.invoke(req.body.agent,"SYNTHETIC QA fixture: purchase order quantity 100, received quantity 95; source receipt and invoice disagreement. Report uncertainty; do not post any debit.");return res.status(200).json(result);}return res.status(405).json({error:"METHOD_NOT_ALLOWED"});}catch(e){return res.status(e.message==="REVISION_CONFLICT"?409:e.message.startsWith("INVALID")?400:503).json({error:e.message});}}
+module.exports=handler;Object.assign(module.exports,{authorized,validateConfig,read,publish,recordHealth,configured,redis});
