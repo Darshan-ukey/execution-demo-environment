@@ -10,13 +10,20 @@
 
 ## Gate 1 — common engine and five mandatory journeys
 - [x] Reuse existing deterministic `case-engine.js` and offline HTML; preserve tested controls
-- [ ] Introduce shared case/event schema with separate debit, dispute, HITL, AP and external-settlement states (VD-14/15)
+- [ ] Integrate shared case/event schema with UI and legacy rule engine; initial standalone module implemented (VD-14/15)
 - [ ] S1: full mock shortage debit → vendor acceptance → AP handoff (VD-02–06/10)
 - [ ] S2: vendor IMEI rejection → investigation → HITL → resubmit/open (VD-07–09)
 - [ ] S3: partial acceptance, financial balance invariants, partial AP handover (VD-06/10/14)
 - [ ] S4: vendor-country-agreement effective-date rules, precedence and routing (VD-11–13)
 - [ ] S5: duplicate issuance and missing/conflicting agreement controls with recovery (VD-04/05/12/14)
 - [ ] Automated positive/negative tests PASS for all S1–S5 with CI URL and commit
+
+### Current implementation checkpoint
+- [x] Add `vendor-debit/core/shared-case-events.js` with debit/vendor/human/AP/external settlement dimensions, mock issuance idempotency, vendor acceptance/partial outcome and event before/after
+- [x] Add 11 automated test definitions for shared event backbone
+- [ ] Run new and existing Node tests in CI; inspect pass/fail and attach run URL
+- [ ] Connect event backbone to authoritative eligibility rules and current browser Case 360°; no duplicate independent state
+- [ ] Extend event backbone for vendor rejection, dispute cycle, correction/resubmission, reviewer authorization and balance adjustments
 
 ## Gate 2 — MVP workspaces and visibility
 - [ ] Operations cockpit with region/vendor/country/owner/status/value/aging filters and KPI drill-down (VD-01)
