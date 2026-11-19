@@ -1,3 +1,6 @@
+## Executed engine QA evidence (2026-11-19)
+38/38 retrieved JavaScript test definitions passed in an isolated compatibility harness (15 event + 10 rule + 13 orchestration); see [execution evidence](vendor-debit/tests/EVIDENCE-S1-S5-20261119.md). This is **not** native Node CI or browser acceptance. S1–S5 remain QA_PENDING and G1/G2/G3 remain OPEN.
+
 # PRD v1.1 → code → tests traceability
 **Source:** frozen PRD v1.1, commit `a762fbc1`, blob `fc691a9254066eb94e5acbc6802fc8d85f43f5b5`. This matrix is a **coverage assessment**, not executed QA. Paths below are relative to `vendor-debit/` unless otherwise indicated.
 
