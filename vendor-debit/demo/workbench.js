@@ -98,7 +98,9 @@ function caseOverview(c){
 }
 function caseDocuments(c){
  let rows=c.documents.map(d=>{
-  let val=JSON.stringify(d.fields||{});return '<tr><td class="strong">'+esc(d.type)+'</td><td>'+esc(d.ref||"Required — not supplied")+'</td><td class="'+(d.present?"good":"bad")+'">'+(d.present?"Available":"Missing")+'</td><td>'+esc(val.length>130?val.slice(0,127)+"…":val)+'</td></tr>';
+  let val=JSON.stringify(d.fields||{}),current=d.currentFields?'<div class="tiny" style="margin-top:6px;color:#147b74">Current reviewed revision: '+esc(JSON.stringify(d.currentFields))+'</div>':"";
+  const state=d.present?(d.provenance==="SYNTHETIC_CORRECTION"?"Simulated addition":"Available"):"Missing";
+  return '<tr><td class="strong">'+esc(d.type)+'</td><td>'+esc(d.ref||"Required — not supplied")+'</td><td class="'+(d.present?"good":"bad")+'">'+state+'</td><td>'+esc(val.length>130?val.slice(0,127)+"…":val)+current+'</td></tr>';
  }).join("");
  let idRow=c.identifiers?'<h3 style="margin:20px 0 10px">Identifier comparison</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Vendor IMEI</th><th>Return IMEI</th><th>Device reference</th><th>Comparison</th></tr></thead><tbody><tr><td>'+esc(c.identifiers.vendorIMEI||"Missing")+'</td><td>'+esc(c.identifiers.returnIMEI||"Missing")+'</td><td>'+esc(c.identifiers.deviceIMEI||"Missing")+'</td><td class="'+(c.identifiers.vendorIMEI===c.identifiers.deviceIMEI&&c.identifiers.returnIMEI===c.identifiers.deviceIMEI?"good":"bad")+'">'+(c.identifiers.vendorIMEI===c.identifiers.deviceIMEI&&c.identifiers.returnIMEI===c.identifiers.deviceIMEI?"Matches":"Mismatch / verification required")+'</td></tr></tbody></table></div>':"";
  return '<div class="tab-content"><p class="muted" style="font-size:11px">All documents below are synthetic structured records, not scanned files or verified Ingram sources. Missing required evidence is shown explicitly.</p><div class="table-wrap"><table class="data-table"><thead><tr><th>Source type</th><th>Source reference</th><th>Status</th><th>Extracted fields</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+idRow+'</div>';
@@ -197,7 +199,7 @@ function openModal(code){
  if(isVendor){
   title=code==="ACCEPT"?"Record vendor acceptance":code==="REJECT"?"Record vendor rejection":"Record partial acceptance";
   explain="This is a simulated vendor outcome. Provide a source reference; no actual vendor is contacted.";
-  fields='<div class="form-row"><label for="responseRef">Vendor response reference</label><input id="responseRef" name="reference" required maxlength="120" pattern="[-A-Za-z0-9_./]{3,120}" value="'+esc("SIM-"+c.key+"-RESPONSE-"+((state.actions[c.key]||[]).length+1))+'"></div>';
+  fields='<div class="form-row"><label for="responseRef">Vendor response reference</label><input id="responseRef" name="reference" required maxlength="120" pattern=".{3,120}" value="'+esc("SIM-"+c.key+"-RESPONSE-"+((state.actions[c.key]||[]).length+1))+'"></div>';
   if(code==="PARTIAL")fields+='<div class="form-row"><label for="acceptedValue">Accepted amount ('+esc(c.money.currency)+')</label><input id="acceptedValue" name="accepted" type="number" step="0.01" min="0.01" max="'+esc((c.money.claimMinor/100).toFixed(2))+'" value="'+esc((c.money.claimMinor*.4/100).toFixed(2))+'" required><small>Unaccepted amount stays open; no financial settlement is claimed.</small></div>';
  }else if(isReview){
   title=code==="SUP_APPROVE"?"Approve exception":"Reject exception";
@@ -256,6 +258,7 @@ async function importJSON(file){
  state.batches.CUSTOM=batch;state.actions.CUSTOM=[];state.cases.CUSTOM=result;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Synthetic structured case imported. This browser session is not persisted.");
 }
 async function handleAction(code){
+ if(code==="RETRY"){location.reload();return;}
  const c=getCase();
  if(["ACCEPT","REJECT","PARTIAL","SUP_APPROVE","SUP_REJECT","ADD_CONFIRMATION","RECONCILE_IMEI","FIX_AGREEMENT","REASSIGN","RESET_ALL"].includes(code)){openModal(code);return;}
  if(code==="RESET_CASE"){
@@ -275,7 +278,7 @@ async function handleAction(code){
 async function boot(){
  try{
   const data=await request("/api/workbench");state.cases=Object.fromEntries(data.cases.map(c=>[c.key,c]));state.order=data.cases.map(c=>c.key);state.personas=data.personas;state.selected=state.cases.S1?"S1":state.order[0];render();
- }catch(e){root.innerHTML='<div class="card empty-state"><div class="empty-icon">◇</div><h3>Unable to open the case workspace</h3><p>'+esc(e.message)+'</p><p>The demo requires the connected server-side workflow API.</p><button class="outline" onclick="location.reload()">Retry connection</button></div>';}
+ }catch(e){root.innerHTML='<div class="card empty-state"><div class="empty-icon">◇</div><h3>Unable to open the case workspace</h3><p>'+esc(e.message)+'</p><p>The demo requires the connected server-side workflow API.</p><button class="outline" data-action="RETRY">Retry connection</button></div>';}
 }
 document.addEventListener("click",event=>{
  const nav=event.target.closest("[data-nav]");if(nav){state.page=nav.dataset.nav;state.eventIndex=null;state.forecast=null;render();return;}
