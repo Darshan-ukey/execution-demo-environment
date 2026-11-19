@@ -1,0 +1,17 @@
+const test=require("node:test");const assert=require("node:assert/strict");const {evaluate,newCase,transition,validateEvidence}=require("../core/case-engine");
+const base={id:"VD-1",region:"APAC",vendor:"Synthetic Vendor",ordered:100,invoiced:100,received:95,unitPrice:50,serialMatch:true};
+const evidence=["po","invoice","goodsReceipt"].map(type=>({type,present:true,reference:"SYNTHETIC"}));
+test("normal shortage can draft, never post",()=>{let r=newCase(base,evidence);r=transition(r,"ASSESS","system");assert.equal(r.state,"READY_TO_DRAFT");r=transition(r,"PREPARE_DRAFT","system");assert.equal(r.output.amount,250);assert.equal(r.output.postingStatus,"NOT_POSTED")});
+test("missing evidence blocks draft",()=>{let r=transition(newCase(base,evidence.slice(0,2)),"ASSESS","system");assert.equal(r.state,"HOLD");assert.throws(()=>transition(r,"PREPARE_DRAFT","system"))});
+test("identifier mismatch needs human approval",()=>{let r=transition(newCase({...base,serialMatch:false},evidence),"ASSESS","system");assert.equal(r.state,"AWAITING_REVIEW");assert.throws(()=>transition(r,"PREPARE_DRAFT","system"));r=transition(r,"APPROVE","Reviewer A");r=transition(r,"PREPARE_DRAFT","system");assert.equal(r.state,"DRAFTED")});
+test("reject is terminal for draft",()=>{let r=transition(newCase({...base,serialMatch:false},evidence),"ASSESS","system");r=transition(r,"REJECT","Reviewer A");assert.equal(r.state,"REJECTED");assert.throws(()=>transition(r,"PREPARE_DRAFT","system"))});
+test("high value escalates at threshold",()=>{const result=evaluate({...base,received:10},{approvalThreshold:2000},evidence);assert.equal(result.decision,"HUMAN_REVIEW")});
+test("threshold exact boundary does not escalate",()=>{const result=evaluate({...base,received:60},{approvalThreshold:2000},evidence);assert.equal(result.decision,"DRAFT_ONLY")});
+test("no debit basis blocks",()=>{assert.equal(evaluate({...base,received:100},{},evidence).decision,"HOLD")});
+test("negative variance blocks",()=>{assert.equal(evaluate({...base,received:101},{},evidence).decision,"HOLD")});
+test("over invoiced requires review",()=>{assert.ok(evaluate({...base,ordered:90},{},evidence).findings.includes("OVER_INVOICED"))});
+test("invalid quantities rejected",()=>{assert.throws(()=>evaluate({...base,received:-1},{},evidence))});
+test("malformed evidence rejected",()=>{assert.throws(()=>validateEvidence({type:"unknown",present:true}))});
+test("review cannot occur without pending HITL",()=>{assert.throws(()=>transition(newCase(base,evidence),"APPROVE","Reviewer A"))});
+test("draft cannot be repeated",()=>{let r=transition(newCase(base,evidence),"ASSESS","system");r=transition(r,"PREPARE_DRAFT","system");assert.throws(()=>transition(r,"PREPARE_DRAFT","system"))});
+test("sequence is append only in returned record",()=>{const r=newCase(base,evidence);const n=transition(r,"ASSESS","system");assert.equal(r.history.length,0);assert.equal(n.history[0].sequence,1)});
