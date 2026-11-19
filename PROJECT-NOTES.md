@@ -1,8 +1,11 @@
 # Project Notes — Context Preservation
 Recorded 2026-11-19. This repository is deliberately independent of the Atlas product repository.
 
+## Status correction (owner confirmed 2026-11-19)
+**Vendor Debit agentic development has NOT started.** All agent roles, rules, mock ERP, workflow scenarios, UI, integrations, tests and demonstrations remain to be designed and built. Prior conversations established approach and requirements only. Do not infer implementation from references to learning-studio versions.
+
 ## Ingram deadline and scope
-The user will visit Ingram next week and wants a working Vendor Debit agentic demonstration. Before the visit, assemble a prototype using available reference knowledge and simulated cases. Refine with Ingram operations input on Monday/Tuesday and demonstrate on Wednesday (confirm exact dates and logistics before scheduling). The earlier Vendor Debit learning studio V3 was the prior working HTML; V4 was discussed/planned, so locate the latest actual artifact before asserting its contents or readiness.
+The user will visit Ingram next week and wants a working Vendor Debit agentic demonstration. Before the visit, assemble a prototype using available reference knowledge and simulated cases. Refine with Ingram operations input on Monday/Tuesday and demonstrate on Wednesday (confirm exact dates and logistics before scheduling). The earlier Vendor Debit learning-studio HTML was discussed as a reference; do not treat it as a completed Vendor Debit agentic prototype or as verified implementation. V4 was proposed, not verified as delivered. Confirm any reference artifact before use.
 
 The objective is to show whether Vendor Debit can be automated fully or partly with HITL and controls, not to sell the construction of an agentic platform. Keep scenarios bounded, show rules, variations, escalations, evidence and manual interventions. Separate facts confirmed by Ingram from reference assumptions.
 
