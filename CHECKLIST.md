@@ -1,3 +1,13 @@
+## Build checkpoint — v0.8 (committed; CI result not yet verified)
+- [x] Implement replay verification for browser-persisted workflow state
+- [x] Reject forged DRAFTED, approved, altered amount and invalid sequence states
+- [x] Verify restored case evidence and identifier state match current saved inputs
+- [x] Add six integrity regression tests
+- [x] Compile inline browser JavaScript with syntax checker during development
+- [ ] Obtain passing GitHub Actions run for latest commit and record run URL
+- [ ] Run interactive browser tests including reload, forged storage, HITL and AP packet
+- [ ] Replace local storage with authenticated multi-user backend before real deployment
+
 ## CI failure investigation — 2026-11-19
 - [x] Read failed GitHub Actions run 44505121805 and job logs
 - [x] Root cause: 1/23 tests failed in old commit 2eb10d8 because zero-value identifier mismatch expected HUMAN_REVIEW, while corrected control returned HOLD
