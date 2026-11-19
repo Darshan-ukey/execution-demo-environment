@@ -1,0 +1,5 @@
+"use strict";
+const {compareIdentifiers}=require("./domain-rules");
+/* Read-only, synthetic case evidence projection; the domain rules remain authoritative. */
+function inspect(s){if(!s||!s.case||!s.record)throw Error("INVALID_CASE");const c=s.case,required=s.resolution?.rule?.evidence||[],available=[...new Set(c.evidence||[])],all=[...new Set([...required,...available])];const documents=all.map(ref=>({ref,sourceId:c.id+"/"+ref,required:required.includes(ref),present:available.includes(ref),status:available.includes(ref)?"AVAILABLE":"MISSING"}));const ids=c.identifiers||null,comparison=ids?compareIdentifiers(ids):null;const identifiers=ids?["vendorIMEI","returnIMEI","deviceIMEI"].map(source=>({source,sourceRef:c.id+"/"+source,value:ids[source]||"UNKNOWN",status:!ids[source]?"MISSING":ids[source]===ids.deviceIMEI?"MATCH":"MISMATCH"})):[];return {caseId:c.id,revision:s.revision,ruleId:s.resolution?.rule?.id||null,ruleStatus:s.resolution?.status||"NOT_VALIDATED",documents,identifiers,comparisonStatus:comparison?.status||"NOT_APPLICABLE",blocker:s.blocker||null,synthetic:true};}
+module.exports={inspect};
