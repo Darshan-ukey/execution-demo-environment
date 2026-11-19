@@ -30,3 +30,17 @@ jobs:
           if grep -En 'sk-or-v1-|AIza[0-9A-Za-z_-]{20,}|OPENROUTER_API_KEY[[:space:]]*=' vendor-debit/demo/index.html; then
             echo 'Potential credential in client bundle'; exit 1
           fi
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Execute S1-S5 Chromium browser journeys
+        run: node vendor-debit/tests/browser-journeys.cjs
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vendor-debit-browser-evidence
+          path: vendor-debit/tests/browser-evidence/
+          if-no-files-found: warn
