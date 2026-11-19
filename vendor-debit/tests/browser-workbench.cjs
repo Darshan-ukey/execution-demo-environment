@@ -100,6 +100,18 @@ async function action(page,code,reason){
   await page.waitForFunction(()=>document.querySelector("#caseDetail")?.textContent.includes("CUSTOM-BROWSER-1"));
   assert.equal(await page.locator("#caseDetail img").count(),0);assert.deepEqual(errors,[]);
   await screenshot(page,"workbench-json-import");outcomes.push({scenario:"STRUCTURED_JSON_IMPORT_AND_XSS_SAFE_RENDER",status:"PASS"});
+  // Responsive access: no horizontal overflow and the case action area remains usable.
+  const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});
+  const mobileErrors=[];mobile.on("pageerror",e=>mobileErrors.push(e.message));
+  try{
+   await mobile.goto(origin+"/");await mobile.getByRole("heading",{name:"Vendor debit operations"}).waitFor();
+   const width=await mobile.evaluate(()=>({document:document.documentElement.scrollWidth,viewport:window.innerWidth}));
+   assert.ok(width.document<=width.viewport+2,"Unexpected mobile horizontal overflow: "+JSON.stringify(width));
+   assert.match(await mobile.locator("#caseDetail").innerText(),/Awaiting vendor response/);
+   await screenshot(mobile,"workbench-responsive-mobile");assert.deepEqual(mobileErrors,[]);
+   outcomes.push({scenario:"RESPONSIVE_MOBILE_LAYOUT",status:"PASS"});
+  }finally{await mobile.close();}
+
   console.log(JSON.stringify({status:"PASS",total:outcomes.length,scenarios:outcomes,pageErrors:errors},null,2));
  }finally{fs.writeFileSync(path.join(evidence,"workbench-results.json"),JSON.stringify({scenarios:outcomes,pageErrors:errors},null,2));await page.close();await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});
