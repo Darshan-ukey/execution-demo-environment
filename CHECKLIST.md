@@ -1,3 +1,51 @@
+# MVP-1 Execution Checklist — frozen PRD v1.1
+**Priority:** Ingram Wednesday synthetic demonstration. **Scope authority:** `PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md` at commit `a762fbc1`; do not alter frozen baseline. **Architecture:** `CONSOLIDATED-PRODUCT-ARCHITECTURE-v1.0.md`. **Coverage:** `PRD-CODE-TRACEABILITY.md`. **Tests:** `vendor-debit/tests/FEATURE-ACCEPTANCE.md`.
+
+## Gate 0 — converge and reuse
+- [x] Verify frozen PRD v1.1 source and exact commit
+- [x] Publish consolidated platform/domain architecture
+- [x] Map VD-01–VD-23, S1–S5, G0–G5 to existing code, gaps and tests
+- [x] Update feature acceptance with VD-ID tests and completion criteria
+- [ ] Owner formally approves architecture and MVP-1 demonstration scope
+
+## Gate 1 — common engine and five mandatory journeys
+- [x] Reuse existing deterministic `case-engine.js` and offline HTML; preserve tested controls
+- [ ] Introduce shared case/event schema with separate debit, dispute, HITL, AP and external-settlement states (VD-14/15)
+- [ ] S1: full mock shortage debit → vendor acceptance → AP handoff (VD-02–06/10)
+- [ ] S2: vendor IMEI rejection → investigation → HITL → resubmit/open (VD-07–09)
+- [ ] S3: partial acceptance, financial balance invariants, partial AP handover (VD-06/10/14)
+- [ ] S4: vendor-country-agreement effective-date rules, precedence and routing (VD-11–13)
+- [ ] S5: duplicate issuance and missing/conflicting agreement controls with recovery (VD-04/05/12/14)
+- [ ] Automated positive/negative tests PASS for all S1–S5 with CI URL and commit
+
+## Gate 2 — MVP workspaces and visibility
+- [ ] Operations cockpit with region/vendor/country/owner/status/value/aging filters and KPI drill-down (VD-01)
+- [ ] Case 360° with documents, debit, vendor response, disputes, money and event history (VD-02/06/07/15)
+- [ ] My Work / HITL persona queues, approvals, routing and resumption (VD-09/13/21)
+- [ ] Event-derived case twin and aggregate synthetic process twin (VD-14/15)
+- [ ] AP handover export with accepted/disputed/open and NOT_POSTED boundary (VD-10)
+- [ ] Weighted productivity lab, case mix and 52% uplift target sensitivity (VD-16)
+- [ ] Read-only synthetic rule configuration and provenance (VD-11/12)
+- [ ] Offline reset/replay and optional bounded AI with safe fallback (VD-17/18)
+
+## Gate 3 — verification and demo readiness
+- [ ] Fix existing CI failure and inspect latest successful push run
+- [ ] Execute browser acceptance on demo laptop for all five scenarios
+- [ ] Execute X01–X10 shared-state, financial, authority, fallback and audit controls
+- [ ] Rehearse deterministic offline demo; verify reset, trace export and no real ERP/AP action
+- [ ] Record tester, browser/version, date, evidence, defects and remaining risks
+- [ ] Validate site facts and record deltas without inventing Ingram policies
+- [ ] Owner demonstration sign-off
+
+## MVP-2 / P1 — explicitly deferred
+- [ ] Real named-user authentication, centrally persisted cases, concurrent-user safety and secure uploads
+- [ ] VD-19 vendor analytics, VD-20 governed rule editor, VD-22 multi-model routing, VD-23 adapters
+- [ ] Atlas compatibility and certification integration in independent workstream
+
+**Status rule:** A checked implementation task is not equivalent to a VERIFIED feature. Only evidence-backed acceptance can close a VD row. Preserve historical checkpoints below.
+
+---
+
 ## Build checkpoint — v0.8 (committed; CI result not yet verified)
 - [x] Implement replay verification for browser-persisted workflow state
 - [x] Reject forged DRAFTED, approved, altered amount and invalid sequence states
