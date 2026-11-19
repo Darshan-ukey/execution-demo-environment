@@ -3,6 +3,16 @@
 - [x] Owner confirmed: no Vendor Debit agentic prototype has been built; planning only
 - [x] Define initial executable demo scope in PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md (requirements only; no runtime built)
 
+## Build checkpoint 2026-11-19 — v0.5 (committed; acceptance pending)
+- [x] Wire reusable case engine into the offline HTML workflow
+- [x] Add synthetic evidence register with toggles for PO, invoice and goods receipt
+- [x] Route HITL approve/reject through protected case state transitions
+- [x] Include engine record, evidence and rule evaluation in trace export
+- [ ] Browser-test integrated engine for normal, mismatch, threshold and missing-evidence cases
+- [ ] Reconcile offline and server-side rule semantics into a single authoritative policy
+- [ ] Persist independent cases and document evidence across refreshes (safe local demo storage)
+- [ ] Verify automated test suite results and record run links
+
 ## Build checkpoint 2026-11-19 — v0.4 (committed; test results pending)
 - [x] Create reusable pure-JavaScript case state machine independent of any LLM
 - [x] Add evidence completeness checks and draft-only AP handoff contract
@@ -12,7 +22,7 @@
 - [x] Add GitHub Actions CI workflow to execute Node tests on pushes/PRs
 - [x] Add versioned synthetic reference-policy file
 - [ ] Confirm GitHub Actions run passes; attach run evidence before marking tests verified
-- [ ] Connect core state engine to browser UI (current UI has separate legacy demo logic)
+- [x] Connect core state engine to browser UI (v0.5; browser acceptance pending)
 - [ ] Add synthetic document upload/parsing and evidence UI
 - [ ] Add durable case storage, concurrent-user handling and access control for 200-user target
 - [ ] Implement vendor-specific rule overrides, approval authorities and version audit
