@@ -1,0 +1,83 @@
+"use strict";
+const {chromium}=require("playwright");
+const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
+const evidence=path.resolve("vendor-debit/tests/browser-evidence");fs.mkdirSync(evidence,{recursive:true});
+const config=()=>Object.fromEntries(["intake","evidence","dispute","communication"].map(a=>[a,{enabled:true,primary:{provider:"gemini",model:"demo-model"},fallback:null}]));
+let store={revision:0,agents:null,history:[],health:{}}, aiCalls=[];
+const respond=(res,status,body)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store"});res.end(JSON.stringify(body));};
+const server=http.createServer((req,res)=>{
+ const target=req.url.split("?")[0];
+ if(["/admin/models.html","/vendor-debit/demo/mvp1-integrated.html"].includes(target)){const file=path.resolve("."+target);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});return fs.createReadStream(file).pipe(res)}
+ if(!["/api/model-admin","/api/agents"].includes(target))return respond(res,404,{error:"NOT_FOUND"});
+ const parts=[];req.on("data",d=>parts.push(d));req.on("end",()=>{
+ let body={};try{body=JSON.parse(Buffer.concat(parts).toString()||"{}")}catch{return respond(res,400,{error:"BAD_JSON"})}
+ if(target==="/api/model-admin"){
+  if(req.headers.authorization!=="Bearer demo-token")return respond(res,401,{error:"UNAUTHORIZED"});
+  if(req.method==="GET")return respond(res,200,store);
+  if(req.method==="PUT"){if(body.revision!==store.revision)return respond(res,409,{error:"REVISION_CONFLICT"});if(!body.actor||!body.reason||Object.keys(body.agents||{}).length!==4)return respond(res,400,{error:"INVALID_CHANGE"});store={...store,revision:store.revision+1,agents:body.agents,history:[{revision:store.revision+1,actor:body.actor,reason:body.reason,at:"synthetic-time"},...store.history]};return respond(res,200,{revision:store.revision})}
+  if(req.method==="POST"&&body.action==="TEST"){const name=body.agent;store.health[name]={calls:1,success:1,failures:0,lastStatus:"SUCCESS",lastLatencyMs:17};return respond(res,200,{mode:"AI_PROPOSAL",provider:"gemini",model:"demo-model",proposal:{summary:"Synthetic test successful",findings:[],nextActions:[]},appliedActions:[],requiresHumanReview:true})}
+  return respond(res,405,{error:"METHOD_NOT_ALLOWED"});
+ }
+ if(target==="/api/agents"){
+  aiCalls.push(body);
+  if(body.agent==="dispute")return respond(res,200,{mode:"DETERMINISTIC_FALLBACK",reason:"PROVIDER_HTTP_ERROR",proposal:{summary:"No model available",findings:[],nextActions:["Manual investigation"]},appliedActions:[],requiresHumanReview:true});
+  return respond(res,200,{mode:"AI_PROPOSAL",provider:"gemini",model:"synthetic-model",proposal:{summary:"IMEI evidence differs; <img src=x onerror=alert(1)> is untrusted text",findings:["IMEI source mismatch; no debit decision made"],nextActions:["Review source RETURN and IMEI with supervisor"]},appliedActions:[],requiresHumanReview:true});
+ }
+ });
+});
+(async()=>{await new Promise(done=>server.listen(0,"127.0.0.1",done));const origin="http://127.0.0.1:"+server.address().port;const browser=await chromium.launch({headless:true});const outcomes=[];
+try{
+ const admin=await browser.newPage({viewport:{width:1450,height:950}}),errors=[];
+ admin.on("pageerror",e=>errors.push(e.message));
+ await admin.goto(origin+"/admin/models.html");
+ await admin.locator("#load").click();assert.match(await admin.locator("#status").innerText(),/UNAUTHORIZED/);
+ await admin.locator("#token").fill("demo-token");await admin.locator("#load").click();
+ assert.match(await admin.locator("#status").innerText(),/revision 0/);
+ await admin.locator('[data-field="intake-primary-model"]').fill("demo-gemini");
+ await admin.locator('[data-field="intake-fallback-model"]').fill("demo-openrouter");
+ await admin.locator('[data-field="intake-fallback-provider"]').selectOption("openrouter");
+ await admin.locator("#actor").fill("QA Administrator");await admin.locator("#reason").fill("Synthetic regression model switch");
+ await admin.locator("#publish").click();
+ assert.match(await admin.locator("#status").innerText(),/revision 1/);
+ assert.match(await admin.locator("#history").innerText(),/QA Administrator/);
+ assert.equal(store.agents.intake.primary.model,"demo-gemini");assert.equal(store.agents.intake.fallback.provider,"openrouter");
+ await admin.locator('[data-test="intake"]').click();
+ assert.match(await admin.locator("#testResult").innerText(),/Synthetic test successful/);
+ assert.match(await admin.locator('[data-health="intake"]').innerText(),/1 calls/);
+ await admin.screenshot({path:path.join(evidence,"admin-models.png"),fullPage:true});assert.deepEqual(errors,[]);
+ outcomes.push({scenario:"ADMIN_MODEL_SWITCH_TEST_HEALTH",status:"PASS",pageErrors:errors});await admin.close();
+ const page=await browser.newPage({viewport:{width:1450,height:1000}}),pageErrors=[];
+ page.on("pageerror",e=>pageErrors.push(e.message));
+ page.on("dialog",d=>d.accept("Browser QA reason"));
+ await page.goto(origin+"/vendor-debit/demo/mvp1-integrated.html");
+ await page.getByRole("button",{name:/^S2 ·/}).click();
+ await page.getByRole("button",{name:"Investigate with AI"}).click();
+ assert.match(await page.locator("#aiStatus").innerText(),/AI proposal gemini\/synthetic-model/);
+ assert.match(await page.locator("#aiOutput").innerText(),/IMEI source mismatch/);
+ assert.equal(await page.locator("#aiOutput img").count(),0);
+ assert.equal(aiCalls.length,1);const payload=JSON.parse(aiCalls[0].input);
+ assert.equal(payload.synthetic,true);assert.equal(payload.caseId,"S2");assert.ok(payload.evidenceRefs.some(x=>x.includes("IMEI")));
+ assert.equal(await page.locator("#aiAcknowledge").isDisabled(),false);
+ await page.locator("#aiAcknowledge").click();
+ assert.match(await page.locator("#aiHistory").innerText(),/ACKNOWLEDGED_GUIDANCE/);
+ assert.doesNotMatch(await page.locator("#events").innerText(),/ISSUE_MOCK_DEBIT/);
+ await page.screenshot({path:path.join(evidence,"case360-ai-investigation.png"),fullPage:true});
+ await page.getByRole("button",{name:"Validate rule/evidence"}).click();
+ assert.match(await page.locator("#aiStatus").innerText(),/STALE/);
+ assert.equal(await page.locator("#aiAcknowledge").isDisabled(),true);
+ await page.locator("#aiAgent").selectOption("dispute");
+ await page.locator("#aiRun").click();
+ assert.match(await page.locator("#aiStatus").innerText(),/Deterministic fallback/);
+ assert.equal(await page.locator("#aiAcknowledge").isDisabled(),true);
+ await page.screenshot({path:path.join(evidence,"case360-ai-fallback.png"),fullPage:true});
+ assert.deepEqual(pageErrors,[]);outcomes.push({scenario:"CASE360_AI_HITL_FALLBACK",status:"PASS",pageErrors});await page.close();
+ const routing=await browser.newPage();const routingErrors=[];routing.on("pageerror",e=>routingErrors.push(e.message));
+ routing.on("dialog",d=>d.accept(d.message().includes("New owner")?"QA Supervisor":d.message().includes("New queue")?"EMEA / QA":"Routing review"));
+ await routing.goto(origin+"/vendor-debit/demo/mvp1-integrated.html");
+ await routing.getByRole("button",{name:/^S2 ·/}).click();
+ assert.match(await routing.locator("#facts").innerText(),/EMEA Vendor Specialist/);
+ await routing.getByRole("button",{name:"Reassign (synthetic supervisor)"}).click();
+ assert.match(await routing.locator("#facts").innerText(),/QA Supervisor/);assert.match(await routing.locator("#facts").innerText(),/EMEA \/ QA/);
+ assert.deepEqual(routingErrors,[]);outcomes.push({scenario:"ROUTING_OVERRIDE_CASE360",status:"PASS",pageErrors:routingErrors});await routing.close();
+}finally{await browser.close();await new Promise(done=>server.close(done));fs.writeFileSync(path.join(evidence,"admin-ai-results.json"),JSON.stringify(outcomes,null,2));}console.log(JSON.stringify(outcomes,null,2));
+})().catch(e=>{console.error(e.stack);process.exitCode=1;server.close()});
