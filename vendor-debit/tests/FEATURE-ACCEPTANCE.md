@@ -44,6 +44,19 @@ All tests are specified; do not mark PASS until the corresponding run has been i
 - F10-T32: Malformed local storage: ignored safely, reference defaults used.
 **Execution and sign-off remain pending.**
 
+## v0.7 acceptance cases — pending execution
+- F01-T33: Complete VD-1001, reload page, state remains DRAFTED and cannot be drafted again.
+- F03-T34: Pause a quantified mismatch for review, reload, approve, draft; no duplicate approval.
+- F03-T35: Reject pending case, reload, reject state remains terminal until explicit reset.
+- F08-T36: Edit invoice evidence reference; reload and verify value in exported packet.
+- F04-T37: Export AP packet before draft: blocked.
+- F04-T38: Export AP packet after draft: valid JSON with NOT_POSTED and downstream AP consumer.
+- F01-T39: Reset a drafted case, reload, verify state is NEW.
+- F01-T40: Select another case; original case state remains independent.
+- F01-T41: Tamper with local storage record; verify safe handling and no unauthorized draft.
+- F08-T42: Enter malformed evidence reference or unsupported type; reject without state corruption.
+**Caution:** Browser-local persistence is not a secure audit ledger, shared database, or production case-management system.
+
 ## Release gate
 - **Code gate:** repository commit and source review
 - **Logic gate:** automated unit tests and negative tests executed and passing
