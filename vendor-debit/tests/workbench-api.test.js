@@ -24,7 +24,7 @@ test("S3 partial vendor acceptance leaves open exposure, without duplicate finan
 test("S4 missing vendor confirmation holds, correction then approval resumes",()=>{
  const actions=[correction("ADD_CONFIRMATION"),decision],a=run("S4",actions);
  assert.equal(run("S4").status,"SOURCE_OR_RULE_HOLD");
- assert.equal(a.status,"AWAIT_VENDOR");assert.equal(a.events.filter(e=>e.type==="RECORD_CORRECTION").length,1);assert.equal(a.events.some(e=>e.type==="APPROVE_REVIEW"),true);
+ assert.equal(a.status,"AWAIT_VENDOR");assert.equal(a.documents.find(d=>d.type==="VENDOR_CONFIRMATION").present,true);assert.equal(a.documents.find(d=>d.type==="VENDOR_CONFIRMATION").provenance,"SYNTHETIC_CORRECTION");assert.equal(a.events.filter(e=>e.type==="RECORD_CORRECTION").length,1);assert.equal(a.events.some(e=>e.type==="APPROVE_REVIEW"),true);
 });
 test("S5 blocked agreement can be corrected without inventing an approval task",()=>{
  const x=run("S5",[correction("FIX_AGREEMENT")]);assert.equal(x.status,"AWAIT_VENDOR");assert.equal(x.ruleId,"SG-ALPHA-1");assert.equal(x.hasHumanTask,false);assert.equal(x.agreement,"A-1");
@@ -34,7 +34,7 @@ test("P1 high price variance escalates, R1 return is automatic",()=>{
 });
 test("S2 full dispute path: review → reject → source correction → review → vendor accepts",()=>{
  const actions=[decision,response("REJECT","VEN-S2-REJECT"),correction("RECONCILE_IMEI"),decision,response("ACCEPT","VEN-S2-RESOLVED")];
- const x=run("S2",actions);assert.equal(x.status,"AP_HANDED_OVER");assert.equal(x.disputeCycles,1);assert.equal(x.events.filter(e=>e.type==="ISSUE_MOCK_DEBIT").length,1);assert.equal(x.events.filter(e=>e.type==="RESUBMIT_MOCK").length,1);assert.ok(x.events.some(e=>e.type==="OPEN_DISPUTE"));assert.equal(x.stages.find(s=>s.id==="resolution").status,"DONE");
+ const x=run("S2",actions);assert.equal(x.status,"AP_HANDED_OVER");assert.equal(x.disputeCycles,1);assert.equal(x.documents.find(d=>d.type==="IMEI").fields.vendorIMEI,"WRONG");assert.equal(x.documents.find(d=>d.type==="IMEI").currentFields.vendorIMEI,"MATCH");assert.equal(x.events.filter(e=>e.type==="ISSUE_MOCK_DEBIT").length,1);assert.equal(x.events.filter(e=>e.type==="RESUBMIT_MOCK").length,1);assert.ok(x.events.some(e=>e.type==="OPEN_DISPUTE"));assert.equal(x.stages.find(s=>s.id==="resolution").status,"DONE");
 });
 test("repeated rejection requires supervisor then correction and revalidation",()=>{
  const steps=[
