@@ -1,3 +1,15 @@
+## Control closure checkpoint — revision-safe dispute cycles
+- [x] Require corrected issued cases to pass domain-rule and evidence revalidation before vendor resubmission
+- [x] Reopen HITL when a previously approved case changes evidence revision; require fresh supervisor rationale/approval
+- [x] Preserve correction rationale, revision number, source patch and resubmission event metadata
+- [x] Support two or more vendor rejection → correction → revalidation → review → resubmission cycles without creating a second debit
+- [x] Synchronize embedded offline browser engine with source contracts and expose revalidation action
+- [x] Add regression test definitions for missing revalidation, stale approval, repeated disputes and invalid agreement corrections
+- [ ] Execute Node suite and capture CI evidence
+- [ ] Execute interactive browser scenarios on target machine and record outcomes
+- [ ] Validate tamper resistance, journal integrity and role enforcement for pilot (MVP-2)
+**Code controls implemented; acceptance gates remain QA PENDING.**
+
 ## Interactive S1–S5 common-orchestrator checkpoint
 - [x] Implement `vendor-debit/core/demo-orchestrator.js`: shared validation, issuance, reviewer authorization/rationale, evidence/agreement correction, vendor response cycles, AP packet, cockpit and productivity projections
 - [x] Add `vendor-debit/tests/scenarios-e2e.test.js`: 10 Node tests defined across S1–S5, duplicate issuance, AP boundary, shared projections and productivity
