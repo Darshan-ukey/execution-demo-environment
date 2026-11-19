@@ -3,6 +3,14 @@
 - [x] Owner confirmed: no Vendor Debit agentic prototype has been built; planning only
 - [x] Define initial executable demo scope in PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md (requirements only; no runtime built)
 
+## Build checkpoint 2026-11-19 — v0.2 (committed; browser QA pending)
+- [x] Add editable regional approval thresholds and identifier evidence to workbench
+- [x] Add structured validation findings and hard-stop for unsupported debit basis
+- [x] Include policy and findings in exported trace
+- [x] Add 12-case browser acceptance test plan (tests not executed)
+- [ ] Execute browser test plan and record observed results
+- [ ] Add actual LLM-powered agent calls behind safe server-side proxy
+
 ## Build checkpoint 2026-11-19 — v0.1 (implemented, not yet browser-tested)
 - [x] Create standalone Vendor Debit HTML demo with synthetic case queue and case detail
 - [x] Implement deterministic simulated multi-role workflow (intake, evidence, rules, investigation, control, handoff)
