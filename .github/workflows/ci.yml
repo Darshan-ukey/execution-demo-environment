@@ -1,0 +1,21 @@
+name: Vendor Debit deterministic checks
+on:
+  push:
+  pull_request:
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run Node test suite
+        run: npm test
+      - name: Check demo HTML has no embedded credentials
+        run: |
+          if grep -En 'sk-or-v1-|AIza[0-9A-Za-z_-]{20,}|OPENROUTER_API_KEY[[:space:]]*=' vendor-debit/demo/index.html; then
+            echo 'Potential credential in client bundle'; exit 1
+          fi
