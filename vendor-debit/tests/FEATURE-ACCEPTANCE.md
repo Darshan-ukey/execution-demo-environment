@@ -1,3 +1,10 @@
+## Interactive common-engine checkpoint
+- **Implementation:** `vendor-debit/core/demo-orchestrator.js` and `vendor-debit/demo/mvp1-integrated.html` share the same rule, case/event and money contracts; legacy `mvp1.html` remains for regression.
+- **Automated tests defined:** `vendor-debit/tests/scenarios-e2e.test.js` includes 10 tests: S1 full mock acceptance/AP, S2 IMEI HITL/rejection/correction/resubmission, S3 partial AP, S4 missing evidence/correction, S5 missing/conflicting agreement and safe recovery, duplicate issuance, cockpit, productivity, AP guard.
+- **Syntax:** integrated inline JavaScript compiled successfully. **Node tests not executed/verified; browser tests not executed/verified.**
+- **Known limitation:** vendor resubmission after correcting an already issued debit does not yet enforce a separate revalidation/approval gate; do not treat as certified control. Evidence source records remain synthetic. Full repeated dispute cycles, actual document upload and multi-user access are not implemented.
+- **Next acceptance:** S1-E2E through S5-E2E must PASS in Node and browser; X01–X10 and release gates remain open.
+
 ## Domain-rule and IMEI integration checkpoint
 - **Code:** `vendor-debit/core/domain-rules.js`; `vendor-debit/demo/mvp1.html`; **tests:** `vendor-debit/tests/domain-rules.test.js` (10 new tests defined).
 - **VD-07:** Field-level vendor/return/device IMEI comparison displays mismatch and pending-evidence outcomes. Not yet a full document-backed dispute investigation.
