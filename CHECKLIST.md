@@ -3,6 +3,16 @@
 - [x] Owner confirmed: no Vendor Debit agentic prototype has been built; planning only
 - [x] Define initial executable demo scope in PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md (requirements only; no runtime built)
 
+## Build checkpoint 2026-11-19 — v0.6 (code committed; QA pending)
+- [x] Add browser-local persistence for synthetic evidence, identifier state and region thresholds
+- [x] Add restore-defaults control for repeatable site demos
+- [x] Fix zero-value identifier dispute: HOLD rather than draft debit after approval
+- [x] Align API zero-debit control with core engine and add regression scenario
+- [ ] Execute automated test suite and browser regression tests; record evidence
+- [ ] Persist workflow states and audit traces across reloads (currently settings only)
+- [ ] Implement mock document ingestion and richer case queue management
+- [ ] Consolidate duplicate local fallback logic with authoritative case engine
+
 ## Build checkpoint 2026-11-19 — v0.5 (committed; acceptance pending)
 - [x] Wire reusable case engine into the offline HTML workflow
 - [x] Add synthetic evidence register with toggles for PO, invoice and goods receipt
