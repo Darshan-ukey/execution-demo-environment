@@ -15,6 +15,24 @@ A feature is DONE only after code is committed, automated tests pass, browser te
 | F10 | Demo readiness | 3 end-to-end runs, no network fallback, restart, site assumptions clearly marked | Partial | Pending | Pending | INCOMPLETE |
 | F11 | Atlas neutral contract | version, missing fields, adapter mapping, negative test, evidence | Future | Future | Future | DEFERRED |
 
+## Additional scenarios introduced with v0.4
+- F02-T13: Quantity variance exactly equals threshold: no threshold escalation.
+- F02-T14: Quantity variance exceeds threshold by the smallest supported amount: human review.
+- F02-T15: Negative variance and zero variance: hard stop, no draft.
+- F03-T16: Approval before review: rejected.
+- F03-T17: Rejection followed by draft: rejected.
+- F03-T18: Duplicate draft event: rejected.
+- F04-T19: Audit events append in sequence without mutating previous record.
+- F08-T20: Missing PO, invoice or goods receipt: hold and request evidence.
+- F08-T21: Malformed evidence type: validation error.
+- F09-T22: Invoice quantity above ordered quantity: flag for human review.
+- F10-T23: Draft output explicitly NOT_POSTED and AP consumer marked; no ERP write.
+- F10-T24: Run full automated suite via GitHub Actions, record run URL and commit SHA.
+All tests are specified; do not mark PASS until the corresponding run has been inspected.
+
+## v0.4 architecture note
+`vendor-debit/core/case-engine.js` is a standalone reusable deterministic module, currently **not yet wired to the HTML UI**. Its automated tests are defined in `vendor-debit/tests/case-engine.test.js`. This separation is intentional until UI integration and regression QA.
+
 ## Release gate
 - **Code gate:** repository commit and source review
 - **Logic gate:** automated unit tests and negative tests executed and passing
