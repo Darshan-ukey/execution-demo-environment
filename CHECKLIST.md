@@ -1,3 +1,17 @@
+## MVP-1 implementation checkpoint — event-backed workbench
+- [x] Add `vendor-debit/demo/mvp1.html` using shared event model for synthetic Case 360°, queue, trace, vendor actions, balances, AP export and productivity preview
+- [x] Seed S1–S5 reference cases and visible synthetic policy labels
+- [x] Implement basic S1 shortage → vendor acceptance → AP action path (browser QA pending)
+- [x] Implement basic S2 HITL, vendor rejection and correction/resubmission controls (IMEI evidence reconciliation pending)
+- [x] Implement basic S3 partial acceptance/open balance and AP handover (browser QA pending)
+- [x] Implement S5 missing-agreement block and duplicate-issuance guard (conflicting rules and safe recovery pending)
+- [ ] Complete S4 effective-dated vendor-country-agreement rule resolution and queue assignment
+- [ ] Complete S2 document-based IMEI investigation and multi-cycle dispute resolution
+- [ ] Test standalone HTML in browser on target laptop, including S1–S5 and cross-feature consistency
+- [ ] Verify Node tests and CI pass after event-engine changes
+- [ ] Integrate or retire older `demo/index.html` only after regression; avoid maintaining two divergent engines
+**Acceptance:** All listed build items remain BUILT/QA PENDING, not VERIFIED.
+
 # MVP-1 Execution Checklist — frozen PRD v1.1
 **Priority:** Ingram Wednesday synthetic demonstration. **Scope authority:** `PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md` at commit `a762fbc1`; do not alter frozen baseline. **Architecture:** `CONSOLIDATED-PRODUCT-ARCHITECTURE-v1.0.md`. **Coverage:** `PRD-CODE-TRACEABILITY.md`. **Tests:** `vendor-debit/tests/FEATURE-ACCEPTANCE.md`.
 
