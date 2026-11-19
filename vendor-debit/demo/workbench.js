@@ -1,0 +1,299 @@
+"use strict";
+/** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
+(function(){
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58}};
+const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
+const LABELS={
+ AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
+ INTAKE_HOLD:"Intake hold",DISPUTE_INVESTIGATION:"Dispute investigation",AP_HANDED_OVER:"AP handed over",
+ AP_PARTIAL_HANDOVER_OPEN_BALANCE:"Partial handover",ESCALATION_REJECTED:"Review rejected",
+ ESCALATION_APPROVED_REQUIRES_RESOLUTION:"Resolution required",IN_PROGRESS:"In progress"
+};
+const colorFor=s=>/HANDOVER/.test(s)?"success":/ESCALAT|HOLD|REJECTED/.test(s)?"warning":/DISPUTE/.test(s)?"danger":/AWAIT/.test(s)?"wait":"muted";
+const esc=x=>String(x===null||x===undefined?"":x).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const $=s=>document.querySelector(s);
+const money=(minor,currency="USD")=>new Intl.NumberFormat("en-US",{style:"currency",currency:currency||"USD",minimumFractionDigits:2}).format((minor||0)/100);
+function chip(s){return '<span class="status-chip '+colorFor(s)+'">'+esc(LABELS[s]||String(s).replace(/_/g," ").toLowerCase())+"</span>";}
+function notice(message,error=false){toast.textContent=message;toast.className="toast visible"+(error?" error":"");if(notice.timer)clearTimeout(notice.timer);notice.timer=setTimeout(()=>toast.className="toast",4000);}
+async function request(url,options){
+ const response=await fetch(url,{credentials:"same-origin",cache:"no-store",...options});
+ const type=response.headers.get("content-type")||"";
+ if(!type.includes("application/json"))throw Error("Workspace API unavailable or protected; verify the deployed function.");
+ const data=await response.json();if(!response.ok)throw Error(data.error||"Request failed");return data;
+}
+function all(){return state.order.map(k=>state.cases[k]).filter(Boolean);}
+function hasException(c){return !!(c.tasks&&c.tasks.length)||["ESCALATION_REJECTED","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status);}
+function caseFiltered(c){const f=state.filter;if(state.page==="exceptions"&&!hasException(c))return false;if(f.region!=="ALL"&&c.region!==f.region)return false;if(f.status!=="ALL"&&((f.status==="EXCEPTION")!==hasException(c)))return false;const q=f.query.toLowerCase();return !q||[c.id,c.vendor,c.country,c.type,c.owner].some(x=>String(x||"").toLowerCase().includes(q));}
+function getCase(){return state.cases[state.selected]||all()[0];}
+function setHeading(){const names={operations:"Operations workspace",exceptions:"My exception work",twin:"Process digital twin",productivity:"Productivity lab",agents:"Multi-agent directory"};$("#viewHeading").textContent=names[state.page];document.querySelectorAll("[data-nav]").forEach(el=>{el.classList.toggle("active",el.dataset.nav===state.page);el.setAttribute("aria-current",el.dataset.nav===state.page?"page":"false");});$("#sideExceptionCount").textContent=all().filter(hasException).length;}
+function stats(){
+ const cs=all(),open=cs.reduce((n,c)=>n+c.money.openMinor,0),exception=cs.filter(hasException).length,handed=cs.filter(c=>c.states?.ap==="HANDED_OVER").length;
+ const cards=[
+  {name:"Cases in demo",value:String(cs.length).padStart(2,"0"),foot:"Seven seeded scenarios + any imported case",kind:"open"},
+  {name:"Open claim exposure",value:money(open),foot:"Outstanding synthetic value only",kind:"emphasis"},
+  {name:"Cases needing attention",value:String(exception).padStart(2,"0"),foot:"Evidence, dispute or escalation tasks",kind:"urgent"},
+  {name:"AP-ready handovers",value:String(handed).padStart(2,"0"),foot:"Mock output; no ledger clearing",kind:""}
+ ];
+ return '<section class="stats-grid" aria-label="Operational metrics">'+cards.map(k=>'<div class="stat-card '+k.kind+'"><small>'+esc(k.name)+'</small><strong class="money">'+esc(k.value)+'</strong><div class="stat-foot">'+esc(k.foot)+'</div></div>').join("")+"</section>";
+}
+function heading(title,sub,actions=""){return '<header class="section-heading"><div><h1>'+esc(title)+'</h1><p>'+esc(sub)+'</p></div><div class="section-actions">'+actions+"</div></header>";}
+function caseRow(c){const sel=c.key===state.selected;return '<button type="button" class="case-row '+(sel?"selected":"")+'" data-case="'+esc(c.key)+'" aria-pressed="'+(sel?"true":"false")+'"><span class="case-row-top"><span class="case-row-id">'+esc(c.id)+'</span>'+chip(c.status)+'</span><span class="case-row-title">'+esc(c.vendor)+'</span><span class="case-row-meta">'+esc(c.region+" / "+c.country+"  ·  "+c.type.replace(/_/g," "))+'</span><span class="case-row-foot"><span class="case-row-value money">'+esc(money(c.money.openMinor,c.money.currency))+'</span><span class="case-row-meta">'+esc(c.owner)+'</span></span></button>';}
+function inbox(){
+ const cs=all().filter(caseFiltered),f=state.filter;
+ return '<aside class="card inbox" aria-label="Case work queue"><div class="card-head"><h2>My work queue</h2><span id="queueCount" class="counter">'+cs.length+' cases</span></div><div class="inbox-filters"><label class="searchbox"><span class="sr-only">Search cases</span><input id="caseSearch" type="search" placeholder="Search case or vendor…" value="'+esc(f.query)+'" aria-label="Search cases"></label><div class="filter-row"><select id="regionFilter" aria-label="Filter by region"><option value="ALL">All regions</option><option value="APAC" '+(f.region==="APAC"?"selected":"")+'>APAC</option><option value="EMEA" '+(f.region==="EMEA"?"selected":"")+'>EMEA</option></select><select id="workFilter" aria-label="Filter by exception"><option value="ALL">All work</option><option value="EXCEPTION" '+(f.status==="EXCEPTION"?"selected":"")+'>Needs action</option></select></div></div><div id="caseList" class="inbox-list">'+(cs.length?cs.map(caseRow).join(""):'<div class="empty-state">No cases match these filters.</div>')+'</div></aside>';
+}
+function statusStory(c){
+ if(c.status==="AWAIT_VENDOR")return {title:"Debit submitted. Awaiting vendor response.",body:"Source checks and mock debit issuance are complete. No operator approval was needed for this routine path. A vendor outcome is a separate simulated external event.",detail:"Automated processing complete · External response pending",attention:false};
+ if(c.status==="ESCALATED_HITL")return {title:"An exception needs supervisor approval.",body:"The process has paused at the defined control. Review the evidence and rule before approving or rejecting this exception; AI cannot grant approval.",detail:(c.tasks[0]?.reason||"Approval threshold or identifier conflict"),attention:true};
+ if(c.status==="SOURCE_OR_RULE_HOLD")return {title:"Case held: source or policy exception.",body:"The deterministic control has blocked issuance. Resolve the specific missing evidence or agreement, then the process will automatically revalidate.",detail:c.blocker||"Unknown source / rule exception",attention:true};
+ if(c.status==="DISPUTE_INVESTIGATION")return {title:"Vendor rejected the claim. Investigate.",body:"A dispute work item is open. Check the source discrepancy, record a supported correction and resubmit; ordinary investigation does not automatically create a supervisor approval.",detail:"Vendor rejection linked to case evidence",attention:true};
+ if(c.status==="ESCALATION_APPROVED_REQUIRES_RESOLUTION")return {title:"Escalation approved; dispute still unresolved.",body:"Supervisor authorization allows corrective investigation. It does not mean the vendor accepted the debit or that AP settled the amount.",detail:"Select a supported evidence correction",attention:true};
+ if(c.status==="ESCALATION_REJECTED")return {title:"Escalation rejected. Case remains held.",body:"The reviewer rejected the exception. Do not issue or resubmit a debit without an approved control disposition.",detail:c.reviewRationale||"Approval not granted",attention:true};
+ if(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE")return {title:"Partial acceptance sent to AP-ready handover.",body:"Only the accepted portion is recorded as accepted. The remaining exposure is still open and financial settlement remains unconfirmed.",detail:"Operational handover complete · Residual value open",attention:false};
+ if(c.status==="AP_HANDED_OVER")return {title:"Operational handover complete.",body:"Vendor acceptance and mock AP handover are recorded. The downstream AP team would consume the evidence package; settlement is not part of this demo.",detail:"AP package prepared · Not posted",attention:false};
+ if(c.status==="INTAKE_HOLD")return {title:"Intake validation stopped this record.",body:"The source set is incomplete or invalid. Upload a corrected synthetic structured JSON record to continue.",detail:c.details||"Intake blocked",attention:true};
+ return {title:"Case progressing through validation.",body:"The deterministic engine is assessing the synthetic transaction.",detail:"Under validation",attention:false};
+}
+function stageRail(c,large=false){
+ return '<div class="flow-rail '+(large?"large-process":"")+'">'+c.stages.map((s,i)=>{
+  const blocked=!!c.blocker&&s.status==="ACTIVE",cls=s.status.toLowerCase().replace(/_/g,"-")+(blocked?" blocked":"");
+  return '<div class="flow-step '+cls+'" aria-label="'+esc(s.name+" "+s.status)+'"><span class="flow-number">'+(s.status==="DONE"?"✓":i+1)+'</span><strong>'+esc(s.name)+'</strong><small>'+esc(s.note)+'</small></div>';
+ }).join("")+"</div>";
+}
+function branch(c){
+ const dispute=c.disputeCycles>0,partial=c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE";
+ return '<div class="flow-branch '+(dispute?"active":"")+'"><span><b>'+ (dispute?"↳ Exception branch active":"↳ Exception branch idle")+'</b> &nbsp; '+esc(dispute?c.disputeCycles+" vendor rejection cycle(s) · review, correct, revalidate, resubmit":partial?"Partial response: residual exposure remains open":"Routine path does not require a dispute or manual approval")+'</span><span>'+esc(c.hasHumanTask?"HITL REQUIRED":"NO APPROVAL TASK")+'</span></div>';
+}
+function flow(c){return '<section class="flow-area" aria-label="Executed vendor debit process"><div class="flow-head"><h3>Case execution flow</h3><small>Derived from the recorded state transitions</small></div>'+stageRail(c)+branch(c)+'</section>';}
+function actionButton(label,code,variant="outline",extra=""){return '<button type="button" class="'+variant+' mini" data-action="'+code+'" '+extra+'>'+esc(label)+'</button>';}
+function actionControls(c){
+ let buttons=[];const allowed=c.availableActions||[];
+ if(c.status==="AWAIT_VENDOR")buttons=[actionButton("Record vendor acceptance","ACCEPT","primary"),actionButton("Record vendor rejection","REJECT","outline"),actionButton("Partial acceptance","PARTIAL","outline")];
+ else if(c.status==="ESCALATED_HITL"){
+  const disabled=state.role!=="supervisor"?'disabled title="Switch to Supervisor persona to review"':"";
+  buttons=[actionButton("Approve exception","SUP_APPROVE","primary",disabled),actionButton("Reject exception","SUP_REJECT","danger-btn",disabled)];
+ }
+ else if(["SOURCE_OR_RULE_HOLD","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status)){
+  if(allowed.includes("RECONCILE_IMEI"))buttons.push(actionButton("Reconcile IMEI source","RECONCILE_IMEI","primary"));
+  if(allowed.includes("ADD_CONFIRMATION"))buttons.push(actionButton("Add vendor confirmation","ADD_CONFIRMATION",buttons.length?"outline":"primary"));
+  if(allowed.includes("FIX_AGREEMENT"))buttons.push(actionButton("Correct agreement mapping","FIX_AGREEMENT",buttons.length?"outline":"primary"));
+ }
+ else if(c.apPacket)buttons=[actionButton("Export AP-ready package","EXPORT_AP","primary")];
+ if(!buttons.length)buttons=[actionButton("Inspect case events","SHOW_TWIN","outline")];
+ return '<div class="action-group">'+buttons.join("")+"</div>";
+}
+function fact(label,value){return '<div class="detail-pair"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>';}
+function contextPanel(c){
+ let suggested=c.advisory||[],p=suggested[0],prior=state.agentResults[c.key];
+ let agent='';
+ if(p)agent='<div class="model-card"><div class="micro">Suggested agent · Read-only</div><strong>'+esc(p.persona)+'</strong><p>'+esc(p.deliverable)+'</p>'+actionButton("Request agent analysis","AGENT","outline")+'</div>';
+ else if(c.status==="AWAIT_VENDOR")agent='<div class="model-card"><div class="micro">On-demand only</div><strong>Vendor Correspondence Drafting Agent</strong><p>No LLM is required to process the routine debit. Generate an unsent follow-up draft only if needed.</p>'+actionButton("Draft vendor follow-up","AGENT","outline")+'</div>';
+ else agent='<div class="inline-agents">No AI agent is scheduled for this routine or completed case.</div>';
+ if(prior){agent+='<div class="model-card"><div class="micro">'+esc(prior.mode||"AGENT RESPONSE")+'</div><strong>'+esc(prior.persona||"Advisory result")+'</strong><p>'+esc(prior.proposal?.summary||prior.reason||"No proposed action")+'</p></div>';}
+ return '<aside class="context-panel"><div class="panel-kicker">CASE CONTEXT</div><h3>Governance & ownership</h3>'+fact("Current owner",c.owner)+fact("Work queue",c.queue)+fact("Agreement",c.agreement||"Not identified")+fact("Rule version",c.ruleId||"No matching rule")+fact("Source revision","R"+c.revision)+fact("Country / region",c.country+" · "+c.region)+fact("Dispute cycles",String(c.disputeCycles))+fact("External settlement","Unconfirmed")+agent+'</aside>';
+}
+function caseOverview(c){
+ const story=statusStory(c);
+ return '<div class="workspace-columns"><article class="focus-panel"><div class="panel-kicker">CURRENT EXECUTION STEP</div><h3 class="focus-title">'+esc(story.title)+'</h3><p>'+esc(story.body)+'</p><div class="focus-bar '+(story.attention?"attention":"")+'"><strong>'+esc(story.attention?"Exception detected":"Process status")+'</strong><span>'+esc(story.detail)+'</span></div>'+actionControls(c)+'<div class="flow-automated">◎ &nbsp; Routine transitions are automatic. Human approval is only created by a defined escalation.</div></article>'+contextPanel(c)+'</div>';
+}
+function caseDocuments(c){
+ let rows=c.documents.map(d=>{
+  let val=JSON.stringify(d.fields||{});return '<tr><td class="strong">'+esc(d.type)+'</td><td>'+esc(d.ref||"Required — not supplied")+'</td><td class="'+(d.present?"good":"bad")+'">'+(d.present?"Available":"Missing")+'</td><td>'+esc(val.length>130?val.slice(0,127)+"…":val)+'</td></tr>';
+ }).join("");
+ let idRow=c.identifiers?'<h3 style="margin:20px 0 10px">Identifier comparison</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Vendor IMEI</th><th>Return IMEI</th><th>Device reference</th><th>Comparison</th></tr></thead><tbody><tr><td>'+esc(c.identifiers.vendorIMEI||"Missing")+'</td><td>'+esc(c.identifiers.returnIMEI||"Missing")+'</td><td>'+esc(c.identifiers.deviceIMEI||"Missing")+'</td><td class="'+(c.identifiers.vendorIMEI===c.identifiers.deviceIMEI&&c.identifiers.returnIMEI===c.identifiers.deviceIMEI?"good":"bad")+'">'+(c.identifiers.vendorIMEI===c.identifiers.deviceIMEI&&c.identifiers.returnIMEI===c.identifiers.deviceIMEI?"Matches":"Mismatch / verification required")+'</td></tr></tbody></table></div>':"";
+ return '<div class="tab-content"><p class="muted" style="font-size:11px">All documents below are synthetic structured records, not scanned files or verified Ingram sources. Missing required evidence is shown explicitly.</p><div class="table-wrap"><table class="data-table"><thead><tr><th>Source type</th><th>Source reference</th><th>Status</th><th>Extracted fields</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+idRow+'</div>';
+}
+function eventRows(c){
+ return c.events.slice().reverse().map((ev,i)=>'<div class="event-item"><div class="event-seq">'+ev.sequence+'</div><div><strong>'+esc(ev.type.replace(/_/g," "))+'</strong><small>'+esc(ev.actor)+(ev.reason?" · "+esc(ev.reason):"")+'</small></div><button type="button" data-event="'+(c.events.length-1-i)+'">Inspect →</button></div>').join("");
+}
+function inspector(c){
+ const ev=c.events.length?c.events[state.eventIndex===null?c.events.length-1:Math.max(0,Math.min(state.eventIndex,c.events.length-1))]:null;
+ if(!ev)return '<div class="empty-state">No execution events recorded yet.</div>';
+ return '<div class="inspector"><div class="inspector-title">Execution twin · Event '+ev.sequence+' of '+c.events.length+'</div><strong>'+esc(ev.type.replace(/_/g," "))+'</strong><div class="inspector-grid"><div><div class="micro" style="color:#9fc2ca;margin:0 0 8px">BEFORE</div><pre>'+esc(JSON.stringify(ev.before,null,2))+'</pre></div><div><div class="micro" style="color:#9fc2ca;margin:0 0 8px">AFTER</div><pre>'+esc(JSON.stringify(ev.after,null,2))+'</pre></div></div><div class="inspector-meta">Actor: '+esc(ev.actor)+' · Revision: '+esc(ev.revision)+' · Sources: '+esc(ev.evidenceRefs?.join(", ")||"None recorded")+(ev.reason?" · Reason: "+esc(ev.reason):"")+'</div></div>';
+}
+function caseAudit(c){return '<div class="tab-content"><div class="panel-headline"><div><h2>Recorded execution, not a scripted animation</h2><div class="muted tiny">Each event includes the actor, case revision, source references and before/after state.</div></div>'+actionButton("Open process twin","SHOW_TWIN","outline")+'</div>'+inspector(c)+'<div>'+eventRows(c)+'</div></div>';}
+function caseDetail(c){
+ if(!c)return '<div class="card empty-state">Select a case to inspect its executed process.</div>';
+ return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+actionButton("Reset case","RESET_CASE","subtle")+ (state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
+ ["Total debit",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Case owner",c.owner]
+ ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
+ ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"]
+ ].map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.tab===k?"true":"false")+'" class="tab-button '+(state.tab===k?"active":"")+'" data-tab="'+k+'">'+label+'</button>').join("")+'</div>'+ (state.tab==="documents"?caseDocuments(c):state.tab==="audit"?caseAudit(c):caseOverview(c))+'</section>';
+}
+function renderOperations(){
+ const sub=state.page==="exceptions"?"Only cases with a recorded exception, active dispute or escalation are shown.":"Operate synthetic vendor debit cases from source intake to AP-ready handover.";
+ root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="IMPORT_JSON">+ Import synthetic JSON</button><button class="subtle" data-action="RESET_ALL">Reset session</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
+}
+function renderTwin(){
+ const cs=all(),selected=getCase(),events=cs.flatMap(c=>c.events),counts={};
+ for(const e of events)counts[e.type]=(counts[e.type]||0)+1;
+ const steps=[["Source intake","INTAKE"],["Evidence validated","VALIDATE"],["Debit issued","ISSUE_MOCK_DEBIT"],["Vendor outcome","VENDOR_ACCEPT"],["Disputes raised","OPEN_DISPUTE"],["AP handover","HANDOVER_AP"]];
+ const count=key=>key==="VENDOR_ACCEPT"?events.filter(e=>["VENDOR_ACCEPT","VENDOR_PARTIAL"].includes(e.type)).length:counts[key]||0;
+ root.innerHTML=heading("Process execution twin","All figures below are computed from the synthetic event journal, not animated or estimated.","<button class=\"outline\" data-nav=\"operations\">Open case workspace</button>")+
+ '<div class="stats-grid">'+[
+  ["Executed case events",events.length,"Actual recorded events, synthetic cases"],["Human review entries",(counts.OPEN_REVIEW||0)+(counts.REOPEN_REVIEW||0),"Approvals appear only on escalation"],["Dispute branches",counts.OPEN_DISPUTE||0,"Recorded vendor rejection paths"],["Handover events",counts.HANDOVER_AP||0,"Operational AP-ready events"]
+ ].map(([a,b,d])=>'<div class="stat-card"><small>'+esc(a)+'</small><strong>'+esc(b)+'</strong><div class="stat-foot">'+esc(d)+'</div></div>').join("")+'</div>'+
+ '<div class="card wide-panel" style="margin-bottom:16px"><div class="panel-headline"><h2>Observed stage activity</h2><span class="status-chip wait">Recorded counts</span></div><div class="large-process">'+steps.map(([label,k],i)=>'<div class="flow-step done"><span class="flow-number">'+(i+1)+'</span><strong>'+esc(label)+'</strong><small class="flow-count">'+count(k)+'</small><small>Event-backed transitions</small></div>').join("")+'</div><div class="flow-branch active"><span><b>↳ Exception route</b> &nbsp; Cases branch only when rule, evidence, response or threshold requires it.</span><span>'+esc((counts.RULE_HOLD||0)+(counts.OPEN_DISPUTE||0)+(counts.OPEN_REVIEW||0))+' recorded exception entries</span></div></div>'+
+ '<div class="section-grid"><section class="card wide-panel"><div class="panel-headline"><h2>Case event replay</h2><select id="twinSelect" aria-label="Select case for replay" style="padding:9px;border:1px solid #d7e4e8;border-radius:7px">'+cs.map(c=>'<option value="'+esc(c.key)+'" '+(c.key===selected.key?"selected":"")+'>'+esc(c.id+" — "+c.vendor)+'</option>').join("")+'</select></div><div class="micro">CURRENT CASE FLOW</div><div style="margin:13px 0 20px">'+stageRail(selected)+branch(selected)+'</div>'+inspector(selected)+'</section><section class="card wide-panel"><div class="panel-headline"><h2>Event sequence</h2><span class="counter">'+selected.events.length+' recorded</span></div><div style="max-height:650px;overflow:auto">'+(selected.events.length?eventRows(selected):'<div class="empty-state">No journal entries.</div>')+'</div></section></div>';
+}
+function renderAgents(){
+ root.innerHTML=heading("Agent directory","Four distinct operational personas · read-only AI assistance, never financial authority.","<button class=\"outline\" data-nav=\"operations\">Open case workspace</button>")+
+ '<div class="card wide-panel" style="margin-bottom:17px"><strong>How the multiagent system works</strong><p class="muted tiny" style="margin:9px 0 0">The deterministic process selects a specialist when investigation or drafting adds value. Routine debits do not invoke AI. Each agent produces a proposal, and approval / posting stays under workflow control. The live provider is optional and must be configured and protected separately.</p></div>'+
+ '<div class="agent-grid">'+state.personas.map((p,i)=>'<article class="agent-card"><span class="index">0'+(i+1)+'</span><div class="micro">'+esc(p.stage)+' · '+esc(p.id.toUpperCase())+'</div><h3>'+esc(p.name)+'</h3><p>'+esc(p.mandate)+'</p><div class="agent-meta"><b>Deliverable</b><br>'+esc(p.deliverable)+'<br><br><b>Handoff</b><br>'+esc(p.handoff)+'<br><br><b>Prohibited</b><br>'+esc(p.forbidden.join(" · "))+'</div></article>').join("")+'</div>';
+}
+function segments(){
+ const cs=all().filter(c=>c.key!=="CUSTOM"),counts={APAC:cs.filter(c=>c.region==="APAC").length,EMEA:cs.filter(c=>c.region==="EMEA").length},ix={APAC:0,EMEA:0};
+ return cs.map(c=>{
+  const volumeTotal=c.region==="APAC"?state.lab.apac:state.lab.emea,group=counts[c.region],idx=ix[c.region]++;
+  const volume=Math.floor(volumeTotal/group)+(idx<volumeTotal%group?1:0);
+  const m=c.baselineMinutes||40,b={intake:Math.round(m*.2),validation:Math.round(m*.35),debit:Math.round(m*.15),communication:Math.round(m*.1),dispute:Math.round(m*.15)};
+  b.handover=m-Object.values(b).reduce((a,x)=>a+x,0);
+  const residual=Object.fromEntries(Object.keys(b).map(k=>[k,Math.round(b[k]*state.lab.residual/100*100)/100]));
+  const review=c.hasHumanTask?0.4:0.08,rework=/DISPUTE/.test(c.type)?0.25:0.08;
+  return {id:c.id,region:c.region,vendor:c.vendor,type:c.type,volume,baseline:b,residual,reviewRate:review,reviewMinutes:8,reworkRate:rework,reworkMinutes:12,supportMinutes:1};
+ });
+}
+function renderLab(){
+ const f=state.forecast;
+ root.innerHTML=heading("Productivity & value lab","Illustrative case mix and effort model; AP labor excluded. This is a forecast, not an Ingram benefit claim.")+
+ '<div class="lab-layout"><section class="card wide-panel"><h2>Scenario assumptions</h2><p class="muted tiny">Edit volumes and residual time; the engine recomputes weighted manual effort, reviews and rework.</p>'+
+ '<div class="form-row"><label for="apacVolume">Illustrative APAC cases</label><input id="apacVolume" type="number" min="0" max="1000000" value="'+state.lab.apac+'"></div>'+
+ '<div class="form-row"><label for="emeaVolume">Illustrative EMEA cases</label><input id="emeaVolume" type="number" min="0" max="1000000" value="'+state.lab.emea+'"></div>'+
+ '<div class="form-row"><label for="residualPercent">Residual manual effort per stage (%)</label><input id="residualPercent" type="number" min="1" max="100" value="'+state.lab.residual+'"><small>Reviews, rework and support are added separately; not hidden in residual effort.</small></div>'+
+ '<button class="primary" data-action="CALCULATE_LAB">Recalculate scenario</button><div class="lab-note">Source: seven explicitly synthetic case archetypes. EMEA mix is illustrative, not a confirmed dispute rate or volume. The 52% productivity-uplift target is not 52% labor hours saved.</div></section>'+
+ '<section class="card wide-panel"><div class="panel-headline"><h2>Weighted productivity forecast</h2><span class="status-chip wait">Assumption-based</span></div><div id="labResults">'+(f?labResults(f):'<div class="empty-state">Computing weighted forecast from the shared model…</div>')+'</div></section></div>';
+ if(!f&&!state.forecastBusy)refreshForecast();
+}
+function labResults(f){
+ const fmt=n=>new Intl.NumberFormat("en-US",{maximumFractionDigits:1}).format(n);
+ const pct=n=>n===null?"Not bounded":(n*100).toFixed(1)+"%";
+ return '<div class="lab-summary">'+[
+ ["Baseline hours",fmt(f.baselineHours),"blue"],["Future human hours",fmt(f.futureHours),"green"],["Productivity uplift",pct(f.productivityUplift),f.targetMet?"green":"warn"]
+ ].map(([a,b,cl])=>'<div><div class="micro">'+esc(a)+'</div><div class="lab-number '+cl+'">'+esc(b)+'</div></div>').join("")+'</div><hr class="divider"><div class="detail-pair"><span>Modeled cases</span><strong>'+esc(f.volume)+'</strong></div><div class="detail-pair"><span>Equivalent labor-hour reduction</span><strong>'+esc(pct(f.effortReduction))+'</strong></div><div class="detail-pair"><span>Illustrative uplift target</span><strong>'+esc(pct(f.targetUplift))+'</strong></div><div class="detail-pair"><span>Effort reduction equivalent to 52% uplift</span><strong>'+esc(pct(f.targetEquivalentEffortReduction))+'</strong></div><div class="detail-pair"><span>AP labor included</span><strong>No</strong></div><h3 style="margin:20px 0 11px">Forecast hours by region</h3>'+
+ ["APAC","EMEA"].map(r=>{const d=f.byRegion[r],base=d.baselineMinutes/60,future=d.futureMinutes/60;return '<div style="margin:14px 0"><div class="detail-pair"><span>'+r+' · '+d.volume+' cases</span><strong>'+fmt(base)+'h → '+fmt(future)+'h</strong></div><div class="bar-track"><div class="bar-fill" style="width:'+Math.min(100,Math.max(0,base?future/base*100:0))+'%"></div></div></div>';}).join("")+
+ '<div class="lab-note">'+esc(f.assumptions)+'</div>';
+}
+async function refreshForecast(){
+ state.forecastBusy=true;try{const result=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"FORECAST",segments:segments()})});state.forecast=result;if(state.page==="productivity")renderLab();}catch(e){notice(e.message,true);const container=$("#labResults");if(container)container.textContent="Forecast unavailable: "+e.message;}finally{state.forecastBusy=false;}
+}
+function render(){
+ if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the synthetic workflow API.</p></div>';return;}
+ setHeading();
+ if(state.page==="operations"||state.page==="exceptions")renderOperations();
+ else if(state.page==="twin")renderTwin();
+ else if(state.page==="productivity")renderLab();
+ else renderAgents();
+}
+function renderQueueList(){
+ const n=$("#caseList");if(!n)return;
+ const cs=all().filter(caseFiltered);n.innerHTML=cs.length?cs.map(caseRow).join(""):'<div class="empty-state">No cases match these filters.</div>';
+ const count=$("#queueCount");if(count)count.textContent=cs.length+" cases";
+}
+function openModal(code){
+ const c=getCase();if(!c)return;
+ const isVendor=["ACCEPT","REJECT","PARTIAL"].includes(code),isReview=["SUP_APPROVE","SUP_REJECT"].includes(code),isCorrection=["ADD_CONFIRMATION","RECONCILE_IMEI","FIX_AGREEMENT"].includes(code),isAssign=code==="REASSIGN";
+ if((isReview||isAssign)&&state.role!=="supervisor"){notice("Switch the synthetic persona to Supervisor before this action.",true);return;}
+ let title="",explain="",fields="";
+ if(isVendor){
+  title=code==="ACCEPT"?"Record vendor acceptance":code==="REJECT"?"Record vendor rejection":"Record partial acceptance";
+  explain="This is a simulated vendor outcome. Provide a source reference; no actual vendor is contacted.";
+  fields='<div class="form-row"><label for="responseRef">Vendor response reference</label><input id="responseRef" name="reference" required maxlength="120" pattern="[-A-Za-z0-9_./]{3,120}" value="'+esc("SIM-"+c.key+"-RESPONSE-"+((state.actions[c.key]||[]).length+1))+'"></div>';
+  if(code==="PARTIAL")fields+='<div class="form-row"><label for="acceptedValue">Accepted amount ('+esc(c.money.currency)+')</label><input id="acceptedValue" name="accepted" type="number" step="0.01" min="0.01" max="'+esc((c.money.claimMinor/100).toFixed(2))+'" value="'+esc((c.money.claimMinor*.4/100).toFixed(2))+'" required><small>Unaccepted amount stays open; no financial settlement is claimed.</small></div>';
+ }else if(isReview){
+  title=code==="SUP_APPROVE"?"Approve exception":"Reject exception";
+  explain="The reviewer decision is journaled as a synthetic supervisor action. Approval does not establish vendor agreement or settle funds.";
+  fields='<div class="form-row"><label for="rationale">Review rationale</label><textarea id="rationale" name="rationale" required minlength="6" maxlength="300" placeholder="Evidence reviewed and reason for this decision"></textarea></div>';
+ }else if(isCorrection){
+  title=code==="RECONCILE_IMEI"?"Simulate verified IMEI correction":code==="FIX_AGREEMENT"?"Correct agreement mapping":"Add vendor confirmation";
+  explain="This action modifies only this illustrative source fixture, journals the rationale and revalidates. No real Ingram records are changed.";
+  fields='<div class="form-row"><label for="rationale">Source correction rationale</label><textarea id="rationale" name="rationale" required minlength="6" maxlength="300" placeholder="Describe the synthetic source evidence reviewed"></textarea></div>';
+ }else if(isAssign){
+  title="Reassign case";explain="Supervisor-only synthetic reassignment. The current work queue and audit history will update.";
+  fields='<div class="form-row"><label for="ownerName">New owner</label><input id="ownerName" name="owner" value="Demo Vendor Specialist" required maxlength="70"></div><div class="form-row"><label for="rationale">Reassignment rationale</label><textarea id="rationale" name="rationale" required minlength="6" maxlength="300"></textarea></div>';
+ }else if(code==="RESET_ALL"){
+  title="Reset this browser session?";explain="All simulated case actions will be cleared. The seven source fixtures will be reloaded in their initial states.";fields="";
+ }else return;
+ modalHost.innerHTML='<div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><h2 id="modalTitle">'+esc(title)+'</h2><p>'+esc(explain)+'</p><form id="actionForm" data-code="'+esc(code)+'">'+fields+'<div class="modal-footer"><button type="button" class="subtle" data-action="CLOSE_MODAL">Cancel</button><button type="submit" class="'+(code==="SUP_REJECT"?"danger-btn":"primary")+'">'+esc(code==="RESET_ALL"?"Reset session":"Confirm simulated action")+'</button></div></form></div></div>';
+ const field=modalHost.querySelector("input,textarea");if(field)field.focus();
+}
+function closeModal(){modalHost.innerHTML="";}
+async function submitModal(event){
+ event.preventDefault();
+ const form=event.currentTarget,code=form.dataset.code,c=getCase(),data=new FormData(form);
+ const rationale=String(data.get("rationale")||"").trim();
+ if(code==="RESET_ALL"){closeModal();const response=await request("/api/workbench");state.actions={};state.batches={};state.cases=Object.fromEntries(response.cases.map(x=>[x.key,x]));state.order=response.cases.map(x=>x.key);state.selected="S1";state.agentResults={};state.page="operations";state.tab="overview";state.forecast=null;render();notice("Session reset to synthetic seed.");return;}
+ let action;
+ if(["ACCEPT","REJECT","PARTIAL"].includes(code)){
+  action={type:"VENDOR",outcome:code==="ACCEPT"?"ACCEPT":code==="REJECT"?"REJECT":"PARTIAL",reference:String(data.get("reference")||"").trim()};
+  if(code==="PARTIAL"){const val=String(data.get("accepted")||"");if(!/^\d+(\.\d{1,2})?$/.test(val))throw Error("Enter an amount with at most two decimals.");action.acceptedMinor=Math.round(Number(val)*100);}
+ }else if(["SUP_APPROVE","SUP_REJECT"].includes(code))action={type:"SUPERVISOR",approved:code==="SUP_APPROVE",rationale};
+ else if(["ADD_CONFIRMATION","RECONCILE_IMEI","FIX_AGREEMENT"].includes(code))action={type:"CORRECT",mode:code,rationale};
+ else if(code==="REASSIGN")action={type:"REASSIGN",owner:String(data.get("owner")||"").trim(),rationale};
+ else throw Error("Unsupported action");
+ if(rationale&&rationale.length<6)throw Error("Provide a meaningful rationale.");
+ const prior=state.actions[c.key]||[],actions=[...prior,action];
+ const next=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:c.key,actions,batch:state.batches[c.key]})});
+ state.actions[c.key]=actions;state.cases[c.key]=next;delete state.agentResults[c.key];state.eventIndex=null;state.forecast=null;closeModal();render();notice("Synthetic event executed and case twin updated.");
+}
+function downloadAP(c){
+ if(!c.apPacket){notice("AP-ready output not available.",true);return;}
+ const blob=new Blob([JSON.stringify(c.apPacket,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="synthetic-ap-"+c.id.replace(/[^\w-]/g,"-")+".json";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);notice("Synthetic AP package exported. No financial posting.");
+}
+async function runAgent(c){
+ if(c.key==="CUSTOM"){notice("Custom uploaded records are not sent to external models in this demo.",true);return;}
+ const selected=c.advisory[0],agent=selected?.key||(c.status==="AWAIT_VENDOR"?"communication":null);
+ if(!agent){notice("No agent action scheduled for this process step.");return;}
+ const persona=state.personas.find(p=>p.id===agent);
+ const input=JSON.stringify({synthetic:true,caseId:c.id,region:c.region,vendor:c.vendor,claimType:c.type,ruleId:c.ruleId,state:c.states,sourceRefs:c.documents.filter(d=>d.present).map(d=>d.ref),blocker:c.blocker,task:selected?.reason||"DRAFT_UNSENT_FOLLOW_UP"});
+ if(input.length>12000){notice("Agent context exceeds synthetic input limit.",true);return;}
+ const response=await request("/api/agents",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({agent,input})});
+ state.agentResults[c.key]={...response,persona:persona?.name||agent};render();notice(response.mode==="AI_PROPOSAL"?"Agent proposal received. No case action applied.":"AI unavailable. Deterministic no-action fallback.");
+}
+async function importJSON(file){
+ if(!file||file.size>30000)throw Error("Only synthetic structured JSON files up to 30 KB are allowed.");
+ const text=await file.text();let batch;try{batch=JSON.parse(text);}catch{throw Error("Invalid JSON file.");}
+ const result=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:"CUSTOM",batch,actions:[]})});
+ state.batches.CUSTOM=batch;state.actions.CUSTOM=[];state.cases.CUSTOM=result;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Synthetic structured case imported. This browser session is not persisted.");
+}
+async function handleAction(code){
+ const c=getCase();
+ if(["ACCEPT","REJECT","PARTIAL","SUP_APPROVE","SUP_REJECT","ADD_CONFIRMATION","RECONCILE_IMEI","FIX_AGREEMENT","REASSIGN","RESET_ALL"].includes(code)){openModal(code);return;}
+ if(code==="RESET_CASE"){
+  const next=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:c.key,batch:state.batches[c.key],actions:[]})});state.actions[c.key]=[];state.cases[c.key]=next;delete state.agentResults[c.key];state.eventIndex=null;render();notice("Case reset to the synthetic starting state.");return;
+ }
+ if(code==="EXPORT_AP"){downloadAP(c);return;}
+ if(code==="SHOW_TWIN"){state.page="twin";state.eventIndex=null;render();return;}
+ if(code==="AGENT"){await runAgent(c);return;}
+ if(code==="CLOSE_MODAL"){closeModal();return;}
+ if(code==="IMPORT_JSON"){$("#jsonImport").click();return;}
+ if(code==="CALCULATE_LAB"){
+  const a=Number($("#apacVolume").value),e=Number($("#emeaVolume").value),r=Number($("#residualPercent").value);
+  if(!Number.isSafeInteger(a)||!Number.isSafeInteger(e)||a<0||e<0||a+e<=0||a>1000000||e>1000000||!Number.isFinite(r)||r<1||r>100)throw Error("Enter valid nonzero volumes and residual effort between 1% and 100%.");
+  state.lab={apac:a,emea:e,residual:r};state.forecast=null;renderLab();return;
+ }
+}
+async function boot(){
+ try{
+  const data=await request("/api/workbench");state.cases=Object.fromEntries(data.cases.map(c=>[c.key,c]));state.order=data.cases.map(c=>c.key);state.personas=data.personas;state.selected=state.cases.S1?"S1":state.order[0];render();
+ }catch(e){root.innerHTML='<div class="card empty-state"><div class="empty-icon">◇</div><h3>Unable to open the case workspace</h3><p>'+esc(e.message)+'</p><p>The demo requires the connected server-side workflow API.</p><button class="outline" onclick="location.reload()">Retry connection</button></div>';}
+}
+document.addEventListener("click",event=>{
+ const nav=event.target.closest("[data-nav]");if(nav){state.page=nav.dataset.nav;state.eventIndex=null;state.forecast=null;render();return;}
+ const row=event.target.closest("[data-case]");if(row){state.selected=row.dataset.case;state.tab="overview";state.eventIndex=null;render();return;}
+ const tab=event.target.closest("[data-tab]");if(tab){state.tab=tab.dataset.tab;state.eventIndex=null;render();return;}
+ const e=event.target.closest("[data-event]");if(e){state.eventIndex=Number(e.dataset.event);render();return;}
+ const btn=event.target.closest("[data-action]");if(btn){handleAction(btn.dataset.action).catch(err=>notice(err.message,true));return;}
+ if(event.target.classList.contains("modal-backdrop"))closeModal();
+});
+document.addEventListener("input",event=>{if(event.target.id==="caseSearch"){state.filter.query=event.target.value;renderQueueList();}});
+document.addEventListener("change",event=>{
+ if(event.target.id==="demoRole"){state.role=event.target.value;render();}
+ if(event.target.id==="regionFilter"){state.filter.region=event.target.value;renderQueueList();}
+ if(event.target.id==="workFilter"){state.filter.status=event.target.value;renderQueueList();}
+ if(event.target.id==="twinSelect"){state.selected=event.target.value;state.eventIndex=null;render();}
+ if(event.target.id==="jsonImport"){importJSON(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
+});
+document.addEventListener("submit",event=>{if(event.target.id==="actionForm")submitModal(event).catch(e=>notice(e.message,true));});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeModal();});
+boot();
+})();
