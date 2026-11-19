@@ -33,7 +33,7 @@ jobs:
         run: node --check vendor-debit/demo/workbench.js
       - name: Check demo HTML has no embedded credentials
         run: |
-          if grep -En 'sk-or-v1-|AIza[0-9A-Za-z_-]{20,}|OPENROUTER_API_KEY[[:space:]]*=' vendor-debit/demo/index.html vendor-debit/demo/mvp1-integrated.html admin/models.html; then
+          if grep -En 'sk-or-v1-|AIza[0-9A-Za-z_-]{20,}|OPENROUTER_API_KEY[[:space:]]*=' vendor-debit/demo/index.html vendor-debit/demo/mvp1-integrated.html admin/models.html vendor-debit/demo/workbench.html vendor-debit/demo/workbench.js; then
             echo 'Potential credential in client bundle'; exit 1
           fi
 
