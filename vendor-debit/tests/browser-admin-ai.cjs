@@ -30,7 +30,7 @@ try{
  const admin=await browser.newPage({viewport:{width:1450,height:950}}),errors=[];
  admin.on("pageerror",e=>errors.push(e.message));
  await admin.goto(origin+"/admin/models.html");
- await admin.locator("#load").click();assert.match(await admin.locator("#status").innerText(),/UNAUTHORIZED/);
+ await admin.locator("#load").click();await admin.waitForFunction(()=>document.querySelector("#status")?.textContent.includes("UNAUTHORIZED"));assert.match(await admin.locator("#status").innerText(),/UNAUTHORIZED/);
  await admin.locator("#token").fill("demo-token");await admin.locator("#load").click();
  await admin.waitForFunction(()=>document.querySelector("#status")?.textContent.includes("revision 0"));
  assert.match(await admin.locator("#status").innerText(),/revision 0/);
