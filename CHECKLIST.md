@@ -2,7 +2,7 @@
 - [x] Native Node **113/113 PASS** at latest tested QA commit; Chromium S1–S5 **5/5 PASS** and Admin/AI/Cockpit/Twin/Evidence **3/3 PASS**; zero browser errors.
 - [x] AI Model Administration: per-agent model/fallback runtime configuration, health/test UI, revisioned Redis API, mock authentication/atomic-publish tests.
 - [x] Case 360 AI proposal/HITL dispositions, source evidence/IMEI matrix, country/vendor routing, operations cockpit, event-backed twin replay implemented and browser-tested with synthetic mocks.
-- [x] Protected Vercel project created and initial production build READY. **Build readiness only.**
+- [x] Protected Vercel project deployed READY at `fc7a60d3` with Node 22 pin and production alias. **Build readiness only; authenticated functional smoke still pending.**
 - [ ] Live Vercel HTTP acceptance behind deployment protection, Gemini/OpenRouter model handshake and persisted Redis model override.
 - [ ] Named identity/roles, operational persistence, rate-limit/spend policies, case audit custody and 200-user safety.
 - [ ] Remaining P0: structured intake, return/pricing triggers, richer resolution/HITL task management, weighted scenario productivity, full demo rehearsal and owner approval.
