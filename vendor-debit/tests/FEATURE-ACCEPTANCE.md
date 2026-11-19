@@ -9,7 +9,7 @@ A feature is DONE only after code is committed, automated tests pass, browser te
 | F04 | Trace/export | event order, JSON valid, control findings, no credentials, no real posting | v0.2 | Pending | Pending | BUILT / QA OPEN |
 | F05 | LLM investigation | valid JSON, malformed JSON, provider error, timeout, key absent, hallucinated approval, prompt injection, large payload | API v0.3 | Defined | Pending execution | Pending | BUILT / QA OPEN |
 | F06 | API security | no browser key, POST only, bad region, bad threshold, oversized request, CORS, rate limiting | API v0.3 | Partial | Pending | Pending | INCOMPLETE |
-| F07 | UI agent integration | success/fallback; user-visible provenance; no control bypass | Pending | Pending | Pending | NOT STARTED |
+| F07 | UI agent integration | success/fallback; user-visible provenance; no control bypass | v0.3 | Pending execution | Pending | BUILT / QA OPEN |
 | F08 | Mock document handling | missing invoice, duplicate, mismatched receipt, malformed fields | Pending | Pending | Pending | NOT STARTED |
 | F09 | Region/vendor rule management | boundary values, rule version, missing configuration, tenant separation | Partial | Pending | Pending | INCOMPLETE |
 | F10 | Demo readiness | 3 end-to-end runs, no network fallback, restart, site assumptions clearly marked | Partial | Pending | Pending | INCOMPLETE |
