@@ -1,3 +1,20 @@
+# Current implementation-to-test coverage — 2026-11-19
+The original PRD v1.1 matrix below is a **historical baseline assessment**, not the current execution truth. Current PRD addenda in §§21–22 and [evidence](vendor-debit/tests/EVIDENCE-MVP-INCREMENT-20261119.md) supersede the specific rows below where new code/tests exist.
+
+| PRD ID | Current implementation | Evidence | Remaining for full acceptance |
+|---|---|---|---|
+| VD-01 | Shared-state work queue (country/vendor/owner/region/status/age/exposure) in `core/work-queue.js`, integrated Case 360 | Native unit tests + Chromium run #159 | Due-date/SLA workflow, real task persistence, wider case mix |
+| VD-07 | Source evidence and IMEI visual matrix in `core/evidence-matrix.js`; domain matcher unchanged | S2 mismatch/S4 missing confirmation, unit + Chromium run #159 | Actual document provenance/attachments and vendor responses |
+| VD-13 | Country/vendor assignment precedence, HOLD, supervised override in `core/assignment-routing.js` | Native + visible routing override Chromium run #159 | Conflict/HOLD browser journey, real role authority and routing audit custody |
+| VD-15 | Case event replay & process counts in `core/trace-view.js` and integrated UI | Unit + Chromium event playback run #159 | Historical financial snapshot, timing and causal attribution |
+| VD-17 | Gemini/OpenRouter server-side gateway and Case 360 proposal/HITL guidance capture | 113 native tests total, AI browser mock journey run #159 | Live model handshakes, identity, budget limits, persisted decisions |
+| VD-24 | `api/model-admin.js` + `admin/models.html`: primary/fallback, disable, synthetic model test, health and versioned audit | Native auth/failover/mock Redis + admin browser run #159 | Live shared store, named admin identity, server-side budget/rate gates |
+| S1–S5 | Shared orchestrator synthetic debit → vendor → dispute/HITL → AP-ready contract | S1–S5 5/5 Chromium and native suite run #159 | External/site validation and controlled pilot |
+
+**Final automated regression snapshot:** [GitHub Actions run #159](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44542335510) — **113/113 native PASS, 8/8 Chromium journeys PASS, 0 page errors**.  No live financial, provider, Redis or multi-user acceptance is implied.
+
+---
+
 ## Verified S1–S5 scripted QA — 2026-11-19
 - [x] Native Node 22 suite **68/68 PASS**, no failures or skips.
 - [x] Chromium **S1–S5 5/5 PASS**, no browser page errors.
