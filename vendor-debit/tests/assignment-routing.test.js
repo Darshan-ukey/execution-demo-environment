@@ -1,0 +1,10 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const R=require("../core/assignment-routing"),O=require("../core/demo-orchestrator");
+test("S1 country fallback routes to Singapore analyst",()=>{const s=O.init(O.SCENARIOS.S1);assert.equal(s.assignment.mode,"COUNTRY");assert.equal(s.assignment.owner,"Singapore Debit Analyst")});
+test("S2 exact vendor overrides country fallback",()=>{const s=O.init(O.SCENARIOS.S2);assert.equal(s.assignment.mode,"VENDOR");assert.equal(s.assignment.queue,"EMEA / Vendor Beta")});
+test("S4 Delta vendor rule outranks SG country rule",()=>{const s=O.init(O.SCENARIOS.S4);assert.equal(s.assignment.policyId,"ROUTE-SG-DELTA")});
+test("missing and conflicting assignments HOLD",()=>{assert.equal(R.route({country:"XX",vendor:"None"}).reason,"MISSING_ASSIGNMENT");const p=[{id:"A",country:"SG",vendor:null,owner:"A",queue:"A"},{id:"B",country:"SG",vendor:null,owner:"B",queue:"B"}];assert.equal(R.route(O.SCENARIOS.S1,p).reason,"CONFLICTING_ASSIGNMENT")});
+test("unauthorized and unreasoned reassignment blocked",()=>{const s=O.init(O.SCENARIOS.S1);assert.throws(()=>O.reassign(s,"Other","Queue","reason","Synthetic Analyst"),/Supervisor/);assert.throws(()=>O.reassign(s,"Other","Queue",""),/rationale/)});
+test("authorized override retains prior owner and rationale",()=>{const s=O.reassign(O.init(O.SCENARIOS.S1),"Specialist","Escalation","capacity rebalance");assert.equal(s.assignment.owner,"Specialist");assert.equal(s.assignmentHistory[0].from.owner,"Singapore Debit Analyst");assert.equal(s.assignmentHistory[0].rationale,"capacity rebalance")});
+test("unresolved ownership blocks debit issuance",()=>{let s=O.init({...O.SCENARIOS.S1,country:"XX"});s=O.validate(s);assert.throws(()=>O.issue(s),/Unresolved assignment/)});
