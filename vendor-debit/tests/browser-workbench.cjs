@@ -1,0 +1,105 @@
+"use strict";
+const {chromium}=require("playwright"),http=require("node:http");
+const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
+const api=require("../../api/workbench"),agent=require("../../api/agents");
+const evidence=path.resolve("vendor-debit/tests/browser-evidence");fs.mkdirSync(evidence,{recursive:true});
+process.env.AI_ENABLED="false";
+const allowed=new Map([["/",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.html",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.css",path.resolve("vendor-debit/demo/workbench.css")],["/vendor-debit/demo/workbench.js",path.resolve("vendor-debit/demo/workbench.js")]]);
+function handleAPI(fn,req,res,body){
+ const view={setHeader:(k,v)=>res.setHeader(k,v),status(n){res.statusCode=n;return this;},json(v){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));return this;}};
+ return Promise.resolve(fn({...req,body},view));
+}
+const server=http.createServer((req,res)=>{
+ const url=new URL(req.url,"http://127.0.0.1"),pathname=url.pathname;
+ if(allowed.has(pathname)){const p=allowed.get(pathname);res.setHeader("Content-Type",p.endsWith(".html")?"text/html; charset=utf-8":p.endsWith(".css")?"text/css":"application/javascript");return fs.createReadStream(p).pipe(res);}
+ if(!["/api/workbench","/api/agents"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
+ const chunks=[];req.on("data",c=>chunks.push(c));req.on("end",async()=>{
+  let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8")||"{}");}catch{res.writeHead(400);return res.end("Bad JSON");}
+  try{await handleAPI(pathname==="/api/workbench"?api:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
+ });
+});
+async function screenshot(page,name){await page.screenshot({path:path.join(evidence,name+".png"),fullPage:true});}
+async function activeStatus(page,text){await page.waitForFunction(t=>document.querySelector("#caseDetail .status-chip")?.textContent.includes(t),text);}
+async function choose(page,key){await page.locator('[data-case="'+key+'"]').click();}
+async function approve(page){
+ const b=page.locator('#caseDetail [data-action="SUP_APPROVE"]');assert.equal(await b.isDisabled(),false);
+ await b.click();await page.locator('#actionForm textarea[name="rationale"]').fill("Synthetic supervisor verified contractual basis and source references.");await page.locator('#actionForm button[type="submit"]').click();await page.locator("#actionForm").waitFor({state:"detached"});
+}
+async function action(page,code,reason){
+ await page.locator('#caseDetail [data-action="'+code+'"]').click();
+ if(reason){const t=page.locator('#actionForm textarea[name="rationale"]');if(await t.count())await t.fill(reason);}
+ await page.locator('#actionForm button[type="submit"]').click();await page.locator("#actionForm").waitFor({state:"detached"});
+}
+(async()=>{
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));
+ const origin="http://127.0.0.1:"+server.address().port,browser=await chromium.launch({headless:true}),page=await browser.newPage({viewport:{width:1600,height:1060},deviceScaleFactor:1}),errors=[],outcomes=[];
+ page.on("pageerror",e=>errors.push(e.message));
+ try{
+  await page.goto(origin+"/");await page.getByRole("heading",{name:"Vendor debit operations"}).waitFor();
+  assert.match(await page.locator("#caseDetail").innerText(),/Vendor Alpha/);
+  assert.match(await page.locator("#caseDetail").innerText(),/Debit submitted. Awaiting vendor response/);
+  assert.equal(await page.locator('#caseDetail [data-action="SUP_APPROVE"]').count(),0);
+  assert.equal(await page.locator(".flow-step").count(),6);
+  await screenshot(page,"workbench-operations-before");
+  outcomes.push({scenario:"PROCESS_FIRST_DEFAULT_NO_ROUTINE_HITL",status:"PASS"});
+  // S1: straight-through processing and manual synthetic vendor response only.
+  await action(page,"ACCEPT");await activeStatus(page,"AP handed over");
+  assert.match(await page.locator("#caseDetail").innerText(),/\$0.00/);
+  await page.locator('#caseDetail [data-action="EXPORT_AP"]').click();
+  await page.locator('#caseDetail [data-tab="audit"]').click();assert.match(await page.locator(".inspector").innerText(),/HANDOVER AP/);
+  await screenshot(page,"workbench-s1-handover");outcomes.push({scenario:"S1_STRAIGHT_THROUGH_AP_OUTPUT",status:"PASS"});
+  // S2: real stage-specific supervisor pause -> rejection -> dispute -> correction -> revalidation -> acceptance.
+  await choose(page,"S2");await activeStatus(page,"Review required");
+  assert.equal(await page.locator('#caseDetail [data-action="SUP_APPROVE"]').isDisabled(),true);
+  await page.locator("#demoRole").selectOption("supervisor");await approve(page);await activeStatus(page,"Awaiting vendor");
+  await action(page,"REJECT");await activeStatus(page,"Dispute investigation");
+  assert.match(await page.locator("#caseDetail").innerText(),/Vendor Dispute Investigation Agent/);
+  await action(page,"RECONCILE_IMEI","Synthetic correction verified against the device source record.");
+  await activeStatus(page,"Review required");await approve(page);await activeStatus(page,"Awaiting vendor");
+  await action(page,"ACCEPT");await activeStatus(page,"AP handed over");
+  await page.locator('#caseDetail [data-tab="audit"]').click();
+  assert.match(await page.locator("#caseDetail").innerText(),/OPEN DISPUTE/);
+  assert.match(await page.locator("#caseDetail").innerText(),/RESUBMIT MOCK/);
+  await screenshot(page,"workbench-s2-dispute-and-twin");outcomes.push({scenario:"S2_IMEI_DISPUTE_ESCALATION_CORRECTION",status:"PASS"});
+  // S3: partial acceptance.
+  await choose(page,"S3");await action(page,"PARTIAL");await activeStatus(page,"Partial handover");
+  assert.match(await page.locator("#caseDetail").innerText(),/\$900.00/);
+  await screenshot(page,"workbench-s3-partial");outcomes.push({scenario:"S3_PARTIAL_AP_HANDOVER",status:"PASS"});
+  // S4/S5: controlled source hold and agreement correction.
+  await choose(page,"S4");await activeStatus(page,"Source / rule hold");
+  await action(page,"ADD_CONFIRMATION","Vendor confirmation added from a verified synthetic source.");
+  await activeStatus(page,"Review required");await approve(page);await activeStatus(page,"Awaiting vendor");
+  await choose(page,"S5");await activeStatus(page,"Source / rule hold");
+  await action(page,"FIX_AGREEMENT","Corrected mapping from illustrative policy register.");await activeStatus(page,"Awaiting vendor");
+  await screenshot(page,"workbench-s4-s5-rule-variation");outcomes.push({scenario:"S4_S5_SOURCE_AND_POLICY_GATES",status:"PASS"});
+  // Global twin with recorded event counts and playback.
+  await page.locator('[data-nav="twin"]').click();
+  await page.getByRole("heading",{name:"Process execution twin"}).waitFor();
+  assert.match(await page.locator("#app").innerText(),/Observed stage activity/);
+  await page.locator("#twinSelect").selectOption("S2");assert.match(await page.locator(".inspector").innerText(),/HANDOVER AP/);
+  await page.locator("[data-event]").last().click();assert.match(await page.locator(".inspector").innerText(),/INTAKE/);
+  await screenshot(page,"workbench-process-twin");outcomes.push({scenario:"EVENT_BACKED_PROCESS_TWIN_REPLAY",status:"PASS"});
+  // Productivity calls canonical weighted model.
+  await page.locator('[data-nav="productivity"]').click();await page.getByRole("heading",{name:"Productivity & value lab"}).waitFor();
+  await page.waitForFunction(()=>document.querySelector("#labResults")?.textContent.includes("Baseline hours"));
+  assert.match(await page.locator("#labResults").innerText(),/Equivalent labor-hour reduction/);
+  await page.locator("#apacVolume").fill("120");await page.locator("#emeaVolume").fill("180");
+  await page.locator("#residualPercent").fill("60");
+  await page.locator('[data-action="CALCULATE_LAB"]').click();
+  await page.waitForFunction(()=>document.querySelector("#labResults")?.textContent.includes("300"));
+  await screenshot(page,"workbench-productivity");outcomes.push({scenario:"WEIGHTED_PRODUCTIVITY_SCENARIO",status:"PASS"});
+  // Specialist directory and no implicit model execution.
+  await page.locator('[data-nav="agents"]').click();
+  for(const title of ["Debit Intake & Classification Agent","Trade Evidence & IMEI Reconciliation Agent","Vendor Dispute Investigation Agent","Vendor Correspondence Drafting Agent"])assert.match(await page.locator("#app").innerText(),new RegExp(title));
+  await screenshot(page,"workbench-agent-directory");outcomes.push({scenario:"FOUR_NAMED_AGENT_PERSONAS",status:"PASS"});
+  // Synthetic JSON import and XSS defense (no real documents or binary OCR).
+  const sample=JSON.parse(fs.readFileSync(path.resolve("vendor-debit/fixtures/structured-synthetic-cases.json"),"utf8")).cases.S1;
+  sample.caseId="CUSTOM-BROWSER-1";sample.vendor='Synthetic <img src=x onerror=alert("xss")>';sample.documents[0].ref="CUSTOM-PO-1";
+  await page.locator('[data-nav="operations"]').click();await page.locator('[data-action="IMPORT_JSON"]').click();
+  await page.locator("#jsonImport").setInputFiles({name:"custom-synthetic-case.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(sample))});
+  await page.waitForFunction(()=>document.querySelector("#caseDetail")?.textContent.includes("CUSTOM-BROWSER-1"));
+  assert.equal(await page.locator("#caseDetail img").count(),0);assert.deepEqual(errors,[]);
+  await screenshot(page,"workbench-json-import");outcomes.push({scenario:"STRUCTURED_JSON_IMPORT_AND_XSS_SAFE_RENDER",status:"PASS"});
+  console.log(JSON.stringify({status:"PASS",total:outcomes.length,scenarios:outcomes,pageErrors:errors},null,2));
+ }finally{fs.writeFileSync(path.join(evidence,"workbench-results.json"),JSON.stringify({scenarios:outcomes,pageErrors:errors},null,2));await page.close();await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(e=>{console.error(e.stack);process.exitCode=1;});
