@@ -1,3 +1,15 @@
+
+# RELEASE BLOCKER UPDATE — 2026-11-19 (supersedes pending merge line below)
+- [x] Process-first Vendor Debit workspace and event-backed twin implemented and MERGED in PR #14 to main at c5f80373f36dd52e7a0f42dd2f7a7fa4507e925b.
+- [x] GitHub Actions run #258 PASS: 163/163 native, 7/7 headless, 8/8 legacy Chromium and 10/10 new operator Chromium including mobile. Zero browser errors.
+- [ ] PRODUCTION RELEASE BLOCKED_EXTERNAL: Vercel alias agenticexeclab.vercel.app still serves older commit 8d3e8fcb. Explicit deployment attempt failed HTTP 402 api-deployments-free-per-day (over 100 daily deployments, retryAfter 86400). New UI not yet live.
+- [ ] After quota reset: deploy reviewed main to connected execution-demo-environment Vercel project, confirm READY and alias SHA, and test hosted root and /api/workbench.
+- [ ] Live OpenRouter/provider, optional admin store, actual Ingram policy and owner visual acceptance remain separate gates.
+- [x] Multi-user persistence/concurrency deferred; AP reconciliation excluded.
+- Canonical evidence: vendor-debit/tests/EVIDENCE-WORKBENCH-20261119.md.
+
+---
+
 # CURRENT process-workspace checkpoint — 2026-11-19
 - [x] Research service-provider case lifecycle UIs (ServiceNow/Pega) and buyer-side supplier debit/return evidence practices; document source-inferred vs Ingram-unverified details.
 - [x] New process-first Execution Lab workspace with single case queue, contextual guided action, actual six-stage process flow, conditional dispute lane and synthetic supervisor personas; original HTML unchanged and preserved at original URL.
