@@ -1,8 +1,12 @@
 # Action Checklist
+## Baseline
+- [x] Owner confirmed: no Vendor Debit agentic prototype has been built; planning only
+- [ ] Define initial executable demo scope from scratch, reusing only confirmed reference knowledge
+
 ## Immediate — before Ingram
 - [x] Create separate private GitHub repository
 - [x] Preserve scope, decisions, roadmap and boundaries in versioned notes
-- [ ] Locate/read latest actual Vendor Debit learning studio V3/V4 and associated files
+- [ ] Review prior Vendor Debit discussion and any available reference learning-studio HTML; do not assume an agentic prototype or V4 exists
 - [ ] Extract reusable process, rules, variations, exceptions, controls and site questions without inventing details
 - [ ] Confirm Ingram site/demo date and available machine/network constraints
 - [ ] Choose 2–3 contrasting demo cases: normal, discrepancy requiring investigation, controlled HITL escalation
