@@ -1,0 +1,10 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const o=require("../core/demo-orchestrator"),t=require("../core/trace-view");
+const scenarios=()=>Object.fromEntries(Object.entries(o.SCENARIOS).map(([id,c])=>[id,o.init(c)]));
+test("initial case twin has one genuine initial-state frame",()=>{const s=o.init(o.SCENARIOS.S1),f=t.frames(s);assert.equal(f.length,1);assert.equal(f[0].type,"CASE_CREATED");assert.equal(f[0].after.debit,"NEW")});
+test("case twin replays event before/after state and evidence refs",()=>{let s=o.init(o.SCENARIOS.S2);s=o.validate(s);const frames=t.frames(s);assert.equal(frames.length,s.record.events.length+1);assert.equal(frames.at(-1).after.human,"PENDING");assert.equal(frames[1].sequence,1);assert.ok(frames[1].evidenceRefs.includes("IMEI"));assert.equal(t.frame(s,frames.length-1).caseId,"S2")});
+test("trace isolates historical rule from current rule context",()=>{let s=o.init(o.SCENARIOS.S1);s=o.validate(s);const f=t.frame(s,1);assert.equal(f.ruleContext,"CURRENT_RULE_REFERENCE_ONLY");assert.equal(f.currentRuleId,s.resolution.rule.id)});
+test("event totals count actual records and update after case actions",()=>{const s=scenarios();assert.equal(t.eventTotals(s).length,0);s.S1=o.validate(s.S1);const r=t.eventTotals(s);assert.deepEqual(r,[{type:"INTAKE",count:1},{type:"VALIDATE",count:1}]);assert.equal(t.caseCounts(s).reduce((n,x)=>n+x.count,0),5)});
+test("replay projections do not mutate engine source",()=>{const s=scenarios();s.S2=o.validate(s.S2);const snapshot=JSON.stringify(s);t.frames(s.S2);t.frame(s.S2,2);t.eventTotals(s);t.caseCounts(s);assert.equal(JSON.stringify(s),snapshot)});
+test("invalid replay step rejected",()=>{const s=o.init(o.SCENARIOS.S3);assert.throws(()=>t.frame(s,1),/INVALID_PLAYBACK_STEP/);assert.throws(()=>t.frame(s,-1),/INVALID_PLAYBACK_STEP/)});
