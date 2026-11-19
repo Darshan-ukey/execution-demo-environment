@@ -4,7 +4,10 @@
 Status: PLANNED — no runtime, integration, or certification implemented.
 
 ## Mission
-Build a lightweight, reusable, licence-conscious agentic demonstration environment. Initially demonstrate a plausible Vendor Debit workflow with mock ERP, simulated documents, rule validation, agent roles, human approval and auditable traces. Later consume Atlas execution-ready knowledge packages to certify compatibility with selected tool classes. **Atlas defines work; this external environment tests/executes simulated work.** Atlas does not evaluate live transactions, detect transactional exceptions, or determine live next actions.
+Build a lightweight, reusable, licence-conscious agentic demonstration environment. First design and then build a Vendor Debit workflow demonstration with mock ERP, simulated documents, rule validation, agent roles, human approval and auditable traces. Later consume Atlas execution-ready knowledge packages to certify compatibility with selected tool classes. **Atlas defines work; this external environment tests/executes simulated work.** Atlas does not evaluate live transactions, detect transactional exceptions, or determine live next actions.
+
+## Verified baseline
+As of 2026-11-19, **no Vendor Debit agentic prototype, runtime, integrations, test scenarios or validation have been built**. Prior discussions established the approach only. Any prior learning-studio HTML is not evidence of an agentic implementation and must be assessed separately if used.
 
 ## Delivery strategy
 1. Ingram demo first: reuse Vendor Debit learning studio V3/V4 and the three agreed deliverables: (A) Process Understanding Model, (B) Execution-Ready Knowledge Model, (C) Site Validation Pack. The model is one logical Vendor Debit end-to-end spine; cross-reference APQC, SCOR DS and finance processes; APQC 9.0 is not the primary hierarchy.
