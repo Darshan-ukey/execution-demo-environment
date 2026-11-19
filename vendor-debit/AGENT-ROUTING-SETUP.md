@@ -37,3 +37,12 @@ The MVP requires an admin-only model-control screen with per-agent primary provi
 
 **Acceptance checks:** unauthorized edits rejected; primary outage invokes secondary exactly once; both unavailable returns deterministic fallback; disabled model never selected; invalid model config cannot be published; model test cannot mutate cases; every published change has actor/time/reason/version; concurrent change conflict is rejected; browser refresh preserves published assignment; existing S1–S5 flows remain unaffected.
 
+
+## VD-24 implementation checkpoint (2026-11-19)
+- Admin UI: `/admin/models.html`; admin API: `/api/model-admin`; live gateway: `/api/agents`.
+- Add Vercel env vars `MODEL_ADMIN_TOKEN`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (in addition to provider API keys and model IDs). Use a long random admin token, restrict access to the deployment and rotate if exposed. Never put tokens in repo, URL or screenshots.
+- Runtime assignments persist in Upstash Redis and publish through an atomic revision-checking Lua script. If the shared store fails, agent calls return no-action fallback; admin writes fail closed.
+- The admin page supports primary/fallback assignment, disable, revisioned publish and audit history. It does **not yet** provide live health counters, a model test button, role-based named login, or a secure user-session system. Admin access currently uses a shared bearer token, acceptable only for a protected synthetic demo with restricted access, **not** a 200-user pilot.
+- Open `/admin/models.html` only on the hosted Vercel deployment. Local `file://` will not execute the serverless API.
+- Model routing uses the shared store when configured. Before first publish, environment defaults are used. Publish valid model IDs for all four agents; test with synthetic inputs.
+- Verify native and browser tests on the final commit, then perform a **live protected deployment** smoke test before marking VD-24 VERIFIED.
