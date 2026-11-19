@@ -48,6 +48,18 @@ A feature can be marked **VERIFIED** only when: (1) implementation and source re
 - **Status:** BUILT / QA PENDING. Automated test execution and CI run **not verified**; browser integration **not built**. This module is not yet wired to the current HTML, and does not implement agreement eligibility, dispute cycles, financial adjustments or authenticated authorization.
 - **Required next tests:** integrate S1–S5 with authoritative rule evaluation; verify UI projections update from common event history; test repeated/invalid vendor response, rule conflicts, reviewer authority, reopen and AP export.
 
+## MVP-1 event-backed browser workbench checkpoint
+- **New UI:** `vendor-debit/demo/mvp1.html`; embeds shared event contract from `vendor-debit/core/shared-case-events.js` for offline single-file use. Existing `demo/index.html` preserved for regression.
+- **Built:** case queue with region filter; Case 360°; claim/accepted/open balances; synthetic approval; mock vendor submission/acceptance/rejection/partial outcome; correction/resubmission; AP handover/export; event-derived execution inspector, aggregate event counts and synthetic productivity sensitivity.
+- **S1:** code path defined from intake to vendor acceptance/AP; **NOT browser-tested**.
+- **S2:** basic rejection, HITL and correction/resubmission paths exist; evidence-based IMEI matching and dispute cycle remain **MISSING**.
+- **S3:** partial acceptance and open balance path exists; **NOT browser-tested**.
+- **S4:** scenario and rule labels seeded, but full effective-dated country/vendor/agreement precedence **MISSING**.
+- **S5:** missing-agreement HOLD and repeated mock issuance protection are present; agreement-conflict resolution and recovery **MISSING**.
+- **VD-01/14/15/16:** initial UI/event/metrics projection only; **NOT VERIFIED**. The process twin is recorded-event counts, not dwell-time simulation.
+- **Tests required:** open `mvp1.html` in browser; execute each S1–S5 and X01–X10; verify before/after trace, no duplicate issuance, money invariants, no AP settlement, reset, offline behavior, UI button errors, and export payload. Capture screenshots and CI run URL.
+- **Known limitations:** no persistent shared backend, authenticated users, verified site rules, actual model, full document evidence, effective-dated rule resolver or measured productivity. All actions are synthetic.
+
 ## Cross-feature requirements
 Also execute X01–X10 in `PRD-CODE-TRACEABILITY.md`; evidence must reference exact source version and actual observed outcomes. A failure in shared case/event consistency blocks sign-off for dependent features.
 
