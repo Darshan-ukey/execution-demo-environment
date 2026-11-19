@@ -132,6 +132,7 @@ function handler(req,res){
  try{
   if(req.method==="GET")return res.status(200).json(overview());
   if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
+  if(req.body?.mode==="FORECAST"){const data=req.body;return res.status(200).json(project(data.segments,{targetUplift:0.52}));}
   const body=req.body||{};if(JSON.stringify(body).length>50000)throw Error("INVALID_REQUEST_SIZE");
   const item=result(body.key,body.actions||[],body.batch);
   return res.status(200).json(item);
