@@ -3,6 +3,17 @@
 - [x] Owner confirmed: no Vendor Debit agentic prototype has been built; planning only
 - [x] Define initial executable demo scope in PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md (requirements only; no runtime built)
 
+## Build checkpoint 2026-11-19 — v0.1 (implemented, not yet browser-tested)
+- [x] Create standalone Vendor Debit HTML demo with synthetic case queue and case detail
+- [x] Implement deterministic simulated multi-role workflow (intake, evidence, rules, investigation, control, handoff)
+- [x] Add HITL approve/reject on mismatch or threshold scenario
+- [x] Add audit trace and downloadable JSON evidence
+- [x] Add three synthetic cases (shortage, identifier mismatch, high-value shortage)
+- [x] Keep all operations mocked; no API keys or enterprise writes
+- [ ] Run interactive browser acceptance tests and fix defects
+- [ ] Replace reference assumptions with Ingram-confirmed rules after site validation
+- [ ] Build actual configurable agentic LLM runtime (not present in v0.1)
+
 ## Immediate — before Ingram
 - [x] Create separate private GitHub repository
 - [x] Preserve scope, decisions, roadmap and boundaries in versioned notes
@@ -22,7 +33,7 @@
 - [ ] Decide model access (OpenRouter or existing permitted alternative), cost ceiling and fallback
 - [ ] Implement lightweight runtime, deterministic rule evaluation and mocked tools
 - [ ] Implement agent roles, human approval UI, trace and evidence ledger
-- [ ] Implement sample documents/transactions with synthetic data only
+- [x] Implement three synthetic case records (document attachments and actual document parsing pending)
 - [ ] Build demo UI and narrative focused on automation potential, not framework mechanics
 - [ ] Add unit tests, negative paths, offline fallback and repeatable scripted run
 - [ ] Perform dry run; record evidence and unresolved gaps
