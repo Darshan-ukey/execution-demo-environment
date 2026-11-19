@@ -1,5 +1,5 @@
 # CURRENT visual phase traceability — Execution Lab process-first UI, 2026-11-19
-**Status:** New process-first workspace implemented and tested on a feature branch. Old UI remains accessible at vendor-debit/demo/mvp1-integrated.html as a preserved regression surface.
+**Status:** New process-first workspace independently verified by run #258 (163 native, 7 headless, 18 Chromium including mobile). Old UI remains accessible at vendor-debit/demo/mvp1-integrated.html as preserved regression.
 
 | PRD area | Executable source | Acceptance |
 |---|---|---|
@@ -9,7 +9,7 @@
 | VD-15 | Recorded 6-step state rail, optional dispute branch, case event inspector, process event counts | No fabricated time/monetary history; actual event replay |
 | VD-16 | POST forecast via canonical weighted-productivity engine | Synthetic APAC/EMEA inputs, 52% target vs 34.2% equivalent hours reduction |
 | VD-17 | Named persona directory, conditional advisory prompts and optional existing /api/agents gateway | No routine AI call; advisory only; live external model still unverified |
-| VD-18 | browser-workbench.cjs plus 8 legacy Chromium journeys, npm test, npm run rehearse in CI | Full browser acceptance gate pending final run/readback |
+| VD-18 | browser-workbench.cjs plus 8 legacy Chromium journeys, npm test, npm run rehearse in CI | Full browser source QA PASS; production Vercel alias/readback pending |
 
 **Boundaries:** Ingram site policy validation and experience signoff pending; real provider/Redis config pending; multi-user persistence/load explicitly deferred; actual vendor/ERP/AP transactions out of scope. See vendor-debit/PROCESS-WORKSPACE-RESEARCH-AND-DESIGN-20261119.md.
 
