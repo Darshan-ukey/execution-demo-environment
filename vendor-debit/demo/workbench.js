@@ -219,7 +219,7 @@ function openModal(code){
 function closeModal(){modalHost.innerHTML="";}
 async function submitModal(event){
  event.preventDefault();
- const form=event.currentTarget,code=form.dataset.code,c=getCase(),data=new FormData(form);
+ const form=event.target,code=form.dataset.code,c=getCase(),data=new FormData(form);
  const rationale=String(data.get("rationale")||"").trim();
  if(code==="RESET_ALL"){closeModal();const response=await request("/api/workbench");state.actions={};state.batches={};state.cases=Object.fromEntries(response.cases.map(x=>[x.key,x]));state.order=response.cases.map(x=>x.key);state.selected="S1";state.agentResults={};state.page="operations";state.tab="overview";state.forecast=null;render();notice("Session reset to synthetic seed.");return;}
  let action;
