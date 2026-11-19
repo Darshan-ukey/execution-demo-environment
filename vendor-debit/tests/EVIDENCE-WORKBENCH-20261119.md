@@ -39,3 +39,13 @@ Date: 2026-11-19 IST. Owner-authorized visual phase after backend feature closur
 - No live OpenRouter or real Redis model-admin testing, real vendor outbound communication, real ERP/AP posting, financial settlement, scanned document/OCR ingestion or genuine Atlas process-definition adapter.
 - Live provider credentials must be newly configured in the user's Vercel project, with protective auth/rate/spend controls; no chat-exposed key reused.
 - Vercel READY only confirms build; final alias/GET API readback and owner visual acceptance remain separate gates.
+
+
+## Post-merge release readback and external blocker — 2026-11-19
+- PR #14 MERGED to main with squash commit c5f80373f36dd52e7a0f42dd2f7a7fa4507e925b: https://github.com/Darshan-ukey/execution-demo-environment/pull/14.
+- Final acceptance: GitHub Actions run #258 SUCCESS, 163 native tests, 7 headless scenarios, 18 Chromium journeys (8 legacy and 10 new including mobile), zero browser page errors; screenshot artifact https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44562606352/artifacts/14549023507.
+- Target production Vercel alias agenticexeclab.vercel.app still maps to older READY deployment dpl_D6sdWAF1cZxuiMFAqxssJot2Jpto at commit 8d3e8fcb757e0dfb5dd29d80f60b5c5f0bcc75e4, not the merged interface.
+- Explicit production deployment request for reviewed main commit c5f80373 was rejected with HTTP 402 api-deployments-free-per-day (over 100 deployments/day; retryAfter 86400 seconds). No release build was created and no live workbench claim is made.
+- No CLI fallback was available with a linked local project and credentials. Do not promote an older preview containing an untested commit.
+- After quota permits: deploy the exact reviewed main commit or a docs-only descendant to project execution-demo-environment, target production, then verify alias commit/READY, hosted root HTML and /api/workbench GET response. Mark production released only after that readback.
+- No exposed or new OpenRouter credential was used, stored or committed. Live provider/Redis and owner visual UAT remain independently pending.
