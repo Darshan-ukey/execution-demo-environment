@@ -36,6 +36,7 @@ function normalize(batch){
  if(receipt&&received>invoicedQuantity)inconsistencies.push("RECEIPT_EXCEEDS_INVOICE");
  if(type==="IMEI_DISPUTE"&&!identifiers)inconsistencies.push("IMEI_IDENTIFIERS_MISSING");
  const sources=[...byType.values()].map(doc=>({type:doc.type,ref:doc.ref,synthetic:true}));
+ record.sourceRefs=sources.map(doc=>doc.ref);
  return {status:trigger.status==="IDENTIFIED"?"READY":"HOLD",reason:trigger.status==="HOLD"?trigger.reason:null,caseId:id,case:record,trigger,sources,inconsistencies,synthetic:true,structuredRecordsOnly:true};
 }
 function fromJSON(text){if(typeof text!=="string"||text.length>30000)throw Error("INVALID_JSON_INTAKE");let data;try{data=JSON.parse(text)}catch{throw Error("INVALID_JSON_INTAKE");}return normalize(data);}
