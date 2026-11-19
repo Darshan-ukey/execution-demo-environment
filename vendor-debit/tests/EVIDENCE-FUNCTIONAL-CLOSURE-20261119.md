@@ -31,3 +31,12 @@ Date: 2026-11-19 (IST). Scope: **backend/headless business features only**; UI f
 - Vercel project: execution-demo-environment, project ID prj_6BXSzUEtNt9aen2RzQgFLqrQ1yjy.
 - Before PR merge, the Vercel deployment resolved to main commit 4e095d2beda3191624b388b7a9e0607784658184 and state READY. The project listed **zero configured environment variables**. No secrets were read, copied or committed.
 - A Vercel READY deployment validates build state only. Its live AI and functional URL acceptance has not been claimed. Configure a replacement provider key directly in Vercel if live demo inference is desired, not through the conversation.
+
+
+## Post-merge deployment readback — 2026-11-19
+- PR #13 **MERGED** to main via squash, merge commit **94cd91a48e722b3acff519bc0501a382833f359b**. PR: https://github.com/Darshan-ukey/execution-demo-environment/pull/13
+- Final pre-merge feature head **6c73ab202cc8abaea5d77aa587d87bca5ed7f716**, GitHub Actions run **#208 PASS**: https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44553718605. Native 149/149; headless rehearsal 7/7; original Chromium journeys 8/8; zero page errors.
+- Readback from the *user-designated* alias https://agenticexeclab.vercel.app through Vercel deployment metadata: deployment **dpl_93Y11o6hcz559jNjwE1F4EWWTNxq**, state **READY**, main commit **94cd91a48e722b3acff519bc0501a382833f359b**, alias error **null**.
+- The alias points to the current source revision. **READY is not an authenticated functional HTTP test or a live model request**; no such acceptance is claimed.
+- PR changed-file inspection confirmed **zero modified HTML/CSS files**, preserving the owner's UI freeze.
+- External configuration blocker remains: empty environment-variable list on the connected Vercel project at the last inspection. No key was used, echoed or stored in source files/evidence.
