@@ -95,7 +95,7 @@ async function action(page,code,reason){
   // Synthetic JSON import and XSS defense (no real documents or binary OCR).
   const sample=JSON.parse(fs.readFileSync(path.resolve("vendor-debit/fixtures/structured-synthetic-cases.json"),"utf8")).cases.S1;
   sample.caseId="CUSTOM-BROWSER-1";sample.vendor='Synthetic <img src=x onerror=alert("xss")>';sample.documents[0].ref="CUSTOM-PO-1";
-  await page.locator('[data-nav="operations"]').click();await page.locator('[data-action="IMPORT_JSON"]').click();
+  await page.locator('.main-nav [data-nav="operations"]').click();await page.locator('[data-action="IMPORT_JSON"]').click();
   await page.locator("#jsonImport").setInputFiles({name:"custom-synthetic-case.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(sample))});
   await page.waitForFunction(()=>document.querySelector("#caseDetail")?.textContent.includes("CUSTOM-BROWSER-1"));
   assert.equal(await page.locator("#caseDetail img").count(),0);assert.deepEqual(errors,[]);
