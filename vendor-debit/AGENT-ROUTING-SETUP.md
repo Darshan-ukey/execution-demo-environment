@@ -46,3 +46,20 @@ The MVP requires an admin-only model-control screen with per-agent primary provi
 - Open `/admin/models.html` only on the hosted Vercel deployment. Local `file://` will not execute the serverless API.
 - Model routing uses the shared store when configured. Before first publish, environment defaults are used. Publish valid model IDs for all four agents; test with synthetic inputs.
 - Verify native and browser tests on the final commit, then perform a **live protected deployment** smoke test before marking VD-24 VERIFIED.
+
+
+## Functional agent personas — backend closure (2026-11-19)
+The authoritative registry is vendor-debit/core/agent-personas.js; the routing keys remain intake, evidence, dispute, communication for compatibility with existing model assignments.
+
+| Routing key | Operational persona name | Output and boundary |
+|---|---|---|
+| intake | **Debit Intake & Classification Agent** | Source-field classification and intake gaps; cannot issue debit |
+| evidence | **Trade Evidence & IMEI Reconciliation Agent** | Evidence differences and missing sources; cannot change identifiers |
+| dispute | **Vendor Dispute Investigation Agent** | Rejection investigation with proposed correction, evidence request or escalation; cannot settle |
+| communication | **Vendor Correspondence Drafting Agent** | Draft unsent vendor messages; cannot transmit |
+
+Each persona has a named mandate, input sources, deliverable, handoff, escalation conditions, allowed read-only tasks and prohibited actions. The gateway includes the persona name and mandate in prompts and successful proposals. The deterministic planner in vendor-debit/core/agent-workflow.js selects advisory personas according to case state and requests communication drafting only when requested. Routine processing requires no LLM and no manual acknowledgement to progress. Financial action authority remains with the deterministic workflow.
+
+GET /api/agent-personas returns public role metadata, not credentials or cases. The demo's main HTML and admin UI remain unchanged under the owner's UI freeze. A later UI version can use the names/contract without renaming the stable model-admin keys.
+
+**Live Vercel setup distinction:** agenticexeclab.vercel.app points to the connected execution-demo-environment project, not the earlier ingram-vendor-debit-mvp project. The connected project's environment variables were empty on inspection. Configure a **replacement** OpenRouter credential and model selection securely in that Vercel project, add deployment protection and spending/rate controls, and verify live HTTP/model behavior before enabling funded inference. Never reuse an exposed key or commit credentials. Admin persistence also requires shared Redis and an admin token. The headless synthetic tests do not prove those live dependencies.

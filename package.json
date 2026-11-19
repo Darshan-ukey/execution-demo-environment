@@ -3,7 +3,8 @@
   "private": true,
   "version": "0.3.0",
   "scripts": {
-    "test": "node --test vendor-debit/tests/*.test.js"
+    "test": "node --test vendor-debit/tests/*.test.js",
+    "rehearse": "node vendor-debit/scripts/rehearse.cjs"
   },
   "engines": {
     "node": "22.x"

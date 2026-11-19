@@ -5,6 +5,8 @@ const RULES=[
 {id:"DE-BETA-1",country:"DE",vendor:"Vendor Beta",type:"IMEI_DISPUTE",agreement:"B-2",from:"2026-01-01",to:"2026-12-31",threshold:2000,queue:"EMEA Vendor Desk",evidence:["PO","INVOICE","RECEIPT","RETURN","IMEI"]},
 {id:"FR-GAMMA-1",country:"FR",vendor:"Vendor Gamma",type:"SHORTAGE",agreement:"C-3",from:"2026-01-01",to:"2026-12-31",threshold:2000,queue:"EMEA Country Desk",evidence:["PO","INVOICE","RECEIPT"]},
 {id:"SG-DELTA-1",country:"SG",vendor:"Vendor Delta",type:"SHORTAGE",agreement:"D-4",from:"2026-01-01",to:"2026-12-31",threshold:500,queue:"APAC Vendor Desk",evidence:["PO","INVOICE","RECEIPT","VENDOR_CONFIRMATION"]}
+,{id:"SG-ALPHA-PRICE-1",country:"SG",vendor:"Vendor Alpha",type:"PRICE_VARIANCE",agreement:"A-1",from:"2026-01-01",to:"2026-12-31",threshold:900,queue:"APAC Country Desk",evidence:["PO","INVOICE","RECEIPT"]}
+,{id:"FR-GAMMA-RETURN-1",country:"FR",vendor:"Vendor Gamma",type:"RETURN",agreement:"C-3",from:"2026-01-01",to:"2026-12-31",threshold:1500,queue:"EMEA Country Desk",evidence:["PO","INVOICE","RETURN"]}
 ];
 function resolveRule(c,entries=RULES){
  if(!c||!c.agreement)return {status:"HOLD",reason:"MISSING_AGREEMENT",matches:[]};

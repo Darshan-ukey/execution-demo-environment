@@ -187,3 +187,29 @@ An administrator must be able to inspect Intake, Evidence, Dispute and Communica
 **VD-15 / replayable Case and Process Twin (P0):** Provide case event playback including step number, event, actor, evidence refs, revision and before/after state snapshot; support previous/next and event-row selection. Process Twin counts must derive from the actual recorded synthetic events across cases, not scenario scripts. If only the current rule ID is known, label it current context, not a historical rule snapshot. Historical financial balances must not be fabricated where events did not record them.
 
 **Acceptance status convention:** Native and mocked Chromium tests may close the deterministic MVP implementation subgate only. Hosted SSO/credentials, Upstash atomic persistence, real Gemini/OpenRouter inference, human identity enforcement, 200-user resilience and any external Ingram policy claims require independent live or site-validation evidence. A Vercel deployment marked READY is build readiness, not end-to-end readiness.
+
+
+## 23. Functional closure — headless execution engine and named agents (2026-11-19)
+**Owner direction:** Finish and test business capabilities without modifying UI, Case 360, cockpit, admin screen, HTML/CSS or twin visuals. Visual redesign is postponed. Multi-user persistence and load testing are deferred.
+
+**VD-02 — Synthetic source-record intake:** The new core/transaction-intake.js validates structured JSON purchase orders, invoices, receipts, returns, IMEI identifiers and vendor confirmations with concrete source references. It rejects duplicates, invalid money/quantities, missing required records and contradictory transactions. This is **not binary file upload, PDF/OCR extraction, ERP ingest or a new browser UI**.
+
+**VD-03/04 — Debit triggers and eligibility:** core/debit-triggers.js performs integer-minor-unit shortage, pricing-variance, return and IMEI/return-basis calculations, with two new synthetic vendor/country rules in domain-rules.js. All calculations use the existing shared orchestrator and rule/evidence gates. Missing/conflicting policies, nonpositive amounts and overflow stay blocked.
+
+**VD-06/08/09/10/14 — Exception-led orchestration:** core/workflow-runtime.js automatically progresses eligible routine cases through mock issuance and mock vendor submission; it waits for an explicit synthetic vendor response reference. Rejection opens a work item but does not itself force approval. IMEI conflicts, synthetic approval thresholds and repeat rejection trigger HITL. Authorized corrections require a real data change and revalidation. Full or partial vendor acceptance prepares mock AP handover while external settlement remains unconfirmed. No real vendor, ERP or AP transactions occur.
+
+**VD-15 — Execution twin foundation:** The event journal now records rule holds, evidence corrections, ownership changes, reviewer reasons and source references; before/after snapshots and evidence-reference arrays are frozen. This adds actual history, not an invented process animation. The UI twin remains unchanged by instruction.
+
+**VD-16 — Weighted productivity:** core/weighted-productivity.js projects synthetic APAC/EMEA and vendor/claim/stage workload, manual time, residual time, reviews and rework. It distinguishes a 52% productivity-uplift target from roughly 34.2% equivalent labor-hour reduction. AP labor is excluded.
+
+**VD-17 — Named agent personas and bounded multiagent assistance:** Four authoritative personas are in core/agent-personas.js:
+1. **Debit Intake & Classification Agent** — classifies source records, detects missing fields.
+2. **Trade Evidence & IMEI Reconciliation Agent** — documents source discrepancies, does not alter identifiers.
+3. **Vendor Dispute Investigation Agent** — investigates rejections, suggests a defensible action.
+4. **Vendor Correspondence Drafting Agent** — drafts unsent vendor messages and evidence requests.
+
+Each persona defines task mandate, required inputs, deliverable, handoff, escalation conditions and prohibited side effects. api/agents.js uses the selected persona in instructions and results; core/agent-workflow.js chooses advisory agents based on actual workflow state, not an indiscriminate model chain. api/agent-personas.js exposes public non-sensitive metadata. Agents are **read-only advisors**: they cannot approve debit, transmit vendor messages or post money.
+
+**VD-18 — Automated rehearsal:** npm test runs native tests; npm run rehearse executes seven headless scenarios (S1–S5, pricing variance and return); CI retains eight Chromium journeys of the old UI. No redesigned interface was created. Synthetic automated acceptance does not substitute for actual Ingram policy, live LLM, Redis, identity, security or owner demonstration validation.
+
+**Explicit remaining gates:** The connected agenticexeclab.vercel.app points to the execution-demo-environment Vercel project, whose environment variable list was empty at the 2026-11-19 check. Protected, budget-limited live OpenRouter and Redis administration need newly configured secrets and testing. The new headless workflows are not yet accessible through the frozen UI. Multi-user persistence/concurrency and AP reconciliation remain deferred/out of scope.

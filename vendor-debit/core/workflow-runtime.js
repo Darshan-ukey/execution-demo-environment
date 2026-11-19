@@ -1,0 +1,71 @@
+"use strict";
+/** Synthetic headless lifecycle. No external writes, real settlement, or case persistence. */
+const intakeModule=require("./transaction-intake"),ops=require("./demo-orchestrator");
+function wrap(snapshot,intake,status,detail=null){return {snapshot,intake,status,detail,tasks:tasks(snapshot),synthetic:true,apExcluded:true};}
+function tasks(s){
+ if(!s)return [];
+ const st=s.record.state,owner=s.assignment.owner||"UNASSIGNED";
+ if(st.human==="PENDING")return [{id:s.case.id+":SUPERVISOR:"+s.revision,kind:"ESCALATED_HITL",owner:s.assignment.queue||owner,reason:s.findings.join(",")||"POLICY_THRESHOLD_OR_REPEATED_REJECTION",requiresApproval:true}];
+ if(s.blocker)return [{id:s.case.id+":SOURCE:"+s.revision,kind:"SOURCE_DATA_EXCEPTION",owner,reason:s.blocker,requiresApproval:false}];
+ if(st.vendor==="DISPUTED")return [{id:s.case.id+":DISPUTE:"+s.disputeCycles,kind:"DISPUTE_INVESTIGATION",owner,reason:"VENDOR_REJECTION",requiresApproval:false}];
+ return [];
+}
+function progress(runtime){
+ let s=runtime.snapshot;if(!s)return runtime;
+ if(s.record.state.human==="REJECTED")return wrap(s,runtime.intake,"ESCALATION_REJECTED");
+ if(s.validatedRevision!==s.revision||s.record.state.debit==="NEW")s=ops.validate(s);
+ if(s.blocker)return wrap(s,runtime.intake,"SOURCE_OR_RULE_HOLD",s.blocker);
+ if(s.record.state.human==="PENDING")return wrap(s,runtime.intake,"ESCALATED_HITL");
+ if(s.record.state.debit==="VALIDATED")s=ops.issue(s);
+ if(s.record.state.vendor==="CORRECTION_PENDING")s=ops.vendor(s,"RESUBMIT_MOCK",{actor:"Synthetic Workflow Engine",revision:s.revision});
+ else if(s.record.state.vendor==="NOT_SUBMITTED"&&s.record.state.debit==="ISSUED_MOCK")s=ops.vendor(s,"SUBMIT_MOCK_VENDOR",{actor:"Synthetic Workflow Engine"});
+ return wrap(s,runtime.intake,s.record.state.vendor==="SUBMITTED_MOCK"?"AWAIT_VENDOR":"IN_PROGRESS");
+}
+function start(batch){
+ const intake=intakeModule.normalize(batch);
+ if(intake.status!=="READY")return wrap(null,intake,"INTAKE_HOLD",intake.reason);
+ if(intake.inconsistencies.includes("INVOICE_EXCEEDS_PO")||intake.inconsistencies.includes("RECEIPT_EXCEEDS_INVOICE"))return wrap(null,intake,"INTAKE_HOLD",intake.inconsistencies.join(","));
+ const snapshot=ops.init(intake.case);
+ return progress(wrap(snapshot,intake,"INITIALIZED"));
+}
+function vendorResponse(runtime,response){
+ const s=runtime?.snapshot;if(!s||s.record.state.vendor!=="SUBMITTED_MOCK")throw Error("VENDOR_RESPONSE_NOT_EXPECTED");
+ if(!response||!["ACCEPT","REJECT","PARTIAL"].includes(response.outcome))throw Error("INVALID_VENDOR_OUTCOME");
+ if(typeof response.reference!=="string"||!/^[-\w./]{3,120}$/.test(response.reference))throw Error("VENDOR_RESPONSE_SOURCE_REQUIRED");
+ const extra={actor:"Synthetic Vendor Response Fixture",reason:"SOURCE_REF:"+response.reference,evidenceRefs:[response.reference],revision:s.revision};
+ let n;
+ if(response.outcome==="ACCEPT")n=ops.vendor(s,"VENDOR_ACCEPT",extra);
+ else if(response.outcome==="PARTIAL"){if(!Number.isSafeInteger(response.acceptedMinor)||response.acceptedMinor<=0||response.acceptedMinor>=s.record.amount)throw Error("INVALID_PARTIAL_ACCEPTANCE");n=ops.vendor(s,"VENDOR_PARTIAL",{...extra,accepted:response.acceptedMinor});}
+ else{
+  n=ops.vendor(s,"VENDOR_REJECT",extra);
+  n=ops.vendor(n,"OPEN_DISPUTE",{actor:"Synthetic Workflow Engine",reason:"REJECTED:"+response.reference,evidenceRefs:[response.reference]});
+  if(n.disputeCycles>=2){
+   n=ops.vendor(n,"ESCALATE_DISPUTE",{actor:"Synthetic Workflow Engine",reason:"REPEATED_VENDOR_REJECTION"});
+   const human=n.record.state.human;
+   if(human==="NONE"||human==="APPROVED"){
+    n={...n,record:require("./shared-case-events").applyEvent(n.record,{type:human==="NONE"?"OPEN_REVIEW":"REOPEN_REVIEW",actor:"Synthetic Workflow Engine",key:n.case.id+":ESCALATED_REJECTION:"+n.disputeCycles,reason:"REPEATED_VENDOR_REJECTION",revision:n.revision})};
+   }
+  }
+  return wrap(n,runtime.intake,n.record.state.vendor==="ESCALATED"?"ESCALATED_HITL":"DISPUTE_INVESTIGATION");
+ }
+ n=ops.ap(n);
+ return wrap(n,runtime.intake,response.outcome==="PARTIAL"?"AP_PARTIAL_HANDOVER_OPEN_BALANCE":"AP_HANDED_OVER",n.record.balances);
+}
+function correctAndResubmit(runtime,patch,rationale){
+ let s=runtime?.snapshot;
+ if(!s||s.record.state.vendor!=="DISPUTED")throw Error("CORRECTION_REQUIRES_OPEN_DISPUTE");
+ if(typeof rationale!=="string"||!rationale.trim())throw Error("CORRECTION_RATIONALE_REQUIRED");
+ s=ops.vendor(s,"REQUEST_CORRECTION_AGAIN",{actor:"Synthetic Workflow Engine",reason:rationale});
+ s=ops.correct(s,patch,rationale);
+ return progress(wrap(s,runtime.intake,"CORRECTION_REQUIRES_REVALIDATION"));
+}
+function supervisorDecision(runtime,{approved,rationale,actor="Synthetic Supervisor"}={}){
+ let s=runtime?.snapshot;if(!s||s.record.state.human!=="PENDING")throw Error("NO_ESCALATED_HITL");
+ if(typeof approved!=="boolean")throw Error("DECISION_REQUIRED");
+ s=ops.review(s,approved,rationale,actor);
+ if(!approved)return wrap(s,runtime.intake,"ESCALATION_REJECTED",rationale);
+ if(s.record.state.vendor==="ESCALATED")return wrap(s,runtime.intake,"ESCALATION_APPROVED_REQUIRES_RESOLUTION","Human approval does not invent vendor acceptance or authorize settlement");
+ return progress(wrap(s,runtime.intake,"ESCALATION_APPROVED"));
+}
+function inspect(runtime){if(!runtime?.snapshot)return {status:runtime?.status||"UNKNOWN",events:[],tasks:[],twin:null};const s=runtime.snapshot;return {status:runtime.status,tasks:tasks(s),events:s.record.events,twin:{caseId:s.case.id,states:{...s.record.state},eventCount:s.record.events.length,openMinor:s.record.balances.open,ruleId:s.resolution?.rule?.id||null,synthetic:true}};}
+module.exports={start,progress,vendorResponse,correctAndResubmit,supervisorDecision,inspect,tasks};

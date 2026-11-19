@@ -14,6 +14,8 @@ jobs:
           node-version: '22'
       - name: Run Node test suite
         run: npm test
+      - name: Rehearse seven headless synthetic cases
+        run: npm run rehearse
       - name: Validate browser script syntax
         run: |
           node - <<'NODE'

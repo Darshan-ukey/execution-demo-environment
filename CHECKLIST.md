@@ -1,3 +1,20 @@
+# CURRENT backend functional-closure checkpoint — 2026-11-19
+- [x] Reuse existing rule/evidence/assignment/case event engine; **no UI changes**.
+- [x] Structured synthetic PO, invoice, receipt, return and IMEI intake with source references.
+- [x] Shortage, positive price-variance, returns and IMEI debit triggers and safe HOLD conditions.
+- [x] Straight-through mock debit, vendor response, dispute investigation, evidence correction/resubmission, threshold/IMEI/repeated-rejection HITL and AP-ready handover (no AP reconciliation).
+- [x] Event-backed twin evidence for rule holds, corrections and reassignments; immutable snapshots and reviewer reason.
+- [x] Four named operational agent personas, bounded read-only multiagent dispatch and persona manifest API.
+- [x] Weighted APAC/EMEA productivity forecast distinguishing uplift from effort reduction.
+- [x] Seven-scenario headless rehearsal added to CI beside native and existing eight Chromium browser tests.
+- [ ] Wire new workflows to redesigned process-first MSP UI — **OWNER-DEFERRED**, not part of this build.
+- [ ] Live OpenRouter / admin Redis integration — **external configuration and protected test required**; agenticexeclab.vercel.app's Vercel project had zero configured environment variables on inspection.
+- [ ] Actual Ingram rule validation and final demo owner signoff.
+- [ ] Multi-user persistence and load — **OWNER-DEFERRED**. ERP posting and AP reconciliation out of scope.
+- Evidence: vendor-debit/tests/EVIDENCE-FUNCTIONAL-CLOSURE-20261119.md. Older QA sections are historical checkpoints, not the current status.
+
+---
+
 # CURRENT checkpoint — 2026-11-19 (supersedes dated historical QA pending entries below)
 - [x] Native Node **113/113 PASS** at latest tested QA commit; Chromium S1–S5 **5/5 PASS** and Admin/AI/Cockpit/Twin/Evidence **3/3 PASS**; zero browser errors.
 - [x] AI Model Administration: per-agent model/fallback runtime configuration, health/test UI, revisioned Redis API, mock authentication/atomic-publish tests.
