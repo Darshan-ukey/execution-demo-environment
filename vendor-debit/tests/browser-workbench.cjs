@@ -28,7 +28,7 @@ async function approve(page){
 async function action(page,code,reason){
  await page.locator('#caseDetail [data-action="'+code+'"]').click();
  if(reason){const t=page.locator('#actionForm textarea[name="rationale"]');if(await t.count())await t.fill(reason);}
- await page.locator('#actionForm button[type="submit"]').click();await page.locator("#actionForm").waitFor({state:"detached"});
+ await page.locator('#actionForm button[type="submit"]').click();try{await page.locator("#actionForm").waitFor({state:"detached",timeout:7000});}catch(e){const detail=await page.locator("#actionForm").evaluate(form=>({valid:form.checkValidity(),fields:[...form.elements].map(x=>({name:x.name,value:x.value,valid:x.checkValidity(),validationMessage:x.validationMessage}))}));console.error("ACTION_BLOCKED",code,JSON.stringify(detail),"toast:",await page.locator("#toast").innerText());throw e;}
 }
 (async()=>{
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
