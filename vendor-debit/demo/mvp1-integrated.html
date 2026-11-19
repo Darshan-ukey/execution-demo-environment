@@ -107,7 +107,7 @@ function cockpit(states){const cases=Object.values(states);return {cases:cases.l
 function productivity(states,residual=0.65){if(!(residual>0&&residual<=1))throw Error("Invalid residual effort");const baseline=Object.values(states).reduce((n,s)=>n+s.case.baselineMinutes,0),future=baseline*residual;return {baselineMinutes:baseline,futureMinutes:future,productivityUplift:baseline/future-1,laborReduction:1-residual,forecast:true,apExcluded:true};}
 return {SCENARIOS,init,validate,issue,review,correct,vendor,ap,packet,cockpit,productivity};})();
 const $=id=>document.getElementById(id);const money=n=>"$"+(n/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});const seeds=Orchestrator.SCENARIOS;let states=Object.fromEntries(Object.entries(seeds).map(([id,s])=>[id,Orchestrator.init(s)]));let selected="S1";
-function act(fn){try{states[selected]=fn(states[selected]);$("blocker").textContent="";render()}catch(e){$("blocker").textContent=e.message;render()}}
+function act(fn){try{states[selected]=fn(states[selected]);$("blocker").textContent=states[selected].blocker||"";render()}catch(e){$("blocker").textContent=e.message;render()}}
 function btn(label,fn){const b=document.createElement("button");b.textContent=label;b.onclick=()=>act(fn);$("actions").appendChild(b)}
 function render(){const s=states[selected],c=s.case,r=s.record,rule=s.resolution?.rule,k=Orchestrator.cockpit(states);$("caseId").textContent=c.id+" · "+c.vendor;
 $("stats").innerHTML=[["Cases",k.cases],["Issued",Object.values(states).filter(x=>x.record.state.debit==="ISSUED_MOCK").length],["Open exposure",money(k.openMinor)],["HITL pending",k.pendingReview],["AP handovers",k.handovers]].map(([a,b])=>'<div class="stat"><span>'+a+'</span><b>'+b+'</b></div>').join("");
