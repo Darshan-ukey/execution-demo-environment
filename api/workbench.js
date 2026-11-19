@@ -117,9 +117,11 @@ function result(key,actions,batch){
  const response=view(runtime,key);
  // Use submitted synthetic document fixture, never untrusted engine-projected documents.
  const source=fixture(key,batch);
- response.documents=source.documents.map(d=>({type:d.type,ref:d.ref,fields:d.fields,present:true}));
+ const normalized=runtime.snapshot?.case||null;
+ response.documents=source.documents.map(d=>({type:d.type,ref:d.ref,fields:d.fields,present:true,provenance:"ORIGINAL_SYNTHETIC_SOURCE",currentFields:d.type==="IMEI"&&normalized?.identifiers&&JSON.stringify(d.fields)!==JSON.stringify(normalized.identifiers)?normalized.identifiers:null}));
  const expected=runtime.snapshot?.resolution?.rule?.evidence||[];
- for(const type of expected)if(!response.documents.some(d=>d.type===type))response.documents.push({type,ref:null,fields:{},present:false});
+ const currentTypes=new Set(normalized?.evidence||[]);
+ for(const type of expected)if(!response.documents.some(d=>d.type===type))response.documents.push(currentTypes.has(type)?{type,ref:response.id+"/SYNTHETIC_CORRECTION/"+type,fields:{note:"Added by a logged synthetic correction; not a source-system document"},present:true,provenance:"SYNTHETIC_CORRECTION"}:{type,ref:null,fields:{},present:false,provenance:"MISSING"});
  return response;
 }
 function overview(){
