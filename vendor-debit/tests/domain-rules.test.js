@@ -1,0 +1,14 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const {RULES,resolveRule,assessEvidence,compareIdentifiers}=require("../core/domain-rules");
+const s={country:"SG",vendor:"Vendor Alpha",type:"SHORTAGE",agreement:"A-1",date:"2026-11-19"};
+test("S1 resolves vendor/country/agreement effective date",()=>{const x=resolveRule(s);assert.equal(x.status,"RESOLVED");assert.equal(x.rule.queue,"APAC Country Desk")});
+test("S4 variation changes evidence, queue and threshold",()=>{const a=resolveRule(s).rule,b=resolveRule({...s,vendor:"Vendor Delta",agreement:"D-4"}).rule;assert.notEqual(a.queue,b.queue);assert.notEqual(a.threshold,b.threshold);assert.deepEqual(assessEvidence(b,["PO","INVOICE","RECEIPT"]).missing,["VENDOR_CONFIRMATION"])});
+test("S5 missing agreement blocks",()=>assert.equal(resolveRule({...s,agreement:null}).reason,"MISSING_AGREEMENT"));
+test("S5 conflicting rules block",()=>assert.equal(resolveRule(s,[...RULES,RULES[0]]).reason,"CONFLICTING_RULES"));
+test("expired rule blocks",()=>assert.equal(resolveRule({...s,date:"2027-01-01"}).reason,"NO_APPLICABLE_RULE"));
+test("vendor/country mismatch blocks",()=>assert.equal(resolveRule({...s,country:"GB"}).reason,"NO_APPLICABLE_RULE"));
+test("required evidence gate",()=>{const r=resolveRule(s).rule;assert.equal(assessEvidence(r,["PO"]).complete,false);assert.equal(assessEvidence(r,["PO","INVOICE","RECEIPT"]).complete,true)});
+test("S2 IMEI mismatch provides field-level provenance",()=>{const x=compareIdentifiers({vendorIMEI:"A",returnIMEI:"B",deviceIMEI:"B"});assert.equal(x.status,"MISMATCH");assert.equal(x.discrepancies[0].field,"vendorIMEI")});
+test("S2 missing IMEI evidence stays pending",()=>assert.equal(compareIdentifiers({deviceIMEI:"B"}).status,"PENDING_EVIDENCE"));
+test("S2 matching IMEI values",()=>assert.equal(compareIdentifiers({vendorIMEI:"B",returnIMEI:"B",deviceIMEI:"B"}).status,"MATCH"));
