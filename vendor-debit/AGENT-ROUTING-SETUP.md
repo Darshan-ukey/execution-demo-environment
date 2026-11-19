@@ -29,3 +29,11 @@ All outputs are proposals only, with `requiresHumanReview` and `appliedActions:[
 
 ## Verification
 Run `npm test` and inspect the GitHub Actions native suite + S1–S5 Chromium regression. Mock provider tests do not establish a real provider handshake. A live smoke test requires a Vercel deployment and configured key, and must be logged without secrets.
+
+## P0 addition — AI Model Administration (planned; not yet implemented)
+The MVP requires an admin-only model-control screen with per-agent primary provider/model, secondary provider/model, enable/disable, test connection using synthetic data, last failure and latency, reasoned changes and audit history. Changes must apply at runtime without redeploy. An unavailable or invalid model should trigger a bounded secondary attempt, then deterministic no-action fallback and human review. Never allow an LLM response to change debit, financial, vendor or AP state.
+
+**Architecture decision:** Vercel environment variables remain bootstrap secrets and emergency defaults only; mutable model assignments must be stored server-side in a shared configuration store. The browser must never receive API credentials. An authenticated administrator, server-side authorization and atomic configuration versioning are mandatory before enabling write operations. Until identity and shared persistence exist, provide a read-only registry and synthetic preview rather than an insecure writable public admin API. Record health metrics without retaining sensitive prompts or keys. Avoid unbounded retries and protect provider budgets.
+
+**Acceptance checks:** unauthorized edits rejected; primary outage invokes secondary exactly once; both unavailable returns deterministic fallback; disabled model never selected; invalid model config cannot be published; model test cannot mutate cases; every published change has actor/time/reason/version; concurrent change conflict is rejected; browser refresh preserves published assignment; existing S1–S5 flows remain unaffected.
+
