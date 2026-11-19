@@ -1,3 +1,10 @@
+## Domain-rule and IMEI integration checkpoint
+- **Code:** `vendor-debit/core/domain-rules.js`; `vendor-debit/demo/mvp1.html`; **tests:** `vendor-debit/tests/domain-rules.test.js` (10 new tests defined).
+- **VD-07:** Field-level vendor/return/device IMEI comparison displays mismatch and pending-evidence outcomes. Not yet a full document-backed dispute investigation.
+- **VD-11/12:** Exact vendor/country/claim/agreement and effective-date resolution; missing, conflicting and expired rules HOLD. Synthetic precedence is exact-match only; governed hierarchy and overlap diagnostics need extension.
+- **S2/S4/S5:** Logic and UI paths extended; **automated execution and browser QA NOT VERIFIED**.
+- **Next tests:** S2 reviewer and evidence correction, S4 different queue/approval/evidence, S5 conflict and safe recovery, cross-view event consistency, no duplicate issuance.
+
 # Feature Acceptance — frozen PRD v1.1 (active)
 **Authority:** [PRD v1.1](../../PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md), frozen commit `a762fbc1`. **Detailed VD-01–VD-23 feature mapping:** [PRD-CODE-TRACEABILITY.md](../../PRD-CODE-TRACEABILITY.md). **Architecture:** [Consolidated Product Architecture v1.0](../../CONSOLIDATED-PRODUCT-ARCHITECTURE-v1.0.md).
 
