@@ -1,3 +1,14 @@
+## Interactive S1–S5 common-orchestrator checkpoint
+- [x] Implement `vendor-debit/core/demo-orchestrator.js`: shared validation, issuance, reviewer authorization/rationale, evidence/agreement correction, vendor response cycles, AP packet, cockpit and productivity projections
+- [x] Add `vendor-debit/tests/scenarios-e2e.test.js`: 10 Node tests defined across S1–S5, duplicate issuance, AP boundary, shared projections and productivity
+- [x] Create `vendor-debit/demo/mvp1-integrated.html`: interactive Case 360° wired to shared orchestrator; correction and HITL actions; same events drive queue, inspector, exposure and productivity
+- [x] Compile integrated inline browser JavaScript syntax successfully (syntax only)
+- [ ] Confirm GitHub Actions Node tests PASS and attach run URL; no execution evidence yet
+- [ ] Execute interactive browser S1–S5 with screenshots, record actual outcomes
+- [ ] Harden workflow: correction/resubmission requires explicit evidence revalidation and review where appropriate; support repeat dispute cycles
+- [ ] Implement durable append-only journal and secure named-user authorization for MVP-2
+**Do not mark S1–S5 VERIFIED until tests run and browser observations are recorded.**
+
 ## S2 / S4 / S5 domain-rule checkpoint
 - [x] Add `vendor-debit/core/domain-rules.js` effective-dated country/vendor/claim/agreement resolver; missing/conflicting/expired rules HOLD
 - [x] Add IMEI field-level evidence comparison and missing-evidence outcome
