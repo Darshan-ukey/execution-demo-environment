@@ -1,4 +1,4 @@
-const test=require("node:test");const assert=require("node:assert/strict");const {evaluate,newCase,transition,validateEvidence}=require("../core/case-engine");
+const test=require("node:test");const assert=require("node:assert/strict");const {evaluate,newCase,transition,validateEvidence,verifyRecord}=require("../core/case-engine");
 const base={id:"VD-1",region:"APAC",vendor:"Synthetic Vendor",ordered:100,invoiced:100,received:95,unitPrice:50,serialMatch:true};
 const evidence=["po","invoice","goodsReceipt"].map(type=>({type,present:true,reference:"SYNTHETIC"}));
 test("normal shortage can draft, never post",()=>{let r=newCase(base,evidence);r=transition(r,"ASSESS","system");assert.equal(r.state,"READY_TO_DRAFT");r=transition(r,"PREPARE_DRAFT","system");assert.equal(r.output.amount,250);assert.equal(r.output.postingStatus,"NOT_POSTED")});
@@ -15,3 +15,10 @@ test("malformed evidence rejected",()=>{assert.throws(()=>validateEvidence({type
 test("review cannot occur without pending HITL",()=>{assert.throws(()=>transition(newCase(base,evidence),"APPROVE","Reviewer A"))});
 test("draft cannot be repeated",()=>{let r=transition(newCase(base,evidence),"ASSESS","system");r=transition(r,"PREPARE_DRAFT","system");assert.throws(()=>transition(r,"PREPARE_DRAFT","system"))});
 test("sequence is append only in returned record",()=>{const r=newCase(base,evidence);const n=transition(r,"ASSESS","system");assert.equal(r.history.length,0);assert.equal(n.history[0].sequence,1)});
+
+test("persisted draft verifies by event replay",()=>{let r=transition(newCase(base,evidence),"ASSESS","system");r=transition(r,"PREPARE_DRAFT","system");assert.equal(verifyRecord(r),true)});
+test("forged drafted state rejected",()=>{const r=newCase(base,evidence);r.state="DRAFTED";r.output={postingStatus:"NOT_POSTED"};assert.equal(verifyRecord(r),false)});
+test("forged approval rejected",()=>{let r=transition(newCase({...base,serialMatch:false},evidence),"ASSESS","system");r.state="READY_TO_DRAFT";r.review={actor:"Forged",decision:"APPROVED"};assert.equal(verifyRecord(r),false)});
+test("tampered draft amount rejected",()=>{let r=transition(newCase(base,evidence),"ASSESS","system");r=transition(r,"PREPARE_DRAFT","system");r.output.amount=999999;assert.equal(verifyRecord(r),false)});
+test("modified sequence rejected",()=>{let r=transition(newCase(base,evidence),"ASSESS","system");r.history[0].sequence=99;assert.equal(verifyRecord(r),false)});
+test("valid approved mismatch verifies",()=>{let r=transition(newCase({...base,serialMatch:false},evidence),"ASSESS","system");r=transition(r,"APPROVE","Reviewer A");r=transition(r,"PREPARE_DRAFT","system");assert.equal(verifyRecord(r),true)});
