@@ -83,6 +83,16 @@ try{
  assert.match(await routing.locator("#facts").innerText(),/EMEA Vendor Specialist/);
  await routing.getByRole("button",{name:"Reassign (synthetic supervisor)"}).click();
  assert.match(await routing.locator("#facts").innerText(),/QA Supervisor/);assert.match(await routing.locator("#facts").innerText(),/EMEA \/ QA/);
- assert.deepEqual(routingErrors,[]);outcomes.push({scenario:"ROUTING_OVERRIDE_CASE360",status:"PASS",pageErrors:routingErrors});await routing.close();
+ await routing.locator("#ownerFilter").selectOption("QA Supervisor");assert.match(await routing.locator("#queueSummary").innerText(),/Visible 1\/5/);
+ await routing.locator("#countryFilter").selectOption("FR");assert.match(await routing.locator("#queueSummary").innerText(),/Visible 0\/5/);
+ await routing.locator("#ownerFilter").selectOption("ALL");assert.match(await routing.locator("#queueSummary").innerText(),/Visible 1\/5/);
+ await routing.locator("#minExposure").fill("2000");assert.match(await routing.locator("#queueSummary").innerText(),/Visible 0\/5/);
+ await routing.locator("#minExposure").fill("0");await routing.locator("#countryFilter").selectOption("ALL");
+ await routing.getByRole("button",{name:"Validate rule/evidence"}).click();
+ await routing.locator("#statusFilter").selectOption("HITL_PENDING");
+ assert.match(await routing.locator("#queueSummary").innerText(),/Visible 1\/5/);
+ assert.match(await routing.locator("#queue").innerText(),/S2/);
+ await routing.screenshot({path:path.join(evidence,"cockpit-filters.png"),fullPage:true});
+ assert.deepEqual(routingErrors,[]);outcomes.push({scenario:"ROUTING_OVERRIDE_CASE360_COCKPIT_FILTERS",status:"PASS",pageErrors:routingErrors});await routing.close();
 }finally{await browser.close();await new Promise(done=>server.close(done));fs.writeFileSync(path.join(evidence,"admin-ai-results.json"),JSON.stringify(outcomes,null,2));}console.log(JSON.stringify(outcomes,null,2));
 })().catch(e=>{console.error(e.stack);process.exitCode=1;server.close()});
