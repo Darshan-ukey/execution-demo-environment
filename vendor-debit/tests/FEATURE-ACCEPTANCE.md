@@ -1,3 +1,8 @@
+## Executed S1–S5 test checkpoint (2026-11-19)
+- 38/38 test definitions PASS in JavaScript compatibility harness (15 shared-event, 10 domain, 13 scenario); 0 failures.
+- Evidence: [EVIDENCE-S1-S5-20261119.md](EVIDENCE-S1-S5-20261119.md).
+- Native Node/CI and interactive browser **NOT VERIFIED**. Do not mark S1–S5 or VD features VERIFIED.
+
 ## Control-gap remediation — revalidation and repeated disputes
 - **Changed:** `vendor-debit/core/shared-case-events.js`, `vendor-debit/core/demo-orchestrator.js`, `vendor-debit/demo/mvp1-integrated.html`.
 - **Resubmission invariant:** corrected evidence revision must be revalidated against applicable agreement/rules; prior reviewer approval cannot authorize a later revision; HITL is reopened and must be approved again with rationale. Invalid agreement or incomplete evidence blocks.
