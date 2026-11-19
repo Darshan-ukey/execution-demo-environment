@@ -1,0 +1,267 @@
+{
+  "source": "SYNTHETIC_DEMO_ONLY",
+  "asOf": "2026-11-19",
+  "cases": {
+    "S1": {
+      "caseId": "S1-DOC",
+      "country": "SG",
+      "vendor": "Vendor Alpha",
+      "claimType": "SHORTAGE",
+      "agreement": "A-1",
+      "date": "2026-11-19",
+      "currency": "USD",
+      "baselineMinutes": 40,
+      "documents": [
+        {
+          "type": "PO",
+          "ref": "S1-DOC/PO",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 12000
+          }
+        },
+        {
+          "type": "INVOICE",
+          "ref": "S1-DOC/INVOICE",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 12000
+          }
+        },
+        {
+          "type": "RECEIPT",
+          "ref": "S1-DOC/RECEIPT",
+          "fields": {
+            "quantity": 95
+          }
+        }
+      ]
+    },
+    "S2": {
+      "caseId": "S2-DOC",
+      "country": "DE",
+      "vendor": "Vendor Beta",
+      "claimType": "IMEI_DISPUTE",
+      "agreement": "B-2",
+      "date": "2026-11-19",
+      "currency": "USD",
+      "baselineMinutes": 85,
+      "documents": [
+        {
+          "type": "PO",
+          "ref": "S2-DOC/PO",
+          "fields": {
+            "quantity": 20,
+            "unitPriceMinor": 54000
+          }
+        },
+        {
+          "type": "INVOICE",
+          "ref": "S2-DOC/INVOICE",
+          "fields": {
+            "quantity": 20,
+            "unitPriceMinor": 54000
+          }
+        },
+        {
+          "type": "RECEIPT",
+          "ref": "S2-DOC/RECEIPT",
+          "fields": {
+            "quantity": 18
+          }
+        },
+        {
+          "type": "RETURN",
+          "ref": "S2-DOC/RETURN",
+          "fields": {
+            "quantity": 2
+          }
+        },
+        {
+          "type": "IMEI",
+          "ref": "S2-DOC/IMEI",
+          "fields": {
+            "vendorIMEI": "WRONG",
+            "returnIMEI": "MATCH",
+            "deviceIMEI": "MATCH"
+          }
+        }
+      ]
+    },
+    "S3": {
+      "caseId": "S3-DOC",
+      "country": "FR",
+      "vendor": "Vendor Gamma",
+      "claimType": "SHORTAGE",
+      "agreement": "C-3",
+      "date": "2026-11-19",
+      "currency": "USD",
+      "baselineMinutes": 40,
+      "documents": [
+        {
+          "type": "PO",
+          "ref": "S3-DOC/PO",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 15000
+          }
+        },
+        {
+          "type": "INVOICE",
+          "ref": "S3-DOC/INVOICE",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 15000
+          }
+        },
+        {
+          "type": "RECEIPT",
+          "ref": "S3-DOC/RECEIPT",
+          "fields": {
+            "quantity": 90
+          }
+        }
+      ]
+    },
+    "S4": {
+      "caseId": "S4-DOC",
+      "country": "SG",
+      "vendor": "Vendor Delta",
+      "claimType": "SHORTAGE",
+      "agreement": "D-4",
+      "date": "2026-11-19",
+      "currency": "USD",
+      "baselineMinutes": 40,
+      "documents": [
+        {
+          "type": "PO",
+          "ref": "S4-DOC/PO",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 12000
+          }
+        },
+        {
+          "type": "INVOICE",
+          "ref": "S4-DOC/INVOICE",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 12000
+          }
+        },
+        {
+          "type": "RECEIPT",
+          "ref": "S4-DOC/RECEIPT",
+          "fields": {
+            "quantity": 95
+          }
+        }
+      ]
+    },
+    "S5": {
+      "caseId": "S5-DOC",
+      "country": "GB",
+      "vendor": "Vendor Epsilon",
+      "claimType": "SHORTAGE",
+      "agreement": null,
+      "date": "2026-11-19",
+      "currency": "USD",
+      "baselineMinutes": 40,
+      "documents": [
+        {
+          "type": "PO",
+          "ref": "S5-DOC/PO",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 12000
+          }
+        },
+        {
+          "type": "INVOICE",
+          "ref": "S5-DOC/INVOICE",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 12000
+          }
+        },
+        {
+          "type": "RECEIPT",
+          "ref": "S5-DOC/RECEIPT",
+          "fields": {
+            "quantity": 95
+          }
+        }
+      ]
+    },
+    "P1": {
+      "caseId": "P1-DOC",
+      "country": "SG",
+      "vendor": "Vendor Alpha",
+      "claimType": "PRICE_VARIANCE",
+      "agreement": "A-1",
+      "date": "2026-11-19",
+      "currency": "USD",
+      "baselineMinutes": 40,
+      "documents": [
+        {
+          "type": "PO",
+          "ref": "P1-DOC/PO",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 10000
+          }
+        },
+        {
+          "type": "INVOICE",
+          "ref": "P1-DOC/INVOICE",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 11200
+          }
+        },
+        {
+          "type": "RECEIPT",
+          "ref": "P1-DOC/RECEIPT",
+          "fields": {
+            "quantity": 100
+          }
+        }
+      ]
+    },
+    "R1": {
+      "caseId": "R1-DOC",
+      "country": "FR",
+      "vendor": "Vendor Gamma",
+      "claimType": "RETURN",
+      "agreement": "C-3",
+      "date": "2026-11-19",
+      "currency": "USD",
+      "baselineMinutes": 60,
+      "documents": [
+        {
+          "type": "PO",
+          "ref": "R1-DOC/PO",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 10000
+          }
+        },
+        {
+          "type": "INVOICE",
+          "ref": "R1-DOC/INVOICE",
+          "fields": {
+            "quantity": 100,
+            "unitPriceMinor": 10000
+          }
+        },
+        {
+          "type": "RETURN",
+          "ref": "R1-DOC/RETURN",
+          "fields": {
+            "quantity": 4
+          }
+        }
+      ]
+    }
+  }
+}
