@@ -22,7 +22,7 @@ async function request(url,options){
  const data=await response.json();if(!response.ok)throw Error(data.error||"Request failed");return data;
 }
 function all(){return state.order.map(k=>state.cases[k]).filter(Boolean);}
-function hasException(c){return !!(c.tasks&&c.tasks.length)||["ESCALATION_REJECTED","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status);}
+function hasException(c){return !!(c.tasks&&c.tasks.length)||(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE"&&c.money.openMinor>0)||["ESCALATION_REJECTED","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status);}
 function caseFiltered(c){const f=state.filter;if(state.page==="exceptions"&&!hasException(c))return false;if(f.region!=="ALL"&&c.region!==f.region)return false;if(f.status!=="ALL"&&((f.status==="EXCEPTION")!==hasException(c)))return false;const q=f.query.toLowerCase();return !q||[c.id,c.vendor,c.country,c.type,c.owner].some(x=>String(x||"").toLowerCase().includes(q));}
 function getCase(){return state.cases[state.selected]||all()[0];}
 function setHeading(){const names={operations:"Operations workspace",exceptions:"My exception work",twin:"Process digital twin",productivity:"Productivity lab",agents:"Multi-agent directory"};$("#viewHeading").textContent=names[state.page];document.querySelectorAll("[data-nav]").forEach(el=>{el.classList.toggle("active",el.dataset.nav===state.page);el.setAttribute("aria-current",el.dataset.nav===state.page?"page":"false");});$("#sideExceptionCount").textContent=all().filter(hasException).length;}
@@ -179,6 +179,7 @@ async function refreshForecast(){
  state.forecastBusy=true;try{const result=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"FORECAST",segments:segments()})});state.forecast=result;if(state.page==="productivity")renderLab();}catch(e){notice(e.message,true);const container=$("#labResults");if(container)container.textContent="Forecast unavailable: "+e.message;}finally{state.forecastBusy=false;}
 }
 function render(){
+ if(state.page==="exceptions"&&!hasException(getCase()||{})){const first=all().find(hasException);if(first)state.selected=first.key;}
  if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the synthetic workflow API.</p></div>';return;}
  setHeading();
  if(state.page==="operations"||state.page==="exceptions")renderOperations();
