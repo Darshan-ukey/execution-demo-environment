@@ -27,3 +27,19 @@
 @media(prefers-reduced-motion:reduce){.spinner{animation:none}.toast{transition:none}}
 
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Phone: explicit compact navigation tracks prevent desktop width:100% buttons from
+   expanding the horizontal flex navigation beyond the viewport. */
+@media(max-width:720px){
+ .sidebar{min-width:0;flex-wrap:nowrap;padding:9px 12px}
+ .brand{min-width:0;flex:0 0 auto}
+ .brand-name strong{font-size:16px}
+ .main-nav{display:flex;flex:0 1 auto;width:auto;margin-left:auto;gap:2px;min-width:0}
+ .main-nav .nav-link{display:grid;place-items:center;flex:0 0 36px;width:36px;min-width:36px;height:36px;gap:0;padding:6px}
+ .main-nav .nav-link .nav-shortcut,.main-nav .nav-link .sidebar-count{display:none}
+ .main-nav .nav-icon{display:grid;place-items:center;width:21px}
+}
+@media(max-width:380px){
+ .brand-name{display:none}
+ .main-nav .nav-link{flex-basis:38px;width:38px;min-width:38px}
+}
