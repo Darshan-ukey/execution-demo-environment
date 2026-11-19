@@ -14,4 +14,15 @@ function transition(record,event,actor,policy={}){if(!record||!record.case)throw
  else throw Error("Unsupported event");
  return next}
 function validateEvidence(item){if(!item||!REQUIRED.includes(item.type)||typeof item.present!=="boolean"||String(item.reference||"").length>80)throw Error("Invalid evidence");return {...item}}
-module.exports={REQUIRED,REASONS,assertCase,evaluate,newCase,transition,validateEvidence};
+function verifyRecord(record,policy={}) {
+ if(!record||!record.case||!Array.isArray(record.evidence)||!Array.isArray(record.history)||record.history.length>500)return false;
+ try {
+  let rebuilt=newCase(record.case,record.evidence);
+  for(const entry of record.history){
+   if(!entry||entry.sequence!==rebuilt.history.length+1||!["ASSESS","INVESTIGATE","APPROVE","REJECT","PREPARE_DRAFT"].includes(entry.event)||typeof entry.actor!=="string")return false;
+   rebuilt=transition(rebuilt,entry.event,entry.actor,policy);
+  }
+  return rebuilt.state===record.state&&JSON.stringify(rebuilt.review)===JSON.stringify(record.review)&&JSON.stringify(rebuilt.output)===JSON.stringify(record.output);
+ }catch{return false}
+}
+module.exports={REQUIRED,REASONS,assertCase,evaluate,newCase,transition,validateEvidence,verifyRecord};
