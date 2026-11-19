@@ -1,3 +1,15 @@
+## VD-24 AI Model Administration — implementation checkpoint (2026-11-19)
+- [x] Amend PRD with VD-24 P0, runtime model assignment, fallback, authorization and acceptance contract.
+- [x] Implement `admin/models.html` and `api/model-admin.js` with admin bearer-token gate, shared Redis config and atomic version publish.
+- [x] Wire `api/agents.js` to runtime primary/fallback model assignments and disabled-agent deterministic fallback.
+- [x] Add native unit tests for authorization, revision conflict, model routing and outage.
+- [ ] Verify new native suite and S1–S5 Chromium regression in GitHub Actions.
+- [ ] Add model-test button and model health/latency counters with privacy-safe logging.
+- [ ] Implement named admin authentication/roles before 200-user pilot; shared token is demo-only.
+- [ ] Configure Vercel + provider keys + Upstash Redis and execute live auth/persistence/provider smoke test.
+- [ ] Integrate AI proposals into Case 360/Dispute workbench and capture human disposition.
+**Status: BUILT / QA PENDING; hosted operation not verified.**
+
 ## Next P0 increment — VD-13 assignment/routing (2026-11-19)
 - [x] Add deterministic country/vendor routing with exact vendor precedence, country fallback and missing/conflicting assignment HOLD.
 - [x] Add synthetic supervisor-only reassignment with reason, prior owner and history.
