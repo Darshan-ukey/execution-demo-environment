@@ -92,6 +92,13 @@ try{
  await routing.locator("#statusFilter").selectOption("HITL_PENDING");
  assert.match(await routing.locator("#queueSummary").innerText(),/Visible 1\/5/);
  assert.match(await routing.locator("#queue").innerText(),/S2/);
+ assert.match(await routing.locator("#twin").innerText(),/OPEN_REVIEW 1/);
+ assert.match(await routing.locator("#traceDetail").innerText(),/OPEN_REVIEW/);
+ await routing.locator("#tracePrev").click();
+ assert.match(await routing.locator("#traceDetail").innerText(),/VALIDATE/);
+ await routing.locator("#traceNext").click();assert.match(await routing.locator("#traceDetail").innerText(),/OPEN_REVIEW/);
+ await routing.locator("#events tr").nth(0).click();
+ assert.match(await routing.locator("#traceDetail").innerText(),/INTAKE/);
  await routing.screenshot({path:path.join(evidence,"cockpit-filters.png"),fullPage:true});
  assert.deepEqual(routingErrors,[]);outcomes.push({scenario:"ROUTING_OVERRIDE_CASE360_COCKPIT_FILTERS",status:"PASS",pageErrors:routingErrors});await routing.close();
 }finally{await browser.close();await new Promise(done=>server.close(done));fs.writeFileSync(path.join(evidence,"admin-ai-results.json"),JSON.stringify(outcomes,null,2));}console.log(JSON.stringify(outcomes,null,2));
