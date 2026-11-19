@@ -1,0 +1,7 @@
+"use strict";
+const {INITIAL}=require("./shared-case-events");
+function frames(s){if(!s||!s.record||!Array.isArray(s.record.events))throw Error("INVALID_TRACE");const seed={sequence:0,type:"CASE_CREATED",actor:"Synthetic fixture",before:null,after:{...INITIAL},evidenceRefs:[],revision:0,reason:null,mock:true};return [seed,...s.record.events.map(e=>({sequence:e.sequence,type:e.type,actor:e.actor,before:e.before,after:e.after,evidenceRefs:[...e.evidenceRefs],revision:e.revision,reason:e.reason,mock:e.mock}))];}
+function frame(s,at){const steps=frames(s);if(!Number.isSafeInteger(at)||at<0||at>=steps.length)throw Error("INVALID_PLAYBACK_STEP");return {...steps[at],caseId:s.case.id,currentRuleId:s.resolution?.rule?.id||null,ruleContext:"CURRENT_RULE_REFERENCE_ONLY"};}
+function eventTotals(states){const totals={};for(const s of Object.values(states)){for(const e of s.record.events)totals[e.type]=(totals[e.type]||0)+1;}return Object.entries(totals).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([type,count])=>({type,count}));}
+function caseCounts(states){const tally={};for(const s of Object.values(states)){const name=s.record.state.debit+"/"+s.record.state.vendor+"/"+s.record.state.human+"/"+s.record.state.ap;tally[name]=(tally[name]||0)+1;}return Object.entries(tally).sort((a,b)=>b[1]-a[1]).map(([state,count])=>({state,count}));}
+module.exports={frames,frame,eventTotals,caseCounts};
