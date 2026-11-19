@@ -1,3 +1,22 @@
+# CURRENT process-workspace checkpoint — 2026-11-19
+- [x] Research service-provider case lifecycle UIs (ServiceNow/Pega) and buyer-side supplier debit/return evidence practices; document source-inferred vs Ingram-unverified details.
+- [x] New process-first Execution Lab workspace with single case queue, contextual guided action, actual six-stage process flow, conditional dispute lane and synthetic supervisor personas; original HTML unchanged and preserved at original URL.
+- [x] Stateless /api/workbench replays canonical deterministic case actions; no independent browser money state machine, no real vendor/API/ERP/AP actions, no multi-user persistence.
+- [x] Cases S1-S5 plus pricing P1 and returns R1 available; structured synthetic JSON case import (not PDF/OCR).
+- [x] Supervisor approval only for escalation, correction/real revision revalidation, simulated vendor response and AP-ready JSON export.
+- [x] Case and process twin based on actual recorded event transitions, actor, source refs and before/after state; corrected evidence shown alongside preserved original.
+- [x] Named multiagent personas, conditional read-only agent advice and synthetic weighted APAC/EMEA value lab.
+- [x] Native workbench API and Chromium UI journey tests added to CI; legacy 8 Chromium journeys retained.
+- [x] Full source QA run #258: **163 native / 7 headless / 18 Chromium** (including phone) passed; evidence artifact retained.
+- [ ] Merge PR #14 and read back the production Vercel alias plus hosted API HTTP response.
+- [ ] Owner experience review and actual Ingram policy threshold/source verification.
+- [ ] Live OpenRouter with replacement key, authenticated/limited gateway and optional shared admin Redis — separate external config gate.
+- [ ] PDF/OCR ingestion, real source systems and secure multi-user persistence — not in this visual demo phase.
+- Research/design: vendor-debit/PROCESS-WORKSPACE-RESEARCH-AND-DESIGN-20261119.md. QA evidence: vendor-debit/tests/EVIDENCE-WORKBENCH-20261119.md.
+**Do not mislabel Vercel build READY as functional HTTP UAT or site policy acceptance.**
+
+---
+
 # CURRENT backend functional-closure checkpoint — 2026-11-19
 - [x] Reuse existing rule/evidence/assignment/case event engine; **no UI changes**.
 - [x] Structured synthetic PO, invoice, receipt, return and IMEI intake with source references.

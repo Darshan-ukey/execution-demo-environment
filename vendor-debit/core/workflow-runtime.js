@@ -8,6 +8,7 @@ function tasks(s){
  if(st.human==="PENDING")return [{id:s.case.id+":SUPERVISOR:"+s.revision,kind:"ESCALATED_HITL",owner:s.assignment.queue||owner,reason:s.findings.join(",")||"POLICY_THRESHOLD_OR_REPEATED_REJECTION",requiresApproval:true}];
  if(s.blocker)return [{id:s.case.id+":SOURCE:"+s.revision,kind:"SOURCE_DATA_EXCEPTION",owner,reason:s.blocker,requiresApproval:false}];
  if(st.vendor==="DISPUTED")return [{id:s.case.id+":DISPUTE:"+s.disputeCycles,kind:"DISPUTE_INVESTIGATION",owner,reason:"VENDOR_REJECTION",requiresApproval:false}];
+ if(st.vendor==="PARTIALLY_ACCEPTED"&&s.record.balances.open>0)return [{id:s.case.id+":PARTIAL:"+s.revision,kind:"OUTSTANDING_VENDOR_BALANCE",owner,reason:"PARTIAL_VENDOR_ACCEPTANCE",requiresApproval:false}];
  return [];
 }
 function progress(runtime){
@@ -59,6 +60,14 @@ function correctAndResubmit(runtime,patch,rationale){
  s=ops.correct(s,patch,rationale);
  return progress(wrap(s,runtime.intake,"CORRECTION_REQUIRES_REVALIDATION"));
 }
+function correctEscalated(runtime,patch,rationale){
+ let s=runtime?.snapshot;
+ if(!s||s.record.state.vendor!=="ESCALATED"||s.record.state.human!=="APPROVED")throw Error("ESCALATED_CORRECTION_REQUIRES_APPROVAL");
+ if(typeof rationale!=="string"||!rationale.trim())throw Error("CORRECTION_RATIONALE_REQUIRED");
+ s=ops.vendor(s,"REQUEST_CORRECTION_AFTER_ESCALATION",{actor:"Synthetic Workflow Engine",reason:rationale});
+ s=ops.correct(s,patch,rationale);
+ return progress(wrap(s,runtime.intake,"ESCALATED_CORRECTION_REQUIRES_REVALIDATION"));
+}
 function supervisorDecision(runtime,{approved,rationale,actor="Synthetic Supervisor"}={}){
  let s=runtime?.snapshot;if(!s||s.record.state.human!=="PENDING")throw Error("NO_ESCALATED_HITL");
  if(typeof approved!=="boolean")throw Error("DECISION_REQUIRED");
@@ -68,4 +77,4 @@ function supervisorDecision(runtime,{approved,rationale,actor="Synthetic Supervi
  return progress(wrap(s,runtime.intake,"ESCALATION_APPROVED"));
 }
 function inspect(runtime){if(!runtime?.snapshot)return {status:runtime?.status||"UNKNOWN",events:[],tasks:[],twin:null};const s=runtime.snapshot;return {status:runtime.status,tasks:tasks(s),events:s.record.events,twin:{caseId:s.case.id,states:{...s.record.state},eventCount:s.record.events.length,openMinor:s.record.balances.open,ruleId:s.resolution?.rule?.id||null,synthetic:true}};}
-module.exports={start,progress,vendorResponse,correctAndResubmit,supervisorDecision,inspect,tasks};
+module.exports={start,progress,vendorResponse,correctAndResubmit,correctEscalated,supervisorDecision,inspect,tasks};

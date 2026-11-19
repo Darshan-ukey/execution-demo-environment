@@ -1,3 +1,20 @@
+# CURRENT visual phase traceability — Execution Lab process-first UI, 2026-11-19
+**Status:** New process-first workspace independently verified by run #258 (163 native, 7 headless, 18 Chromium including mobile). Old UI remains accessible at vendor-debit/demo/mvp1-integrated.html as preserved regression.
+
+| PRD area | Executable source | Acceptance |
+|---|---|---|
+| VD-01 / VD-13 | workbench.html/js/css, GET /api/workbench, canonical queue owner/region and exception state | Real synthetic case queue and exception filtering |
+| VD-02/03/04 | Canonical structured source intake, deterministic trigger/rules and API projection | S1-S5 / price / return source-backed cases; browser JSON import; no PDF/OCR |
+| VD-06/07/08/09/10/14 | POST /api/workbench command replay → canonical workflow runtime and shared events | S1 vendor acceptance; S2 IMEI supervisor-dispute-correction; S3 partial; S4 confirmation; S5 agreement; AP export |
+| VD-15 | Recorded 6-step state rail, optional dispute branch, case event inspector, process event counts | No fabricated time/monetary history; actual event replay |
+| VD-16 | POST forecast via canonical weighted-productivity engine | Synthetic APAC/EMEA inputs, 52% target vs 34.2% equivalent hours reduction |
+| VD-17 | Named persona directory, conditional advisory prompts and optional existing /api/agents gateway | No routine AI call; advisory only; live external model still unverified |
+| VD-18 | browser-workbench.cjs plus 8 legacy Chromium journeys, npm test, npm run rehearse in CI | Full browser source QA PASS; production Vercel alias/readback pending |
+
+**Boundaries:** Ingram site policy validation and experience signoff pending; real provider/Redis config pending; multi-user persistence/load explicitly deferred; actual vendor/ERP/AP transactions out of scope. See vendor-debit/PROCESS-WORKSPACE-RESEARCH-AND-DESIGN-20261119.md.
+
+---
+
 # Functional closeout crosswalk — 2026-11-19 (current)
 New features are **headless backend capabilities**. No HTML/CSS, Case 360, cockpit or admin UI was changed.
 
