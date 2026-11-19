@@ -1,0 +1,16 @@
+{
+  "version":"reference-v0.4",
+  "status":"SYNTHETIC_NOT_INGRAM_APPROVED",
+  "currency":"USD",
+  "regions":{"APAC":{"approvalThreshold":2000},"EMEA":{"approvalThreshold":2000}},
+  "requiredEvidence":["po","invoice","goodsReceipt"],
+  "rules":[
+    {"id":"R001","condition":"missing required evidence","outcome":"HOLD"},
+    {"id":"R002","condition":"received > invoiced","outcome":"HOLD"},
+    {"id":"R003","condition":"received == invoiced and serial identifiers match","outcome":"HOLD"},
+    {"id":"R004","condition":"serial identifiers mismatch","outcome":"HUMAN_REVIEW"},
+    {"id":"R005","condition":"estimated debit > region approval threshold","outcome":"HUMAN_REVIEW"},
+    {"id":"R006","condition":"invoiced > ordered","outcome":"HUMAN_REVIEW"}
+  ],
+  "prohibitions":["real ERP write","real debit posting","payment execution","claim production readiness"]
+}
