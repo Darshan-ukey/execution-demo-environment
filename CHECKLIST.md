@@ -1,3 +1,14 @@
+## S2 / S4 / S5 domain-rule checkpoint
+- [x] Add `vendor-debit/core/domain-rules.js` effective-dated country/vendor/claim/agreement resolver; missing/conflicting/expired rules HOLD
+- [x] Add IMEI field-level evidence comparison and missing-evidence outcome
+- [x] Integrate domain resolver and IMEI findings into `vendor-debit/demo/mvp1.html` Case 360° and mock issuance gate
+- [x] Define ten automated tests for S2, S4 and S5 domain controls
+- [ ] Execute tests in CI and capture successful run URL
+- [ ] Browser-test S2 HITL, S4 rule variation and S5 missing-agreement HOLD; record evidence
+- [ ] Add UI for synthetic rule switching, evidence correction and conflict recovery
+- [ ] Extend dispute handling to complete cycles and vendor response source documents
+**Status: BUILT / QA PENDING; no scenario is VERIFIED.**
+
 ## MVP-1 implementation checkpoint — event-backed workbench
 - [x] Add `vendor-debit/demo/mvp1.html` using shared event model for synthetic Case 360°, queue, trace, vendor actions, balances, AP export and productivity preview
 - [x] Seed S1–S5 reference cases and visible synthetic policy labels
