@@ -1,7 +1,7 @@
 # Action Checklist
 ## Baseline
 - [x] Owner confirmed: no Vendor Debit agentic prototype has been built; planning only
-- [ ] Define initial executable demo scope from scratch, reusing only confirmed reference knowledge
+- [x] Define initial executable demo scope in PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md (requirements only; no runtime built)
 
 ## Immediate — before Ingram
 - [x] Create separate private GitHub repository
@@ -9,8 +9,15 @@
 - [ ] Review prior Vendor Debit discussion and any available reference learning-studio HTML; do not assume an agentic prototype or V4 exists
 - [ ] Extract reusable process, rules, variations, exceptions, controls and site questions without inventing details
 - [ ] Confirm Ingram site/demo date and available machine/network constraints
-- [ ] Choose 2–3 contrasting demo cases: normal, discrepancy requiring investigation, controlled HITL escalation
+- [x] Specify five contrasting synthetic scenarios in PRD (not implemented/tested)
+- [ ] Implement and test the five scenarios on a common workflow engine
 - [ ] Create process understanding, execution-ready knowledge and site-validation packs
+- [ ] Validate APAC/EMEA headcount, vendor/country assignment, EMEA dispute count versus rate and rule precedence
+- [ ] Validate AP-ready handover fields and exclude AP reconciliation/settlement execution
+- [ ] Configure regional/vendor agreement rule matrix and routing/ownership precedence
+- [ ] Build separate Vendor Debit Operations and Dispute/Resolution work towers with shared case record
+- [ ] Implement partial acceptance, open balance, operational closure versus financial settlement distinction
+- [ ] Build weighted Vendor Debit-only productivity model against 52% target (exclude AP labor)
 - [ ] Identify reference vs site-confirmed facts; maintain assumption register
 - [ ] Decide model access (OpenRouter or existing permitted alternative), cost ceiling and fallback
 - [ ] Implement lightweight runtime, deterministic rule evaluation and mocked tools
