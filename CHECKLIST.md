@@ -3,6 +3,22 @@
 - [x] Owner confirmed: no Vendor Debit agentic prototype has been built; planning only
 - [x] Define initial executable demo scope in PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md (requirements only; no runtime built)
 
+## Build checkpoint 2026-11-19 — v0.4 (committed; test results pending)
+- [x] Create reusable pure-JavaScript case state machine independent of any LLM
+- [x] Add evidence completeness checks and draft-only AP handoff contract
+- [x] Add deterministic no-debit, negative-variance, identifier and threshold controls
+- [x] Add state transition protections against approval bypass and repeated drafting
+- [x] Add 14 case-engine automated test definitions
+- [x] Add GitHub Actions CI workflow to execute Node tests on pushes/PRs
+- [x] Add versioned synthetic reference-policy file
+- [ ] Confirm GitHub Actions run passes; attach run evidence before marking tests verified
+- [ ] Connect core state engine to browser UI (current UI has separate legacy demo logic)
+- [ ] Add synthetic document upload/parsing and evidence UI
+- [ ] Add durable case storage, concurrent-user handling and access control for 200-user target
+- [ ] Implement vendor-specific rule overrides, approval authorities and version audit
+- [ ] Execute end-to-end browser acceptance and regression suite
+- [ ] Complete API authentication, rate limiting, CORS and security verification
+
 ## Build checkpoint 2026-11-19 — v0.3 (code committed, QA not executed)
 - [x] Implement server-side bounded investigation endpoint with optional OpenRouter model
 - [x] Validate API inputs and preserve deterministic control authority over model output
