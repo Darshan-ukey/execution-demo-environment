@@ -1,3 +1,12 @@
+## Verified S1–S5 scripted QA — 2026-11-19
+- [x] Native Node 22 suite **68/68 PASS**, no failures or skips.
+- [x] Chromium **S1–S5 5/5 PASS**, no browser page errors.
+- [x] Five screenshots and `results.json` uploaded: [run #76 artifact](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44518686652/artifacts/14526168375).
+- [x] S4 missing-evidence blocker visibility defect fixed and regression passed.
+- **VERIFIED scope:** scripted S1–S5 engine and browser journeys at tested commit `11e4358035a956d519d75de71f70bb01015a8a31`.
+- **Still OPEN:** broader product acceptance, genuine authorization, real integrations, cross-browser/user UAT, persistence and production security.
+- **Canonical evidence:** [EVIDENCE-S1-S5-20261119.md](vendor-debit/tests/EVIDENCE-S1-S5-20261119.md).
+
 ## Native execution evidence — 2026-11-19
 - **PASS:** GitHub Actions run [#64](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44516900442) executed Node 22 `npm test`: **68 passed / 0 failed / 0 skipped**.
 - **BLOCKED:** first Chromium run could not install Playwright on unsupported Ubuntu 26.04; browser scenarios did not execute and no screenshot artifact exists for run #64.
