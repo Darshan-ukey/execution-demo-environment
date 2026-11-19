@@ -3,6 +3,9 @@
 const DIMENSIONS=["debit","vendor","human","ap","settlement"];
 const INITIAL=Object.freeze({debit:"NEW",vendor:"NOT_SUBMITTED",human:"NONE",ap:"NOT_READY",settlement:"EXTERNAL_UNCONFIRMED"});
 const ALLOWED={
+ RULE_HOLD:{},
+ RECORD_CORRECTION:{},
+ REASSIGN_CASE:{},
  INTAKE:{debit:["NEW","INTAKE"]},
  VALIDATE:{debit:["INTAKE","VALIDATED"]},
  ISSUE_MOCK_DEBIT:{debit:["VALIDATED","ISSUED_MOCK"]},
@@ -38,6 +41,7 @@ function applyEvent(record,event){
  const spec=ALLOWED[event.type];const next={...record.state};
  for(const [dim,[before,after]] of Object.entries(spec)){if(next[dim]!==before)throw Error("Invalid "+event.type+" transition: "+dim);next[dim]=after}
  if(["ISSUE_MOCK_DEBIT","APPROVE_REVIEW","REJECT_REVIEW"].includes(event.type)&&!event.authorized)throw Error("Mock debit authorization required");
+ if(["RULE_HOLD","RECORD_CORRECTION","REASSIGN_CASE"].includes(event.type)&&!String(event.reason||"").trim())throw Error("Audit reason required");
  if(event.type==="ISSUE_MOCK_DEBIT"&&record.amount===0)throw Error("Unquantified debit blocked");
  if(event.type==="RESUBMIT_MOCK"&&!event.revalidated)throw Error("Revalidation required before resubmission");
  if(event.type==="PREPARE_AP_HANDOVER"&&!["ACCEPTED","PARTIALLY_ACCEPTED"].includes(record.state.vendor))throw Error("Vendor outcome required");
