@@ -8,6 +8,7 @@ function tasks(s){
  if(st.human==="PENDING")return [{id:s.case.id+":SUPERVISOR:"+s.revision,kind:"ESCALATED_HITL",owner:s.assignment.queue||owner,reason:s.findings.join(",")||"POLICY_THRESHOLD_OR_REPEATED_REJECTION",requiresApproval:true}];
  if(s.blocker)return [{id:s.case.id+":SOURCE:"+s.revision,kind:"SOURCE_DATA_EXCEPTION",owner,reason:s.blocker,requiresApproval:false}];
  if(st.vendor==="DISPUTED")return [{id:s.case.id+":DISPUTE:"+s.disputeCycles,kind:"DISPUTE_INVESTIGATION",owner,reason:"VENDOR_REJECTION",requiresApproval:false}];
+ if(st.vendor==="PARTIALLY_ACCEPTED"&&s.record.balances.open>0)return [{id:s.case.id+":PARTIAL:"+s.revision,kind:"OUTSTANDING_VENDOR_BALANCE",owner,reason:"PARTIAL_VENDOR_ACCEPTANCE",requiresApproval:false}];
  return [];
 }
 function progress(runtime){
