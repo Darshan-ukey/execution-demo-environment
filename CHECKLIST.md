@@ -3,6 +3,17 @@
 - [x] Owner confirmed: no Vendor Debit agentic prototype has been built; planning only
 - [x] Define initial executable demo scope in PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md (requirements only; no runtime built)
 
+## Build checkpoint 2026-11-19 — v0.7 (implementation only)
+- [x] Persist synthetic case-engine records and decisions in browser-local storage
+- [x] Restore pending review, blocked, drafted and rejected case states on reload
+- [x] Add evidence-reference metadata editing (not file parsing)
+- [x] Add export of AP draft packet, gated on DRAFTED state, with NOT_POSTED marker
+- [x] Make explicit Reset Case clear persisted workflow record
+- [ ] Execute browser reload/recovery and AP packet export tests
+- [ ] Add mock document upload/parsing (current implementation is metadata only)
+- [ ] Implement durable server storage and multi-user access controls (local storage is per browser)
+- [ ] Verify GitHub Actions automated tests; capture pass/fail evidence
+
 ## Build checkpoint 2026-11-19 — v0.6 (code committed; QA pending)
 - [x] Add browser-local persistence for synthetic evidence, identifier state and region thresholds
 - [x] Add restore-defaults control for repeatable site demos
