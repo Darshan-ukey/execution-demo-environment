@@ -20,7 +20,7 @@ jobs:
           const fs=require('node:fs');
           const vm=require('node:vm');
           const html=fs.readFileSync('vendor-debit/demo/index.html','utf8');
-          const scripts=[...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)];
+          const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
           if(!scripts.length)throw Error('No inline browser script found');
           for(const match of scripts)new vm.Script(match[1],{filename:'vendor-debit/demo/index.html'});
           console.log('Browser JavaScript syntax OK');
