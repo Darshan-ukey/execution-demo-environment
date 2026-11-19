@@ -1,7 +1,7 @@
 # Execution Demo Environment
 **Priority 1: Ingram Vendor Debit agentic demonstration (site visit next week).**
 **Priority 2: reusable independent execution-readiness test environment for Atlas.**
-Status: PLANNED — no runtime, integration, or certification implemented.
+Status: **v0.1 mock workbench committed; not yet browser-tested.** No LLM runtime, external integration, or certification implemented.\n\n## First working artifact\nOpen `vendor-debit/demo/index.html` locally in a browser. It is a single-file, offline, synthetic Vendor Debit demo with three cases, six simulated agent roles, deterministic rules, HITL approve/reject, case state, audit trace and JSON export. No model calls, ERP connections, document parsing or production actions. This is a functional mock orchestration prototype, **not yet an agentic LLM implementation**.
 
 ## Mission
 Build a lightweight, reusable, licence-conscious agentic demonstration environment. First design and then build a Vendor Debit workflow demonstration with mock ERP, simulated documents, rule validation, agent roles, human approval and auditable traces. Later consume Atlas execution-ready knowledge packages to certify compatibility with selected tool classes. **Atlas defines work; this external environment tests/executes simulated work.** Atlas does not evaluate live transactions, detect transactional exceptions, or determine live next actions.
