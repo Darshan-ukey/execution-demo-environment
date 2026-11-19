@@ -1,6 +1,16 @@
 # Execution Lab — process-first Vendor Debit workspace acceptance
 Date: 2026-11-19 IST. Owner-authorized visual phase after backend feature closure.
 
+## Final tested source checkpoint (supersedes earlier QA snapshot below)
+- **GitHub Actions run #258 SUCCESS**, feature commit e13d8d2eec1c735de5013615c13bfa82ea684c46: https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44562606352
+- Native Node tests **163/163 PASS**, no failures.
+- Headless business rehearsals **7/7 PASS**.
+- Original Chromium journeys **8/8 PASS** (S1–S5 5/5 and Admin/AI/Routing 3/3).
+- Process-first workspace Chromium **10/10 PASS**, including **390px mobile responsive**. Zero browser page errors.
+- Evidence artifact: https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44562606352/artifacts/14549023507.
+- Responsive QA confirmed the fixed mobile navigation: no horizontal page overflow at 390px. The layout uses bounded mobile navigation tracks, not hidden page overflow.
+- After the tested code snapshot, only documentation/evidence updates were made. PR merge and production HTTP readback remain distinct acceptance gates.
+
 ## Implementation footprint (no parallel monetary engine)
 - Root app: vendor-debit/demo/workbench.html / workbench.css / workbench.js. Existing mvp1-integrated.html unchanged and retained for historical regression.
 - API: api/workbench.js, stateless replay of bounded synthetic actions against existing vendor-debit/core/workflow-runtime.js, demo-orchestrator.js, shared-case-events.js, domain-rules.js and weighted-productivity.js. No user/case database or actual vendor/ERP/AP posting.
@@ -21,7 +31,7 @@ Date: 2026-11-19 IST. Owner-authorized visual phase after backend feature closur
 ## Responsive QA addendum
 - A new 390px Chromium layout gate detected **65px horizontal overflow** (document width 455px vs viewport 390px) caused by the old width:100% navigation button geometry. The test pinpointed overflowing main-nav buttons.
 - CSS fix: mobile navigation has explicit fixed 36px tracks; active shortcut labels hidden only in phone layout; narrower viewport hides the wordmark if necessary.
-- This gate is **pending final independent CI** at the initial writing of this evidence. It must pass before merge.
+- **Resolved and independently verified in run #258.** A mobile screenshot is included in the test artifact.
 
 ## Acceptance limitations
 - All supplier, region/country and threshold rules are explicitly **SYNTHETIC**, not authenticated Ingram/OEM policy.
