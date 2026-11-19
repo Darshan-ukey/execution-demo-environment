@@ -61,6 +61,27 @@ function applyEvent(record,event){
 }
 return {DIMENSIONS,INITIAL,ALLOWED,createCase,applyEvent};
 })();
+const DomainRules=(()=>{
+/** Synthetic rule resolution. No claim of actual Ingram/OEM policy. */
+const RULES=[
+{id:"SG-ALPHA-1",country:"SG",vendor:"Vendor Alpha",type:"SHORTAGE",agreement:"A-1",from:"2026-01-01",to:"2026-12-31",threshold:2000,queue:"APAC Country Desk",evidence:["PO","INVOICE","RECEIPT"]},
+{id:"DE-BETA-1",country:"DE",vendor:"Vendor Beta",type:"IMEI_DISPUTE",agreement:"B-2",from:"2026-01-01",to:"2026-12-31",threshold:2000,queue:"EMEA Vendor Desk",evidence:["PO","INVOICE","RECEIPT","RETURN","IMEI"]},
+{id:"FR-GAMMA-1",country:"FR",vendor:"Vendor Gamma",type:"SHORTAGE",agreement:"C-3",from:"2026-01-01",to:"2026-12-31",threshold:2000,queue:"EMEA Country Desk",evidence:["PO","INVOICE","RECEIPT"]},
+{id:"SG-DELTA-1",country:"SG",vendor:"Vendor Delta",type:"SHORTAGE",agreement:"D-4",from:"2026-01-01",to:"2026-12-31",threshold:500,queue:"APAC Vendor Desk",evidence:["PO","INVOICE","RECEIPT","VENDOR_CONFIRMATION"]}
+];
+function resolveRule(c,entries=RULES){
+ if(!c||!c.agreement)return {status:"HOLD",reason:"MISSING_AGREEMENT",matches:[]};
+ const date=c.date||"2026-11-19";
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(Date.parse(date+"T00:00:00Z")))return {status:"HOLD",reason:"INVALID_DATE",matches:[]};
+ const matches=entries.filter(r=>r.country===c.country&&r.vendor===c.vendor&&r.type===c.type&&r.agreement===c.agreement&&r.from<=date&&r.to>=date);
+ if(matches.length===0)return {status:"HOLD",reason:"NO_APPLICABLE_RULE",matches:[]};
+ if(matches.length>1)return {status:"HOLD",reason:"CONFLICTING_RULES",matches:matches.map(r=>r.id)};
+ const rule=matches[0];return {status:"RESOLVED",rule:{...rule,evidence:[...rule.evidence]},matches:[rule.id]};
+}
+function assessEvidence(rule,refs){const available=new Set(refs||[]);const missing=rule.evidence.filter(x=>!available.has(x));return {missing,complete:missing.length===0}}
+function compareIdentifiers(source){const refs=["vendorIMEI","returnIMEI","deviceIMEI"];const missing=refs.filter(k=>!source||!source[k]);if(missing.length)return {status:"PENDING_EVIDENCE",missing,discrepancies:[]};const discrepancies=refs.filter(k=>source[k]!==source.deviceIMEI);return {status:discrepancies.length?"MISMATCH":"MATCH",missing:[],discrepancies:discrepancies.map(k=>({field:k,expected:source.deviceIMEI,actual:source[k]}))}}
+return {RULES,resolveRule,assessEvidence,compareIdentifiers};
+})();
 const SEEDS=[{"id":"S1","region":"APAC","country":"SG","vendor":"Vendor Alpha","type":"SHORTAGE","ordered":100,"received":95,"unitPrice":120,"agreement":"A-1","owner":"APAC Country Desk","baseline":35},{"id":"S2","region":"EMEA","country":"DE","vendor":"Vendor Beta","type":"IMEI_DISPUTE","ordered":20,"received":18,"unitPrice":540,"agreement":"B-2","owner":"EMEA Vendor Desk","baseline":85},{"id":"S3","region":"EMEA","country":"FR","vendor":"Vendor Gamma","type":"SHORTAGE","ordered":100,"received":90,"unitPrice":150,"agreement":"C-3","owner":"EMEA Country Desk","baseline":65},{"id":"S4","region":"APAC","country":"SG","vendor":"Vendor Delta","type":"SHORTAGE","ordered":100,"received":95,"unitPrice":120,"agreement":"D-4","owner":"APAC Vendor Desk","baseline":40},{"id":"S5","region":"EMEA","country":"GB","vendor":"Vendor Epsilon","type":"SHORTAGE","ordered":100,"received":95,"unitPrice":120,"agreement":null,"owner":"EMEA Country Desk","baseline":45}];
 const RULES={S1:{version:"SYN-SG-A1",threshold:2000,requiresReview:false},S2:{version:"SYN-DE-B2",threshold:2000,requiresReview:true},S3:{version:"SYN-FR-C3",threshold:2000,requiresReview:false},S4:{version:"SYN-SG-D4",threshold:500,requiresReview:true},S5:{version:"MISSING",threshold:0,requiresReview:true}};
 const $=id=>document.getElementById(id);const money=(n)=>"$"+(n/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -68,16 +89,16 @@ let records={},selected="S1";
 function amount(s){return Math.round((s.ordered-s.received)*s.unitPrice*100)}
 function get(id){return records[id]||(records[id]=EventEngine.createCase(id,amount(SEEDS.find(s=>s.id===id))))}
 function event(id,type,extra={}){const r=get(id);records[id]=EventEngine.applyEvent(r,{type,actor:"Synthetic Operator",key:id+":"+type+":"+r.events.length,authorized:true,evidenceRefs:["SYNTHETIC-PO","SYNTHETIC-RECEIPT"],...extra});render()}
-function prepare(id){const s=SEEDS.find(x=>x.id===id),rule=RULES[id];if(!s.agreement)throw Error("HOLD: missing agreement; no mock debit");let r=get(id);if(r.state.debit==="NEW")r=EventEngine.applyEvent(r,{type:"INTAKE",actor:"Intake Agent",key:id+":intake"});if(r.state.debit==="INTAKE")r=EventEngine.applyEvent(r,{type:"VALIDATE",actor:"Rules Agent",key:id+":validate"});records[id]=r;if(rule.requiresReview&&r.state.human!=="APPROVED"){if(r.state.human==="NONE")event(id,"OPEN_REVIEW");throw Error("Human approval required before mock debit")}event(id,"ISSUE_MOCK_DEBIT");}
+function prepare(id){const s=SEEDS.find(x=>x.id===id),resolution=DomainRules.resolveRule(s);if(resolution.status!=="RESOLVED")throw Error("HOLD: "+resolution.reason+"; no mock debit");const rule=resolution.rule;const evidence=DomainRules.assessEvidence(rule,["PO","INVOICE","RECEIPT","RETURN","IMEI"]);if(!evidence.complete)throw Error("HOLD: missing "+evidence.missing.join(", "));let r=get(id);if(r.state.debit==="NEW")r=EventEngine.applyEvent(r,{type:"INTAKE",actor:"Intake Agent",key:id+":intake"});if(r.state.debit==="INTAKE")r=EventEngine.applyEvent(r,{type:"VALIDATE",actor:"Rules Agent",key:id+":validate"});records[id]=r;const identifiers=s.identifiers?DomainRules.compareIdentifiers(s.identifiers):{status:"MATCH"};if(identifiers.status==="PENDING_EVIDENCE")throw Error("HOLD: missing IMEI evidence");if((identifiers.status==="MISMATCH"||r.amount/100>rule.threshold)&&r.state.human!=="APPROVED"){if(r.state.human==="NONE")event(id,"OPEN_REVIEW");throw Error("Human approval required before mock debit")}event(id,"ISSUE_MOCK_DEBIT");}
 function safe(fn){try{fn();$("blocker").textContent="";}catch(e){$("blocker").textContent=e.message;render()}}
 function action(label,fn){const b=document.createElement("button");b.textContent=label;b.onclick=()=>safe(fn);$("actions").appendChild(b)}
-function render(){const s=SEEDS.find(x=>x.id===selected),r=get(selected),rule=RULES[selected];$("caseId").textContent=s.id+" · "+s.vendor;
+function render(){const s=SEEDS.find(x=>x.id===selected),r=get(selected),resolution=DomainRules.resolveRule(s),rule=resolution.rule;$("caseId").textContent=s.id+" · "+s.vendor;
 $("stats").innerHTML=[["Cases",SEEDS.length],["Mock debit issued",SEEDS.filter(x=>get(x.id).state.debit==="ISSUED_MOCK").length],["Open exposure",money(SEEDS.reduce((v,x)=>v+get(x.id).balances.open,0))],["HITL pending",SEEDS.filter(x=>get(x.id).state.human==="PENDING").length],["AP handovers",SEEDS.filter(x=>get(x.id).state.ap==="HANDED_OVER").length]].map(([k,v])=>'<div class="stat"><span>'+k+'</span><b>'+v+'</b></div>').join("");
 $("queue").innerHTML="";for(const x of SEEDS.filter(x=>$("filter").value==="ALL"||x.region===$("filter").value)){const b=document.createElement("button");b.className="item"+(x.id===selected?" active":"");b.textContent=x.id+" · "+x.region+" · "+x.vendor+" · "+get(x.id).state.vendor;b.onclick=()=>{selected=x.id;$("blocker").textContent="";render()};$("queue").appendChild(b)}
 $("facts").innerHTML=[["Region",s.region],["Country",s.country],["Vendor",s.vendor],["Owner",s.owner],["Claim type",s.type],["Agreement",s.agreement||"UNKNOWN"],["PO / Invoiced",s.ordered],["Goods received",s.received],["Unit price","$"+s.unitPrice],["Debit state",r.state.debit],["Vendor state",r.state.vendor],["HITL state",r.state.human]].map(([k,v])=>'<div class="fact"><small>'+k+'</small><b>'+v+'</b></div>').join("");
-$("rule").textContent="Rule "+rule.version+" · approval threshold $"+rule.threshold+" · SYNTHETIC · Effective-date and precedence logic pending";
+$("rule").textContent=rule?"SYNTHETIC rule "+rule.id+" · effective "+rule.from+" to "+rule.to+" · threshold $"+rule.threshold+" · queue "+rule.queue+" · evidence "+rule.evidence.join(", "):"HOLD: "+resolution.reason+" · no applicable agreement rule";
 $("balance").innerHTML=[["Claim",r.amount],["Accepted",r.balances.accepted],["Disputed/open",r.balances.open]].map(([k,v])=>'<div class="fact"><small>'+k+'</small><b class="money">'+money(v)+'</b></div>').join("");
-$("decision").textContent=r.state.human==="PENDING"?"Awaiting synthetic reviewer decision":r.state.human==="APPROVED"?"Synthetic reviewer approved":"No active approval";$("apStatus").textContent=r.state.ap+" · settlement "+r.state.settlement;
+$("decision").textContent=(s.identifiers?"IMEI investigation: "+JSON.stringify(DomainRules.compareIdentifiers(s.identifiers))+" · ":"")+(r.state.human==="PENDING"?"Awaiting synthetic reviewer decision":r.state.human==="APPROVED"?"Synthetic reviewer approved":"No active approval");$("apStatus").textContent=r.state.ap+" · settlement "+r.state.settlement;
 $("events").innerHTML=r.events.map(e=>'<tr><td>'+e.sequence+'</td><td>'+e.type+'</td><td>'+e.actor+'</td><td>'+Object.values(e.before).join("/")+' → '+Object.values(e.after).join("/")+'</td></tr>').join("");
 $("actions").innerHTML="";
 if(r.state.debit!=="ISSUED_MOCK")action("Validate & issue MOCK debit",()=>prepare(selected));
