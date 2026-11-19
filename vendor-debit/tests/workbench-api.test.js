@@ -19,7 +19,7 @@ test("S1 automatic path → vendor accept → AP export, with no routine HITL",(
  const s=run("S1",[response("ACCEPT","VEN-S1-ACCEPT")]);assert.equal(s.status,"AP_HANDED_OVER");assert.equal(s.money.claimMinor,60000);assert.equal(s.money.acceptedMinor,60000);assert.equal(s.money.openMinor,0);assert.equal(s.hasHumanTask,false);assert.equal(s.settlement,"EXTERNAL_UNCONFIRMED");assert.equal(s.apPacket.postingStatus,"NOT_POSTED");assert.equal(s.events.filter(e=>e.type==="ISSUE_MOCK_DEBIT").length,1);assert.equal(s.stages.at(-1).status,"DONE");
 });
 test("S3 partial vendor acceptance leaves open exposure, without duplicate financial settlement",()=>{
- const x=run("S3",[response("PARTIAL","VEN-S3-PART",60000)]);assert.equal(x.status,"AP_PARTIAL_HANDOVER_OPEN_BALANCE");assert.equal(x.money.acceptedMinor,60000);assert.equal(x.money.openMinor,90000);assert.equal(x.apPacket.balances.open,90000);assert.equal(x.stages.at(-1).status,"DONE");
+ const x=run("S3",[response("PARTIAL","VEN-S3-PART",60000)]);assert.equal(x.status,"AP_PARTIAL_HANDOVER_OPEN_BALANCE");assert.equal(x.money.acceptedMinor,60000);assert.equal(x.money.openMinor,90000);assert.equal(x.apPacket.balances.open,90000);assert.equal(x.tasks[0].kind,"OUTSTANDING_VENDOR_BALANCE");assert.equal(x.tasks[0].requiresApproval,false);assert.equal(x.stages.at(-1).status,"DONE");
 });
 test("S4 missing vendor confirmation holds, correction then approval resumes",()=>{
  const actions=[correction("ADD_CONFIRMATION"),decision],a=run("S4",actions);
