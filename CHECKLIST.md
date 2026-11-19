@@ -1,3 +1,11 @@
+## Executed QA checkpoint — 2026-11-19
+- [x] Execute **38/38** retrieved JavaScript test definitions in isolated compatibility harness: 15 shared-event, 10 domain-rule and 13 S1–S5 orchestration tests; **0 failures**.
+- [x] Publish reproducible test evidence and limitations: [EVIDENCE-S1-S5-20261119.md](vendor-debit/tests/EVIDENCE-S1-S5-20261119.md).
+- [ ] Confirm native `npm test` on Node 22 / GitHub Actions and record run URL.
+- [ ] Execute S1–S5 interactively in target browser and capture evidence.
+- [ ] Mark VD rows VERIFIED only after native tests, UI and cross-feature gates PASS.
+**Current disposition:** ENGINE HARNESS PASS; FULL QA PENDING. No false VERIFIED claims.
+
 ## Control closure checkpoint — revision-safe dispute cycles
 - [x] Require corrected issued cases to pass domain-rule and evidence revalidation before vendor resubmission
 - [x] Reopen HITL when a previously approved case changes evidence revision; require fresh supervisor rationale/approval
