@@ -27,3 +27,10 @@ Date 2026-11-19 (IST). This file supersedes earlier QA PENDING statements for th
 
 ## Reproducibility
 `npm test` for native units and `node vendor-debit/tests/browser-journeys.cjs` plus `node vendor-debit/tests/browser-admin-ai.cjs` after Playwright Chromium installation. Evidence files live at `vendor-debit/tests/browser-evidence/` in the GitHub Actions artifact, not in runtime source.
+
+## Final protected Vercel deployment checkpoint
+- Project: `ingram-vendor-debit-mvp` (`prj_sJykAyD8n6l9J1HJo7rShBVsfokq`).
+- Production URL: https://ingram-vendor-debit-mvp.vercel.app/ (deployment-protected; Vercel-authenticated access required).
+- Latest recorded deployment: `dpl_75gFstFkyBhNbmkuoibEZzn2tYL1`, Git commit `fc7a60d342899b6e584f7ff5ffa1830c2da2d334`, **READY**, build output completed successfully.
+- Node engine pinned to `22.x` to align with the CI runner; latest build logs contain no drifting-engine warning.
+- Protected build availability is verified. An authenticated live HTTP route, real provider request or persisted Redis model change **was not executed** and remains blocked on configuration/access.
