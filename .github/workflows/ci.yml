@@ -21,7 +21,7 @@ jobs:
           const vm=require('node:vm');
           for(const file of ['vendor-debit/demo/index.html','vendor-debit/demo/mvp1-integrated.html','admin/models.html']){
             const html=fs.readFileSync(file,'utf8');
-            const scripts=[...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)];
+            const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
             if(!scripts.length)throw Error('No inline browser script in '+file);
             for(const match of scripts)new vm.Script(match[1],{filename:file});
           }
