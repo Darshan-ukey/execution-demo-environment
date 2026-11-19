@@ -11,9 +11,20 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Run Node test suite
         run: npm test
+      - name: Validate browser script syntax
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs');
+          const vm=require('node:vm');
+          const html=fs.readFileSync('vendor-debit/demo/index.html','utf8');
+          const scripts=[...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)];
+          if(!scripts.length)throw Error('No inline browser script found');
+          for(const match of scripts)new vm.Script(match[1],{filename:'vendor-debit/demo/index.html'});
+          console.log('Browser JavaScript syntax OK');
+          NODE
       - name: Check demo HTML has no embedded credentials
         run: |
           if grep -En 'sk-or-v1-|AIza[0-9A-Za-z_-]{20,}|OPENROUTER_API_KEY[[:space:]]*=' vendor-debit/demo/index.html; then
