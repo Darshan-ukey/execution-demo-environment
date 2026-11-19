@@ -1,5 +1,5 @@
 # MVP agent routing — Vercel + Gemini / OpenRouter
-Status: **IMPLEMENTED / QA PENDING**. This is a read-only synthetic AI proposal endpoint, not a production agent execution platform.
+Status: **IMPLEMENTED / automated native + mocked Chromium QA PASS; live provider/admin persistence pending**. This is a read-only synthetic AI proposal endpoint, not a production agent execution platform.
 
 ## Fastest setup
 1. Deploy this repository on Vercel (Node function `api/agents.js`).
@@ -7,7 +7,7 @@ Status: **IMPLEMENTED / QA PENDING**. This is a read-only synthetic AI proposal 
    - For Gemini-only: `GEMINI_API_KEY`, `GEMINI_MODEL`; set `AGENT_DISPUTE_PROVIDER=gemini` and `AGENT_COMMUNICATION_PROVIDER=gemini`.
    - For per-agent models via OpenRouter: `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, optionally `AGENT_<NAME>_PROVIDER` and `AGENT_<NAME>_MODEL` for each of `INTAKE`, `EVIDENCE`, `DISPUTE`, `COMMUNICATION`.
    - Model IDs are configuration, not hardcoded; choose currently available IDs from the provider console.
-3. Redeploy after changing environment variables.
+3. Redeploy after changing bootstrap environment variables; published model assignments in the Admin module update at runtime without a redeploy. Keep `AI_ENABLED=false` until deployment protection, secrets, shared storage and spend controls are verified; set `AI_ENABLED=true` only for the controlled demonstration.
 4. Call `POST /api/agents` with JSON `{"agent":"evidence","input":"SYNTHETIC PO 100 units; receipt 95 units; compare supporting evidence"}`.
 
 ## Agent registry
@@ -25,24 +25,24 @@ All outputs are proposals only, with `requiresHumanReview` and `appliedActions:[
 - The endpoint currently has **no authentication, rate limit or cost quota**; do not expose a public production endpoint with funded API keys. Before external demo deployment, add Vercel deployment protection or server-side authorization, request limits and spend controls.
 - No agent is allowed to call tools, mutate cases or authorize monetary outcomes. JSON output is schema-bounded and treated as untrusted.
 - OmniRoute is deferred. If needed later, add an authenticated OpenAI-compatible adapter behind this registry; do not expose a laptop-local service to public Vercel functions.
-- Current offline HTML still uses deterministic logic. The AI endpoint is independently callable; wiring it into a visible investigation panel requires a separate controlled UI increment.
+- The integrated Case 360 HTML now contains a read-only AI investigation panel with evidence refs, proposed actions, model provenance, no-action fallback and human guidance dispositions. Locally opened `file://` pages intentionally use deterministic fallback. Hosted calls require `/api/agents` and `AI_ENABLED=true`.
 
 ## Verification
 Run `npm test` and inspect the GitHub Actions native suite + S1–S5 Chromium regression. Mock provider tests do not establish a real provider handshake. A live smoke test requires a Vercel deployment and configured key, and must be logged without secrets.
 
-## P0 addition — AI Model Administration (planned; not yet implemented)
+## P0 addition — AI Model Administration (implemented synthetic; live validation pending)
 The MVP requires an admin-only model-control screen with per-agent primary provider/model, secondary provider/model, enable/disable, test connection using synthetic data, last failure and latency, reasoned changes and audit history. Changes must apply at runtime without redeploy. An unavailable or invalid model should trigger a bounded secondary attempt, then deterministic no-action fallback and human review. Never allow an LLM response to change debit, financial, vendor or AP state.
 
-**Architecture decision:** Vercel environment variables remain bootstrap secrets and emergency defaults only; mutable model assignments must be stored server-side in a shared configuration store. The browser must never receive API credentials. An authenticated administrator, server-side authorization and atomic configuration versioning are mandatory before enabling write operations. Until identity and shared persistence exist, provide a read-only registry and synthetic preview rather than an insecure writable public admin API. Record health metrics without retaining sensitive prompts or keys. Avoid unbounded retries and protect provider budgets.
+**Architecture decision:** Vercel environment variables remain bootstrap secrets and emergency defaults only; mutable model assignments must be stored server-side in a shared configuration store. The browser must never receive API credentials. An authenticated administrator, server-side authorization and atomic configuration versioning are mandatory before enabling write operations. The current write API requires a dedicated shared admin token and configured Redis store, and Vercel deployment authentication is enabled. A shared bearer token is strictly demo-only; named-admin identity and role control are required before a multi-user pilot. Record health metrics without retaining sensitive prompts or keys. Avoid unbounded retries and protect provider budgets.
 
 **Acceptance checks:** unauthorized edits rejected; primary outage invokes secondary exactly once; both unavailable returns deterministic fallback; disabled model never selected; invalid model config cannot be published; model test cannot mutate cases; every published change has actor/time/reason/version; concurrent change conflict is rejected; browser refresh preserves published assignment; existing S1–S5 flows remain unaffected.
 
 
 ## VD-24 implementation checkpoint (2026-11-19)
 - Admin UI: `/admin/models.html`; admin API: `/api/model-admin`; live gateway: `/api/agents`.
-- Add Vercel env vars `MODEL_ADMIN_TOKEN`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (in addition to provider API keys and model IDs). Use a long random admin token, restrict access to the deployment and rotate if exposed. Never put tokens in repo, URL or screenshots.
+- Add Vercel env vars `AI_ENABLED` (set `false` until protected readiness), `MODEL_ADMIN_TOKEN`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (in addition to provider API keys and model IDs). Use a long random admin token, restrict access to the deployment and rotate if exposed. Never put tokens in repo, URL or screenshots.
 - Runtime assignments persist in Upstash Redis and publish through an atomic revision-checking Lua script. If the shared store fails, agent calls return no-action fallback; admin writes fail closed.
-- The admin page supports primary/fallback assignment, disable, revisioned publish and audit history. It does **not yet** provide live health counters, a model test button, role-based named login, or a secure user-session system. Admin access currently uses a shared bearer token, acceptable only for a protected synthetic demo with restricted access, **not** a 200-user pilot.
+- The admin page supports primary/fallback assignment, disable, revisioned publish, audit history, synthetic model test button and aggregate health/latency counters. It does **not yet** provide named-admin login, real health observations from configured providers, rate limits, or an authenticated per-user session system. Admin access currently uses a shared bearer token, acceptable only for a protected synthetic demo with restricted access, **not** a 200-user pilot.
 - Open `/admin/models.html` only on the hosted Vercel deployment. Local `file://` will not execute the serverless API.
 - Model routing uses the shared store when configured. Before first publish, environment defaults are used. Publish valid model IDs for all four agents; test with synthetic inputs.
 - Verify native and browser tests on the final commit, then perform a **live protected deployment** smoke test before marking VD-24 VERIFIED.
