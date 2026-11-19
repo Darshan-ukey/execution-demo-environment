@@ -1,24 +1,35 @@
+# CURRENT checkpoint — 2026-11-19 (supersedes dated historical QA pending entries below)
+- [x] Native Node **113/113 PASS** at latest tested QA commit; Chromium S1–S5 **5/5 PASS** and Admin/AI/Cockpit/Twin/Evidence **3/3 PASS**; zero browser errors.
+- [x] AI Model Administration: per-agent model/fallback runtime configuration, health/test UI, revisioned Redis API, mock authentication/atomic-publish tests.
+- [x] Case 360 AI proposal/HITL dispositions, source evidence/IMEI matrix, country/vendor routing, operations cockpit, event-backed twin replay implemented and browser-tested with synthetic mocks.
+- [x] Protected Vercel project created and initial production build READY. **Build readiness only.**
+- [ ] Live Vercel HTTP acceptance behind deployment protection, Gemini/OpenRouter model handshake and persisted Redis model override.
+- [ ] Named identity/roles, operational persistence, rate-limit/spend policies, case audit custody and 200-user safety.
+- [ ] Remaining P0: structured intake, return/pricing triggers, richer resolution/HITL task management, weighted scenario productivity, full demo rehearsal and owner approval.
+- Evidence: [Latest QA report](vendor-debit/tests/EVIDENCE-MVP-INCREMENT-20261119.md) · [run #159](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44542335510).
+**Disposition:** Synthetic MVP increment verified by native and mocked Chromium; live-hosted model/persistence acceptance BLOCKED_PENDING_CONFIGURATION. Historical sections below reflect their original dates and are not the current gate status.
+
 ## VD-24 AI Model Administration — implementation checkpoint (2026-11-19)
 - [x] Amend PRD with VD-24 P0, runtime model assignment, fallback, authorization and acceptance contract.
 - [x] Implement `admin/models.html` and `api/model-admin.js` with admin bearer-token gate, shared Redis config and atomic version publish.
 - [x] Wire `api/agents.js` to runtime primary/fallback model assignments and disabled-agent deterministic fallback.
 - [x] Add native unit tests for authorization, revision conflict, model routing and outage.
-- [ ] Verify new native suite and S1–S5 Chromium regression in GitHub Actions.
-- [ ] Add model-test button and model health/latency counters with privacy-safe logging.
+- [x] Verify native suite and S1–S5 Chromium regression: latest run #159 PASS.
+- [x] Add synthetic model-test button and privacy-safe model health/latency counters (mocked browser acceptance).
 - [ ] Implement named admin authentication/roles before 200-user pilot; shared token is demo-only.
 - [ ] Configure Vercel + provider keys + Upstash Redis and execute live auth/persistence/provider smoke test.
-- [ ] Integrate AI proposals into Case 360/Dispute workbench and capture human disposition.
-**Status: BUILT / QA PENDING; hosted operation not verified.**
+- [x] Integrate read-only AI proposals into Case 360/Dispute workbench and capture synthetic guidance dispositions.
+**Status: BUILT / automated QA PASS; live hosted model/admin persistence not yet verified.**
 
 ## Next P0 increment — VD-13 assignment/routing (2026-11-19)
 - [x] Add deterministic country/vendor routing with exact vendor precedence, country fallback and missing/conflicting assignment HOLD.
 - [x] Add synthetic supervisor-only reassignment with reason, prior owner and history.
 - [x] Show current owner, queue and routing provenance in integrated Case 360.
 - [x] Add seven native routing tests.
-- [ ] Verify native CI + Chromium regression against this new commit; S1–S5 evidence from run #76 applies to the earlier tested commit only.
-- [ ] Extend browser tests to assert queue, override and routing conflict, and capture evidence.
-- [ ] Extend owner/next-action/due-date filters for full VD-01/13 acceptance.
-**Status:** VD-13 PARTIAL / QA PENDING. No production identity or shared-user authorization claimed.
+- [x] Verify native CI + Chromium regression after routing increment (run #89 and consolidated run #159).
+- [x] Browser asserts queue and supervised override; [ ] browser-specific conflicting-route HOLD remains open (native tests cover).
+- [x] Owner, next-action, country/vendor/status/aging/exposure filters and synthetic due date projection; [ ] due-date filter / full task SLA validation remain open.
+**Status:** VD-13 deterministic routing and operator UI regression PASS; broader conflict-browser and genuine identity acceptance still PARTIAL.
 
 ## Verified S1–S5 scripted QA — 2026-11-19
 - [x] Native Node 22 suite **68/68 PASS**, no failures or skips.
