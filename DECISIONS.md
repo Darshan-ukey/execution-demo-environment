@@ -17,3 +17,8 @@ These are project-note decisions, not entries in the Atlas Unified Master.
 | EDE-013 | Five distinct connected LTL processes and partial Ocean for Atlas MVP; final names pending | Agreed |
 | EDE-014 | No production-readiness claim from simulation alone | Guardrail |
 | EDE-015 | Model provider, deployment architecture, scenario count and site validation details remain open | Open |
+| EDE-016 | P0 demo spans Vendor Debit identification, validation, creation, vendor tracking, disputes, operational closure and AP-ready handover; AP reconciliation/settlement is outside scope | Agreed 2026-11-19 |
+| EDE-017 | Multi-region APAC/EMEA operation, country/vendor ownership, configurable vendor-country-claim-agreement rules and explicit precedence | Working requirements; site validation pending |
+| EDE-018 | Approximately 200 team members and EMEA more disputes are unverified working inputs; distinguish count from rate | Validation required |
+| EDE-019 | End-to-end demo scenarios cover straight-through debit, IMEI dispute, partial acceptance, vendor-country rule variation and duplicate/missing-rule controls | PRD baseline |
+| EDE-020 | Productivity scope excludes AP effort; 52% improvement target requires case-mix and handling-time validation | Measurement rule |
