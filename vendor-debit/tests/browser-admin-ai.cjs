@@ -54,6 +54,7 @@ try{
  page.on("dialog",d=>d.accept("Browser QA reason"));
  await page.goto(origin+"/vendor-debit/demo/mvp1-integrated.html");
  await page.getByRole("button",{name:/^S2 ·/}).click();
+ assert.match(await page.locator("#evidenceMatrix").innerText(),/vendorIMEI[\\s\\S]*MISMATCH/);
  await page.getByRole("button",{name:"Investigate with AI"}).click();
  await page.waitForFunction(()=>document.querySelector("#aiStatus")?.textContent.includes("AI proposal"));
  assert.match(await page.locator("#aiStatus").innerText(),/AI proposal gemini\/synthetic-model/);
