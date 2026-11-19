@@ -1,6 +1,7 @@
 # Roadmap and Delivery Gates
+**Baseline:** Vendor Debit agentic prototype NOT STARTED; prior work was discussion/planning only.
 ## P0 — Ingram demonstration (first)
-Gate 0: Locate latest Vendor Debit learning studio asset, identify reusable components; no reconstruction of verified work.
+Gate 0: Review agreed Vendor Debit approach and any available reference HTML. No agentic implementation exists yet; establish a buildable demo specification before development.
 Gate 1: Establish site-validation pack, reference process and 2–3 high-value contrasting demo scenarios.
 Gate 2: Implement lightweight agentic runtime with deterministic rule checks, mock ERP, human approvals and traceable case history.
 Gate 3: Build presentation-ready UI, scripted walkthrough, failure/recovery paths and fallback offline mode.
