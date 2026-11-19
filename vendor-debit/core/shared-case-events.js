@@ -52,7 +52,7 @@ function applyEvent(record,event){
   balances={accepted:event.accepted,rejected:0,open:record.amount-event.accepted};
  }
  if(balances.accepted+balances.rejected+balances.open!==record.amount)throw Error("Balance invariant violated");
- const entry=Object.freeze({sequence:record.events.length+1,type:event.type,actor:event.actor,key:event.key,before:{...record.state},after:{...next},evidenceRefs:Array.isArray(event.evidenceRefs)?[...event.evidenceRefs]:[],revision:event.revision??0,reason:event.reason||null,mock:true});
+ const entry=Object.freeze({sequence:record.events.length+1,type:event.type,actor:event.actor,key:event.key,before:Object.freeze({...record.state}),after:Object.freeze({...next}),evidenceRefs:Object.freeze(Array.isArray(event.evidenceRefs)?[...event.evidenceRefs]:[]),revision:event.revision??0,reason:event.reason||null,mock:true});
  return {...record,state:next,balances,events:[...record.events,entry],idempotencyKeys:[...record.idempotencyKeys,event.key]};
 }
 module.exports={DIMENSIONS,INITIAL,ALLOWED,createCase,applyEvent};
