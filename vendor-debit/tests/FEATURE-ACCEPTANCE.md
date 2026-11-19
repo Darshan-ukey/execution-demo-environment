@@ -42,6 +42,12 @@ A feature can be marked **VERIFIED** only when: (1) implementation and source re
 | S4-E2E | S4 | Same trade record → country/vendor rule variation → explainable outcome | NOT RUN |
 | S5-E2E | S5 | Duplicate/missing agreement → block → safe retry/recovery | NOT RUN |
 
+## Implementation checkpoint — shared event backbone (2026-11-19)
+- **Code:** `vendor-debit/core/shared-case-events.js` (new, synthetic-only); **tests:** `vendor-debit/tests/shared-case-events.test.js` (11 cases defined).
+- **Coverage attempted:** VD-14 multi-dimensional state, VD-05 issuance idempotency, VD-06 vendor outcome, VD-10 AP handover, VD-15 before/after event trace; S1 and S3 *engine-level fragments only*.
+- **Status:** BUILT / QA PENDING. Automated test execution and CI run **not verified**; browser integration **not built**. This module is not yet wired to the current HTML, and does not implement agreement eligibility, dispute cycles, financial adjustments or authenticated authorization.
+- **Required next tests:** integrate S1–S5 with authoritative rule evaluation; verify UI projections update from common event history; test repeated/invalid vendor response, rule conflicts, reviewer authority, reopen and AP export.
+
 ## Cross-feature requirements
 Also execute X01–X10 in `PRD-CODE-TRACEABILITY.md`; evidence must reference exact source version and actual observed outcomes. A failure in shared case/event consistency blocks sign-off for dependent features.
 
