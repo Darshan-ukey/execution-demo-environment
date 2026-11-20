@@ -1,3 +1,9 @@
+## 2026-11-20 implementation checkpoint and CI remediation
+- Commit 93577f5: native Node, seven-case rehearsal, legacy browser and admin browser checks PASS; process-first workspace mobile browser FAIL (navigation overflow 425px vs viewport 390px). Evidence: Actions [44675608285](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44675608285). This failure is not erased.
+- Fix staged: responsive navigation scroll containment; new communications and task-handoff browser journeys on desktop and 390px mobile.
+- New bounded request-replay `/api/agent-tasks`, controlled agent/human/agent execution screen, and API tests. This is NOT a durable shared workflow engine and has no real user authentication.
+- Status **PENDING NEXT CI**. Mark verified only after the exact commit's tests pass.
+
 ## Implementation increment — 2026-11-20 (pending CI readback)
 - Added deterministic channel-neutral communication correlation and duplicate message suppression; request-scoped only, **not Gmail-connected** and not durable.
 - Added bounded agent task state runtime with agent identification, explicit review, resume, idempotent events and tests; **not yet wired to canonical case engine**.

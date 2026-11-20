@@ -73,3 +73,6 @@
 .agent-result>strong{display:block;margin:10px 0 8px;font-size:14px}.agent-result p{line-height:1.6}.agent-result h3{margin-top:12px}.agent-result ul{padding-left:20px}.agent-result li{margin-bottom:6px}
 @media(max-width:1120px){.command-two{grid-template-columns:1fr}.command-register .command-table-head,.command-register>.command-item{grid-template-columns:1fr 1.1fr 1.2fr .8fr}}
 @media(max-width:720px){.command-two,.command-regions,.agent-console-layout{grid-template-columns:1fr}.command-register .command-table-head{display:none}.command-register>.command-item{grid-template-columns:1fr 1fr;gap:9px}.command-register .command-owner{grid-column:1}.command-register .command-value{grid-column:2;grid-row:2}.command-ribbon>span{flex:1 1 45%;padding:12px 10px}.command-ribbon b{font-size:17px}.command-regions{gap:10px}}
+
+/* Responsive navigation: additional workspaces scroll within sidebar instead of overflowing body. */
+@media(max-width:720px){.sidebar{max-width:100vw;overflow:hidden}.main-nav{min-width:0;flex:1 1 0;max-width:calc(100vw - 160px);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}.main-nav .nav-link{flex-shrink:0}}

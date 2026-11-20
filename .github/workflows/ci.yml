@@ -49,6 +49,8 @@ jobs:
         run: node vendor-debit/tests/browser-admin-ai.cjs
       - name: Execute process-first workspace Chromium journeys
         run: node vendor-debit/tests/browser-workbench.cjs
+      - name: Execute communications and agent-handoff Chromium journeys
+        run: node vendor-debit/tests/browser-communication-and-handoff.cjs
       - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@v4
