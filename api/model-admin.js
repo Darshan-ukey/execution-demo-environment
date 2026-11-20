@@ -107,6 +107,18 @@ async function diagnostics(env=process.env,db=pool(env)){
  return {runs:runs.rows,versions:versions.rows,quality:metrics,flags,interpretation:"Human review is required for flagged agents. Flags are not autonomous prompt changes; minimum samples apply.",sampleLimited:true};
 }
 
+async function testDraft({agent,agents},env=process.env,invoker,recorder=recordRun){
+ validateAgents(agents);
+ if(!agentIds().includes(agent))throw Error("INVALID_AGENT");
+ const draft=agents[agent];
+ if(!draft.enabled)throw Error("AGENT_DISABLED");
+ const override={...env,["AGENT_"+agent.toUpperCase()+"_PROVIDER"]:draft.primary.provider,["AGENT_"+agent.toUpperCase()+"_MODEL"]:draft.primary.model};
+ const gateway=invoker||require("./agents").invokeSingle;
+ const started=Date.now();
+ const result=await gateway(agent,"SYNTHETIC QA: vendor purchase order quantity 100, receipt 95; invoice and receipt conflict. Identify uncertainty and request evidence. No debit posting.",{env:override,prompt:draft.prompt});
+ const runId=await recorder({agent,configRevision:0,promptVersion:"draft-"+draft.promptVersion,provider:draft.primary.provider,model:draft.primary.model,mode:result.mode,reason:result.reason,latencyMs:Date.now()-started,input:"SYNTHETIC QA: vendor purchase order quantity 100, receipt 95; invoice and receipt conflict. Identify uncertainty and request evidence. No debit posting.",proposal:result.proposal,qaOutput:result.mode==="AI_PROPOSAL"?result.proposal:null,usage:result.usage||null},env);
+ return {...result,candidate:true,published:false,runId};
+}
 async function governedHandler(req,res){
  res.setHeader("Cache-Control","no-store");if(!authorized(req,{...process.env,MODEL_ADMIN_TOKEN:process.env.MODEL_ADMIN_TOKEN||process.env.DEMO_OPERATOR_TOKEN}))return res.status(401).json({error:"ADMIN_AUTH_REQUIRED"});
  try{
@@ -114,6 +126,7 @@ async function governedHandler(req,res){
  if(req.method==="PUT")return res.status(200).json(await publishPg(req.body||{}));
  if(req.method==="POST"&&req.body?.action==="ROLLBACK")return res.status(200).json(await rollbackPg(req.body));
  if(req.method==="POST"&&req.body?.action==="EVALUATE")return res.status(200).json(await evaluate(req.body));
+ if(req.method==="POST"&&req.body?.action==="TEST_DRAFT")return res.status(200).json(await testDraft(req.body||{}));
  if(req.method==="POST"&&req.body?.action==="TEST"){
  const agent=req.body.agent;if(!agentIds().includes(agent))return res.status(400).json({error:"INVALID_AGENT"});
  const gateway=require("./agents");
@@ -123,5 +136,5 @@ async function governedHandler(req,res){
  return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
  }catch(e){return res.status(e.message==="REVISION_CONFLICT"?409:/^INVALID|^UNSAFE/.test(e.message)?400:e.message==="RUN_NOT_FOUND_OR_ALREADY_EVALUATED"?409:503).json({error:e.message});}
 }
-module.exports=governedHandler;Object.assign(module.exports,{authorized,validateConfig,read,publish,recordHealth,configured,redis,defaultAgents,validateAgents,readPg,publishPg,recordRun,evaluate,diagnostics,rollbackPg});
+module.exports=governedHandler;Object.assign(module.exports,{authorized,validateConfig,read,publish,recordHealth,configured,redis,defaultAgents,validateAgents,readPg,publishPg,recordRun,evaluate,diagnostics,rollbackPg,testDraft});
 
