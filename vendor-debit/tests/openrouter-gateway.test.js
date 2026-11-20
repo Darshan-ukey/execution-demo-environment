@@ -27,3 +27,20 @@ test("public agent endpoint rejects requests without operator authentication",as
  assert.equal(res.code,401);
  }finally{if(old===undefined)delete process.env.DEMO_OPERATOR_TOKEN;else process.env.DEMO_OPERATOR_TOKEN=old;}
 });
+
+test("public model gateway rejects arbitrary text, mail bodies and non-synthetic payloads",()=>{
+ const agent=require("../../api/agents");
+ assert.equal(agent.isSafeSyntheticContext("Hello vendor, the bank account is ..."),false);
+ assert.equal(agent.isSafeSyntheticContext(JSON.stringify({caseId:"VD-DEMO-1",subject:"Private invoice",body:"Confidential vendor email"})),false);
+ assert.equal(agent.isSafeSyntheticContext(JSON.stringify({synthetic:true,caseId:"VD-DEMO-1",body:"raw email"})),false);
+ assert.equal(agent.isSafeSyntheticContext(JSON.stringify({synthetic:true,caseId:"VD-DEMO-1",sourceRefs:["DOC-001"],financialAuthority:"NONE"})),true);
+});
+test("authenticated operator still cannot forward arbitrary live message content through model endpoint",async()=>{
+ const gateway=require("../../api/agents"),old=process.env.DEMO_OPERATOR_TOKEN;
+ process.env.DEMO_OPERATOR_TOKEN="qa-synthetic-only-token";
+ const res={status(n){this.code=n;return this},json(v){this.data=v;return this},setHeader(){}};
+ try{
+ await gateway({method:"POST",headers:{authorization:"Bearer qa-synthetic-only-token"},body:{agent:"intake",input:JSON.stringify({synthetic:false,caseId:"VD-REAL-1",body:"Confidential"})}},res);
+ assert.equal(res.code,422);assert.equal(res.data.error,"SYNTHETIC_CASE_CONTEXT_REQUIRED");
+ }finally{if(old===undefined)delete process.env.DEMO_OPERATOR_TOKEN;else process.env.DEMO_OPERATOR_TOKEN=old;}
+});
