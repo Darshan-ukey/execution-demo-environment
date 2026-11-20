@@ -43,3 +43,5 @@
  .brand-name{display:none}
  .main-nav .nav-link{flex-basis:38px;width:38px;min-width:38px}
 }
+
+@media(max-width:720px){.section-actions{display:flex;flex-wrap:wrap;width:100%;max-width:100%;gap:6px}.section-actions>*{flex:0 1 auto;max-width:100%;white-space:normal}.section-heading{min-width:0}.section-heading>div{min-width:0}}
