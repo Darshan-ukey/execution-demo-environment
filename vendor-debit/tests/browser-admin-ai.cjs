@@ -2,7 +2,8 @@
 const {chromium}=require("playwright");
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const evidence=path.resolve("vendor-debit/tests/browser-evidence");fs.mkdirSync(evidence,{recursive:true});
-const config=()=>Object.fromEntries(["intake","evidence","dispute","communication"].map(a=>[a,{enabled:true,primary:{provider:"gemini",model:"demo-model"},fallback:null}]));
+const personaIds=["intake","evidence","dispute","case_management","policy_analysis","exposure_analysis","hitl_briefing","operations_intelligence","communication"];
+const config=()=>Object.fromEntries(personaIds.map(a=>[a,{enabled:true,primary:{provider:"gemini",model:"demo-model"},fallback:null,prompt:"",promptVersion:"base-1"}]));
 let store={revision:0,agents:null,history:[],health:{}}, aiCalls=[];
 const respond=(res,status,body)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store"});res.end(JSON.stringify(body));};
 const server=http.createServer((req,res)=>{
@@ -14,7 +15,7 @@ const server=http.createServer((req,res)=>{
  if(target==="/api/model-admin"){
   if(req.headers.authorization!=="Bearer demo-token")return respond(res,401,{error:"UNAUTHORIZED"});
   if(req.method==="GET")return respond(res,200,store);
-  if(req.method==="PUT"){if(body.revision!==store.revision)return respond(res,409,{error:"REVISION_CONFLICT"});if(!body.actor||!body.reason||Object.keys(body.agents||{}).length!==4)return respond(res,400,{error:"INVALID_CHANGE"});store={...store,revision:store.revision+1,agents:body.agents,history:[{revision:store.revision+1,actor:body.actor,reason:body.reason,at:"synthetic-time"},...store.history]};return respond(res,200,{revision:store.revision})}
+  if(req.method==="PUT"){if(body.revision!==store.revision)return respond(res,409,{error:"REVISION_CONFLICT"});if(!body.actor||!body.reason||Object.keys(body.agents||{}).length!==9)return respond(res,400,{error:"INVALID_CHANGE"});store={...store,revision:store.revision+1,agents:body.agents,history:[{revision:store.revision+1,actor:body.actor,reason:body.reason,at:"synthetic-time"},...store.history]};return respond(res,200,{revision:store.revision})}
   if(req.method==="POST"&&body.action==="TEST"){const name=body.agent;store.health[name]={calls:1,success:1,failures:0,lastStatus:"SUCCESS",lastLatencyMs:17};return respond(res,200,{mode:"AI_PROPOSAL",provider:"gemini",model:"demo-model",proposal:{summary:"Synthetic test successful",findings:[],nextActions:[]},appliedActions:[],requiresHumanReview:true})}
   return respond(res,405,{error:"METHOD_NOT_ALLOWED"});
  }
@@ -34,7 +35,10 @@ try{
  await admin.locator("#token").fill("demo-token");await admin.locator("#load").click();
  await admin.waitForFunction(()=>document.querySelector("#status")?.textContent.includes("revision 0"));
  assert.match(await admin.locator("#status").innerText(),/revision 0/);
+ assert.equal(await admin.locator("[data-field$='-enabled']").count(),9);
  await admin.locator('[data-field="intake-primary-model"]').fill("demo-gemini");
+ await admin.locator('[data-field="intake-prompt"]').fill("Require invoice and receipt source references before proposing next steps.");
+ await admin.locator('[data-field="intake-promptVersion"]').fill("qa-ref-2");
  await admin.locator('[data-field="intake-fallback-model"]').fill("demo-openrouter");
  await admin.locator('[data-field="intake-fallback-provider"]').selectOption("openrouter");
  await admin.locator("#actor").fill("QA Administrator");await admin.locator("#reason").fill("Synthetic regression model switch");
@@ -42,7 +46,7 @@ try{
  await admin.waitForFunction(()=>document.querySelector("#status")?.textContent.includes("revision 1"));
  assert.match(await admin.locator("#status").innerText(),/revision 1/);
  assert.match(await admin.locator("#history").innerText(),/QA Administrator/);
- assert.equal(store.agents.intake.primary.model,"demo-gemini");assert.equal(store.agents.intake.fallback.provider,"openrouter");
+ assert.equal(store.agents.intake.primary.model,"demo-gemini");assert.equal(store.agents.intake.fallback.provider,"openrouter");assert.equal(store.agents.intake.promptVersion,"qa-ref-2");
  await admin.locator('[data-test="intake"]').click();
  await admin.waitForFunction(()=>document.querySelector("#testResult")?.textContent.includes("Synthetic test successful"));
  assert.match(await admin.locator("#testResult").innerText(),/Synthetic test successful/);
