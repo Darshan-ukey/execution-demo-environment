@@ -62,7 +62,7 @@ function createHandler({env=process.env,storeFactory=database}={}){
    if(body.type==="RUN_AGENT"){
     const coord=require("../vendor-debit/core/durable-agent-coordinator");
     const gateway=require("./agents");
-    const safeInvoke=env.AI_ENABLED==="true"?gateway.invoke:async()=>({mode:"DETERMINISTIC_FALLBACK",reason:"AI_DISABLED",appliedActions:[]});
+    const safeInvoke=env.AI_ENABLED==="true"?(agent,input)=>gateway.invoke(agent,input,{env}):async()=>({mode:"DETERMINISTIC_FALLBACK",reason:"AI_DISABLED",appliedActions:[]});
     return res.status(200).json(await coord.run({caseId:body.caseId,agentId:body.agentId,runKey:body.runKey},{ledger:store,invoke:safeInvoke}));
    }
    if(body.type==="TASK"){
