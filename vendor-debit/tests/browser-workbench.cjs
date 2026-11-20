@@ -42,6 +42,23 @@ async function action(page,code,reason){
   assert.equal(await page.locator(".flow-step").count(),6);
   await screenshot(page,"workbench-operations-before");
   outcomes.push({scenario:"PROCESS_FIRST_DEFAULT_NO_ROUTINE_HITL",status:"PASS"});
+  // Command center: portfolio control view derives counts and HITL cases from the event journal.
+  await page.locator('[data-nav="command"]').click();
+  await page.getByRole("heading",{name:"Operations command center"}).waitFor();
+  assert.match(await page.locator("#app").innerText(),/Human decision queue/);
+  assert.match(await page.locator("#app").innerText(),/Live case orchestration board/);
+  await screenshot(page,"workbench-command-center");
+  await page.locator('[data-nav="operations"]').click();
+  outcomes.push({scenario:"EVENT_BACKED_COMMAND_CENTER",status:"PASS"});
+  // Agent console: named specialist can be requested, but AI-disabled fallback has no financial effects.
+  await page.locator('#caseDetail [data-tab="agent"]').click();
+  await page.locator("#agentPersonaSelect").selectOption("case_management");
+  await page.locator('[data-action="RUN_SELECTED_AGENT"]').click();
+  await page.waitForFunction(()=>document.querySelector(".agent-result")?.textContent.includes("DETERMINISTIC_FALLBACK"));
+  assert.match(await page.locator(".agent-result").innerText(),/applied actions: 0/);
+  await screenshot(page,"workbench-agent-console");
+  await page.locator('#caseDetail [data-tab="overview"]').click();
+  outcomes.push({scenario:"NAMED_CASE_MANAGER_ADVISORY_FALLBACK",status:"PASS"});
   // S1: straight-through processing and manual synthetic vendor response only.
   await action(page,"ACCEPT");await activeStatus(page,"AP handed over");
   assert.match(await page.locator("#caseDetail").innerText(),/\$0.00/);
