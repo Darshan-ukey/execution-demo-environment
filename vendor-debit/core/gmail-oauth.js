@@ -18,6 +18,7 @@ async function googleToken(params,cfg,fetcher=fetch){
  if(!r.ok)throw Error("GOOGLE_TOKEN_EXCHANGE_FAILED");return r.json();
 }
 async function start(env=process.env){
+ if(!validAllowed(env))throw Error('GMAIL_ALLOWED_MAILBOX_NOT_CONFIGURED');
  const cfg=config(env),state=random(),verifier=random(),workspace=env.VD_WORKSPACE_ID||"demo";
  await db(env).query("INSERT INTO vd_gmail_oauth_states(state_hash,workspace_id,code_verifier,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')",[hash(state),workspace,verifier]);
  const challenge=crypto.createHash("sha256").update(verifier).digest("base64url");
@@ -25,7 +26,9 @@ async function start(env=process.env){
  for(const [k,v] of Object.entries({client_id:cfg.id,redirect_uri:cfg.redirect,response_type:"code",scope:SCOPES.join(" "),access_type:"offline",prompt:"consent",state,code_challenge:challenge,code_challenge_method:"S256"}))url.searchParams.set(k,v);
  return url.toString();
 }
+function validAllowed(env){return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(env.GMAIL_ALLOWED_MAILBOX||"");}
 async function callback(query,env=process.env,fetcher=fetch){
+ if(!validAllowed(env))throw Error("GMAIL_ALLOWED_MAILBOX_NOT_CONFIGURED");
  const cfg=config(env),state=String(query.state||""),code=String(query.code||"");
  if(!/^[A-Za-z0-9_-]{30,100}$/.test(state)||!code||code.length>3000)throw Error("INVALID_OAUTH_CALLBACK");
  const client=await db(env).connect();
@@ -43,6 +46,7 @@ async function callback(query,env=process.env,fetcher=fetch){
  if(!profile.ok)throw Error("GMAIL_PROFILE_FAILED");
  const {emailAddress}=await profile.json();
  if(!emailAddress||!/^\S+@\S+\.\S+$/.test(emailAddress))throw Error("GMAIL_PROFILE_INVALID");
+ if(emailAddress.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error("GMAIL_MAILBOX_NOT_ALLOWED");
  await db(env).query(`INSERT INTO vd_gmail_connections(workspace_id,mailbox,encrypted_refresh_token,scopes) VALUES($1,$2,$3,$4)
  ON CONFLICT(workspace_id,mailbox) DO UPDATE SET encrypted_refresh_token=EXCLUDED.encrypted_refresh_token,scopes=EXCLUDED.scopes,updated_at=now()`,[workspace,emailAddress.toLowerCase(),seal(token.refresh_token,cfg.key),SCOPES]);
  return {connected:true,mailbox:emailAddress};
@@ -138,4 +142,4 @@ async function sync(mailbox,{max=10}={},env=process.env,fetcher=fetch){
  }
  return {processed:results.length,results,mailbox,mode:"INBOUND_ONLY",sent:0};
 }
-module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw};
+module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed};
