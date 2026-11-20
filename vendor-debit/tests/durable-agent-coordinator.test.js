@@ -42,3 +42,22 @@ test("schema-invalid model advice is captured as human-review task, not executed
  assert.equal(r.state,"WAIT_HUMAN");assert.equal(r.reason,"AGENT_OUTPUT_SCHEMA_INVALID");
  assert.deepEqual(f.events.map(x=>x.type),["PROPOSE","ESCALATE"]);
 });
+
+test("repeated RUN_AGENT while first model request is active does not invoke model twice",async()=>{
+ const f=fixture();let started;const ready=new Promise(r=>{started=r});let unblock;const gate=new Promise(r=>{unblock=r});let invokes=0;
+ const params={caseId:"VD-DEMO-01",agentId:"evidence",runKey:"overlap-q001"};
+ const first=run(params,{...f,invoke:async()=>{invokes++;started();await gate;return {mode:"AI_PROPOSAL",proposal:{summary:"Review only",findings:[],nextActions:[]},appliedActions:[]}}});
+ await ready;
+ const duplicate=await run(params,{...f,invoke:async()=>{invokes++;throw Error("DUPLICATE_PROVIDER_CALL")}});
+ assert.equal(duplicate.idempotent,true);assert.equal(duplicate.invoked,false);assert.equal(invokes,1);
+ unblock();const final=await first;assert.equal(final.state,"COMPLETED");
+ assert.equal(f.events.filter(x=>x.type==="PROPOSE").length,1);
+});
+test("duplicate persisted PROPOSE idempotency never starts a second model call",async()=>{
+ const f=fixture();f.ledger.getCase=async()=>({tasks:[]});
+ f.ledger.executeTask=async(c,e)=>({idempotent:e.type==="PROPOSE"});
+ let calls=0;
+ const result=await run({caseId:"VD-DEMO-01",agentId:"intake",runKey:"overlap-q002"},{...f,invoke:async()=>{calls++;return {mode:"AI_PROPOSAL"}}});
+ assert.equal(result.idempotent,true);assert.equal(result.reason,"TASK_ALREADY_ACTIVE_OR_RECOVERY_REQUIRED");
+ assert.equal(calls,0);
+});
