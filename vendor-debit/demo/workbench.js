@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58}};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{}};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -20,6 +20,37 @@ async function request(url,options){
  const type=response.headers.get("content-type")||"";
  if(!type.includes("application/json"))throw Error("Workspace API unavailable or protected; verify the deployed function.");
  const data=await response.json();if(!response.ok)throw Error(data.error||"Request failed");return data;
+}
+function ledgerHeaders(){if(!state.ledgerToken)throw Error("Connect to the shared demo ledger first.");return {"Content-Type":"application/json","x-demo-operator-token":state.ledgerToken};}
+async function loadSharedCases(){
+ const data=await request("/api/case-ledger?view=saved&limit=100",{headers:ledgerHeaders()});
+ const entries=Array.isArray(data.items)?data.items:[],versions={},saved={};
+ for(const item of entries){if(typeof item.key!=="string"||!state.cases[item.key]||state.cases[item.key].id!==item.caseId)continue;versions[item.key]=Number(item.replayRevision)||0;saved[item.key]=item;}
+ state.savedCases=saved;state.savedRevisions=versions;
+ return entries.length;
+}
+async function connectSharedLedger(){
+ const token=window.prompt("Demo operator token for shared synthetic case checkpoints (kept in page memory only):");
+ if(!token)return;
+ state.ledgerToken=token;
+ try{const count=await loadSharedCases();render();notice("Shared synthetic ledger connected · "+count+" saved case(s) found.");}
+ catch(e){state.ledgerToken=null;state.savedCases={};state.savedRevisions={};throw Error("Ledger authentication or read failed: "+e.message);}
+}
+async function saveSharedCase(c){
+ if(!state.ledgerToken||c.key==="CUSTOM")throw Error("Only seeded synthetic cases can be saved to the shared ledger.");
+ const actions=state.actions[c.key]||[];
+ const out=await request("/api/case-ledger",{method:"POST",headers:ledgerHeaders(),body:JSON.stringify({type:"SYNTHETIC_REPLAY",key:c.key,actions,expectedRevision:state.savedRevisions[c.key]||0})});
+ state.savedRevisions[c.key]=Number(out.replayRevision);
+ state.savedCases[c.key]={caseId:c.id,key:c.key,replayRevision:Number(out.replayRevision),status:c.status,synthetic:true};
+ render();notice(out.idempotent?"Saved checkpoint unchanged.":"Case checkpoint persisted to shared PostgreSQL.");
+}
+async function restoreSharedCase(c){
+ if(!state.ledgerToken||!state.savedCases[c.key])throw Error("No saved synthetic case checkpoint available.");
+ const saved=await request("/api/case-ledger?view=replay&caseId="+encodeURIComponent(c.id),{headers:ledgerHeaders()});
+ if(saved.key!==c.key||!Array.isArray(saved.actions))throw Error("Saved case identity mismatch; cannot restore.");
+ const next=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:c.key,actions:saved.actions})});
+ state.actions[c.key]=saved.actions;state.cases[c.key]=next;state.savedRevisions[c.key]=saved.replayRevision;
+ state.savedCases[c.key]=saved;state.eventIndex=null;render();notice("Restored verified synthetic checkpoint v"+saved.replayRevision+".");
 }
 function all(){return state.order.map(k=>state.cases[k]).filter(Boolean);}
 function hasException(c){return !!(c.tasks&&c.tasks.length)||(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE"&&c.money.openMinor>0)||["ESCALATION_REJECTED","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status);}
@@ -136,7 +167,7 @@ function caseAgentConsole(c){
 }
 function caseDetail(c){
  if(!c)return '<div class="card empty-state">Select a case to inspect its executed process.</div>';
- return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+actionButton("Reset case","RESET_CASE","subtle")+ (state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
+ return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+actionButton("Reset case","RESET_CASE","subtle")+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
  ["Total debit",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Case owner",c.owner]
  ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
  ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"],["agent","Agent analysis"]
@@ -144,7 +175,7 @@ function caseDetail(c){
 }
 function renderOperations(){
  const sub=state.page==="exceptions"?"Only cases with a recorded exception, active dispute or escalation are shown.":"Operate synthetic vendor debit cases from source intake to AP-ready handover.";
- root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="IMPORT_EXCEL">+ Import Excel</button><a class="outline" href="/api/excel-template" download="vendor-debit-intake-template.xlsx">Excel template</a><button class="outline" data-action="IMPORT_JSON">Import JSON</button><button class="subtle" data-action="RESET_ALL">Reset session</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
+ root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="CONNECT_SHARED_LEDGER">'+(state.ledgerToken?"● Shared ledger connected":"Connect shared ledger")+'</button><button class="outline" data-action="IMPORT_EXCEL">+ Import Excel</button><a class="outline" href="/api/excel-template" download="vendor-debit-intake-template.xlsx">Excel template</a><button class="outline" data-action="IMPORT_JSON">Import JSON</button><button class="subtle" data-action="RESET_ALL">Reset session</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
 }
 function renderCommand(){
  const cs=all(),needs=cs.filter(c=>c.hasHumanTask),exceptions=cs.filter(hasException),ap=cs.filter(c=>c.states?.ap==="HANDED_OVER");
@@ -319,6 +350,9 @@ async function handleAction(code){
  if(code==="RESET_CASE"){
   const next=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:c.key,batch:state.batches[c.key],actions:[]})});state.actions[c.key]=[];state.cases[c.key]=next;delete state.agentResults[c.key];state.eventIndex=null;render();notice("Case reset to the synthetic starting state.");return;
  }
+ if(code==="CONNECT_SHARED_LEDGER"){await connectSharedLedger();return;}
+ if(code==="SAVE_SHARED_CASE"){await saveSharedCase(c);return;}
+ if(code==="RESTORE_SHARED_CASE"){await restoreSharedCase(c);return;}
  if(code==="EXPORT_AP"){downloadAP(c);return;}
  if(code==="SHOW_TWIN"){state.page="twin";state.eventIndex=null;render();return;}
  if(code==="AGENT"){await runAgent(c);return;}
