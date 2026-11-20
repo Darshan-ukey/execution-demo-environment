@@ -72,6 +72,12 @@ async function publishPg({revision,agents,actor,reason},env=process.env,db=pool(
  await c.query("COMMIT");return {revision:next,agentsChanged:agentIds().length};
  }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
 }
+async function rollbackPg({revision,targetRevision,actor,reason},env=process.env,db=pool(env)){
+ if(!Number.isSafeInteger(targetRevision)||targetRevision<1||targetRevision>=revision)throw Error("INVALID_ROLLBACK_REVISION");
+ const r=await db.query("SELECT config FROM vd_agent_config_history WHERE workspace_id=$1 AND revision=$2",[workspace(env),targetRevision]);
+ if(!r.rowCount)throw Error("ROLLBACK_VERSION_NOT_FOUND");
+ return publishPg({revision,agents:r.rows[0].config.agents,actor,reason:"Rollback to revision "+targetRevision+": "+reason},env,db);
+}
 async function recordRun({agent,configRevision=0,promptVersion="base-1",provider=null,model=null,mode,reason=null,latencyMs=0,input,proposal=null},env=process.env,db=pool(env)){
  const id=crypto.randomUUID(),digest=crypto.createHash("sha256").update(String(input)).digest("hex");
  await db.query("INSERT INTO vd_agent_runs(run_id,workspace_id,agent_id,config_revision,prompt_version,provider,model,mode,failure_reason,latency_ms,input_digest,outcome) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)",[id,workspace(env),agent,configRevision,promptVersion,provider,model,mode,reason,Math.max(0,Math.round(latencyMs)),digest,JSON.stringify({summaryLength:proposal?.summary?.length||0,findingsCount:proposal?.findings?.length||0})]);
@@ -97,6 +103,7 @@ async function governedHandler(req,res){
  try{
  if(req.method==="GET")return res.status(200).json(req.query?.view==="diagnostics"?await diagnostics():await readPg());
  if(req.method==="PUT")return res.status(200).json(await publishPg(req.body||{}));
+ if(req.method==="POST"&&req.body?.action==="ROLLBACK")return res.status(200).json(await rollbackPg(req.body));
  if(req.method==="POST"&&req.body?.action==="EVALUATE")return res.status(200).json(await evaluate(req.body));
  if(req.method==="POST"&&req.body?.action==="TEST"){
  const agent=req.body.agent;if(!agentIds().includes(agent))return res.status(400).json({error:"INVALID_AGENT"});
@@ -107,5 +114,5 @@ async function governedHandler(req,res){
  return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
  }catch(e){return res.status(e.message==="REVISION_CONFLICT"?409:/^INVALID|^UNSAFE/.test(e.message)?400:e.message==="RUN_NOT_FOUND_OR_ALREADY_EVALUATED"?409:503).json({error:e.message});}
 }
-module.exports=governedHandler;Object.assign(module.exports,{authorized,validateConfig,read,publish,recordHealth,configured,redis,defaultAgents,validateAgents,readPg,publishPg,recordRun,evaluate,diagnostics});
+module.exports=governedHandler;Object.assign(module.exports,{authorized,validateConfig,read,publish,recordHealth,configured,redis,defaultAgents,validateAgents,readPg,publishPg,recordRun,evaluate,diagnostics,rollbackPg});
 
