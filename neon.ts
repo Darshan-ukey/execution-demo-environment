@@ -19,7 +19,7 @@ export default defineConfig({
     },
   },
   functions: {
-    "vd-neon-health": {
+    "vdneonhealth": {
       name: "Vendor Debit Neon Service Health",
       source: "./neon/functions/health.ts",
     },

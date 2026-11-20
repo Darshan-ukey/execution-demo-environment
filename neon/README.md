@@ -8,8 +8,7 @@ All services are declared in root `neon.ts`. Do not commit `.neon/` or `.env.loc
 ```bash
 npm i -g neon@latest
 # If the global installation is blocked, use: npx neon@latest <command>
-neon login
-neon init -y --org-id org-jolly-hill-66037329 --project-id mute-term-50687766 --branch production --services postgres,auth,ai-gateway,object-storage,functions,realtime
+\# For GitHub Codespaces, use NEON_API_KEY Codespaces secret (no browser login).\nneon init -y --org-id org-jolly-hill-66037329 --project-id mute-term-50687766 --branch production --services postgres,auth,ai-gateway,object-storage,functions,realtime
 neon config plan
 neon deploy
 npm run build
@@ -26,7 +25,7 @@ The existing repo is static HTML + Node serverless APIs, **not** a Next.js app. 
 - **Managed Auth**: `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL`. Do not authorize cases from an unverified username or client-supplied user ID; demo token remains a separate temporary control until JWT verification is complete.
 - **AI Gateway**: `NEON_AI_GATEWAY_BASE_URL` and `NEON_AI_GATEWAY_TOKEN`. Only call server-side, use model allowlists and caps. No vendor messages are auto-sent or ERP records posted.
 - **Object Storage**: Private `vendor-debit-evidence` bucket, `AWS_*` env variables. Upload/download must require identity and input authorization. Do not enable public buckets for vendor documents.
-- **Neon Functions**: `vd-neon-health` is a status-only HTTP probe. It deliberately never exposes credentials or performs financial actions.
+- **Neon Functions**: `vdneonhealth` is a status-only HTTP probe. It deliberately never exposes credentials or performs financial actions.
 - **Realtime**: `NEON_REALTIME_URL` and `NEON_REALTIME_SECRET`. Secrets stay server-side; never build an unsealed query from untrusted browser input.
 
 ## Release gates
