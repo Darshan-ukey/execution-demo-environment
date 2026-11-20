@@ -2,7 +2,7 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {PostgresCaseLedger}=require("../core/postgres-case-ledger");
 const {createHandler}=require("../../api/case-ledger");
-const pool={async query(sql,args){
+const pool={async connect(){throw Error("CONNECTION_NOT_EXPECTED");},async query(sql,args){
  if(sql.includes("GROUP BY status"))return {rows:[{status:"OPEN",count:2},{status:"INTAKE_HOLD",count:1}]};
  if(sql.startsWith("SELECT count(*)::int AS count FROM vd_messages"))return {rows:[{count:4}]};
  if(sql.startsWith("SELECT count(*)::int AS count FROM vd_task_snapshots"))return {rows:[{count:1}]};
