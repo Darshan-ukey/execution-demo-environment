@@ -13,6 +13,7 @@ async function run({caseId,agentId,runKey},{ledger,invoke,workbench=require("../
  if(!state)throw Error("UNKNOWN_CASE");
  const prior=(state.tasks||[]).find(x=>x.id===taskId);
  if(prior&&prior.agentId!==agentId)throw Error("CONFLICTING_AGENT_RUN_KEY");
+ if(prior&&["READY","RUNNING"].includes(prior.state))return {caseId,taskId,state:prior.state,reason:"TASK_ALREADY_ACTIVE_OR_RECOVERY_REQUIRED",idempotent:true,invoked:false,persistence:"POSTGRES",financialWrites:false};
  if(prior&&["COMPLETED","WAIT_HUMAN","REJECTED"].includes(prior.state))
   return {caseId,taskId,state:prior.state,result:prior.output||null,idempotent:true,invoked:false,persistence:"POSTGRES",financialWrites:false};
  const source=workbench.result(replay.rows[0].scenario_key,replay.rows[0].actions);
@@ -20,7 +21,12 @@ async function run({caseId,agentId,runKey},{ledger,invoke,workbench=require("../
  const refs=(source.documents||[]).filter(d=>d.present&&typeof d.ref==="string").map(d=>d.ref.slice(0,180)).slice(0,30);
  if(!refs.length)refs.push("CASE:"+caseId);
  validateInvocation({agentId,action:contract.allowedActions[0],inputRefs:refs});
- if(!prior)await ledger.executeTask(caseId,{type:"PROPOSE",key:runKey+":PROPOSE",taskId,agentId,actor:"ORCHESTRATOR",inputRefs:refs,handoffTo:contract.handoffTarget});
+ if(!prior){
+  let proposed;
+  try{proposed=await ledger.executeTask(caseId,{type:"PROPOSE",key:runKey+":PROPOSE",taskId,agentId,actor:"ORCHESTRATOR",inputRefs:refs,handoffTo:contract.handoffTarget});}
+  catch(err){if(err.message!=="TASK_ALREADY_EXISTS")throw err;return {caseId,taskId,state:"READY",reason:"TASK_ALREADY_ACTIVE_OR_RECOVERY_REQUIRED",idempotent:true,invoked:false,persistence:"POSTGRES",financialWrites:false};}
+  if(proposed.idempotent)return {caseId,taskId,state:"READY",reason:"TASK_ALREADY_ACTIVE_OR_RECOVERY_REQUIRED",idempotent:true,invoked:false,persistence:"POSTGRES",financialWrites:false};
+ }
  const input=JSON.stringify({synthetic:true,caseId,agentId,status:source.status,ruleId:source.ruleId,sourceRefs:refs,blocked:!!source.blocker,objective:contract.deliverable,financialAuthority:"NONE"});
  let advice;
  try{advice=await invoke(agentId,input);}

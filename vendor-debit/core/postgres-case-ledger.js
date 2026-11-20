@@ -115,7 +115,7 @@ class PostgresCaseLedger{
       ON CONFLICT(workspace_id,case_id) DO UPDATE SET state=EXCLUDED.state,version=EXCLUDED.version,updated_at=now()`,[workspace,caseId,JSON.stringify(next),next.version]);
     await this._event(c,caseId,"TASK_"+event.type,event.actor,workspace+":"+caseId+":TASK:"+event.key,{taskId:event.taskId,reason:event.reason||null,rationale:event.rationale||null});
    }
-   return {...taskRuntime.inspection(next),persistence:"POSTGRES"};
+   return {...taskRuntime.inspection(next),idempotent:next===prior,persistence:"POSTGRES"};
   });
  }
  async getCase(caseId,{cursor=0,limit=50}={}){
