@@ -11,5 +11,5 @@ test("outbound mail is header-injection safe and requires valid recipient",()=>{
  assert.ok(g.mailRaw({to:"a@example.com",subject:"Evidence request",body:"Please provide evidence"}));
 });
 test("Gmail outbound requires explicit approval and does not silently send",async()=>{
- await assert.rejects(g.sendApproved({approvalId:"approval123",approver:"tester",approvalRationale:"no"}),/APPROVAL_REQUIRED/);
+ await assert.rejects(g.sendApproved({approvalId:"approval123",approver:"tester",approvalRationale:"no"},{GMAIL_OUTBOUND_ENABLED:"true"}),/APPROVAL_REQUIRED/);
 });
