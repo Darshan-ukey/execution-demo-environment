@@ -161,7 +161,7 @@ function caseAudit(c){return '<div class="tab-content"><div class="panel-headlin
 function caseAgentConsole(c){
  const eligible=state.personas.filter(p=>p.id!=="operations_intelligence"),prior=state.agentResults[c.key];
  return '<div class="tab-content"><div class="panel-headline"><div><h2>Case agent orchestration</h2><p class="muted tiny">On-demand investigation only · no autonomous debit issuance, approval or settlement</p></div><span class="status-chip wait">Advisory mode</span></div>'+
- '<div class="agent-console-layout"><div><label class="micro" for="agentPersonaSelect">SELECT SPECIALIST</label><select id="agentPersonaSelect" class="agent-select">'+eligible.map(p=>'<option value="'+esc(p.id)+'" '+(c.advisory?.[0]?.key===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select><p class="muted tiny">The specialist receives synthetic case state and source references, not direct control of workflow transitions. '+(state.ledgerToken?"Shared demo operator session connected.":"Connect the shared ledger from Operations to activate the protected model gateway.")+'</p><button class="primary" data-action="RUN_SELECTED_AGENT">Request analysis</button></div>'+
+ '<div class="agent-console-layout"><div><label class="micro" for="agentPersonaSelect">SELECT SPECIALIST</label><select id="agentPersonaSelect" class="agent-select">'+eligible.map(p=>'<option value="'+esc(p.id)+'" '+(c.advisory?.[0]?.key===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select><p class="muted tiny">The specialist receives synthetic case state and source references, not direct control of workflow transitions. '+(state.ledgerToken?"Shared demo operator session connected.":"Connect the shared ledger from Operations to activate the protected model gateway.")+'</p><button class="primary" data-action="RUN_SELECTED_AGENT">Request analysis</button>'+(state.ledgerToken?'<button class="outline" data-action="RUN_TRACKED_AGENT">Run tracked agent task</button><p class="muted tiny">Tracked tasks are written to the shared synthetic case journal. Failures move to human review; no financial actions occur.</p>':'')+'</div>'+
  '<div class="agent-result"><div class="micro">MOST RECENT RESULT</div>'+(prior?'<strong>'+esc(prior.persona||"Advisory response")+'</strong><p>'+esc(prior.proposal?.summary||prior.reason||"No proposal")+'</p><p class="tiny muted">Execution mode: '+esc(prior.mode||"NOT_REPORTED")+' · applied actions: 0</p><h3>Findings</h3><ul>'+((prior.proposal?.findings||[]).map(x=>'<li>'+esc(x)+'</li>').join("")||'<li>None returned</li>')+'</ul><h3>Suggested next actions</h3><ul>'+((prior.proposal?.nextActions||[]).map(x=>'<li>'+esc(x)+'</li>').join("")||'<li>None returned</li>')+'</ul>':'<p>No agent request has been made for this case. This is not an active worker trace.</p>')+'</div></div>'+
  '<div class="command-bottom-note">Source of truth: deterministic case state and event journal. Agent proposals do not change the case or create financial events.</div></div>';
 }
@@ -334,6 +334,18 @@ async function runAgent(c,overrideAgent){
 
  state.agentResults[c.key]={...response,persona:persona?.name||agent};render();notice(response.mode==="AI_PROPOSAL"?"Agent proposal received. No case action applied.":state.ledgerToken?"Model unavailable. Deterministic no-action fallback.":"Demo operator not connected. Deterministic no-action fallback.");
 }
+async function runTrackedAgent(c,agent){
+ if(!state.ledgerToken)throw Error("Connect the shared demo ledger before running a tracked agent.");
+ if(c.key==="CUSTOM"||!state.personas.some(p=>p.id===agent))throw Error("Tracked agents require a seeded synthetic case and valid specialist.");
+ await saveSharedCase(c);
+ const runKey="AG-"+c.key+"-"+agent+"-"+state.savedRevisions[c.key];
+ if(runKey.length>40)throw Error("Tracked task key too long.");
+ const task=await request("/api/case-ledger",{method:"POST",headers:ledgerHeaders(),body:JSON.stringify({type:"RUN_AGENT",caseId:c.id,agentId:agent,runKey})});
+ const persona=state.personas.find(p=>p.id===agent);
+ state.agentResults[c.key]={persona:persona?.name||agent,mode:task.state==="COMPLETED"?"AI_PROPOSAL":"DETERMINISTIC_FALLBACK",reason:task.reason||null,proposal:task.result?{summary:task.result.summary||"Advisory work recorded",findings:task.result.findings||[],nextActions:task.result.nextActions||[]}:{summary:"Agent task "+String(task.state||"HELD")+" · human review is required.",findings:[],nextActions:["Review this task in the shared case ledger before resuming."]},tracked:true,taskId:task.taskId};
+ state.tab="agent";render();
+ notice(task.state==="COMPLETED"?"Agent task recorded in shared journal.":"Agent task held for human review. No business action applied.");
+}
 async function importExcel(file){
  if(!file||file.size>1000000||!/\.xlsx$/i.test(file.name))throw Error("Select a .xlsx workbook up to 1 MB.");
  const buffer=await file.arrayBuffer(),bytes=new Uint8Array(buffer);let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
@@ -360,6 +372,7 @@ async function handleAction(code){
  if(code==="SHOW_TWIN"){state.page="twin";state.eventIndex=null;render();return;}
  if(code==="AGENT"){await runAgent(c);return;}
  if(code==="RUN_SELECTED_AGENT"){const selected=$("#agentPersonaSelect");if(!selected)throw Error("Select a specialist.");await runAgent(c,selected.value);state.tab="agent";render();return;}
+ if(code==="RUN_TRACKED_AGENT"){const selected=$("#agentPersonaSelect");if(!selected)throw Error("Select a specialist.");await runTrackedAgent(c,selected.value);return;}
  if(code==="CLOSE_MODAL"){closeModal();return;}
  if(code==="IMPORT_JSON"){$("#jsonImport").click();return;}
  if(code==="IMPORT_EXCEL"){$("#excelImport").click();return;}
