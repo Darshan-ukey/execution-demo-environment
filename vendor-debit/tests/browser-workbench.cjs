@@ -3,6 +3,7 @@ const {chromium}=require("playwright"),http=require("node:http");
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const api=require("../../api/workbench"),agent=require("../../api/agents"),excel=require("../../api/import-excel"),template=require("../../api/excel-template");
 const evidence=path.resolve("vendor-debit/tests/browser-evidence");fs.mkdirSync(evidence,{recursive:true});
+const sharedReplays=new Map();
 process.env.AI_ENABLED="false";
 process.env.DEMO_OPERATOR_TOKEN="SYNTHETIC_BROWSER_TEST_ONLY";
 const allowed=new Map([["/",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.html",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.css",path.resolve("vendor-debit/demo/workbench.css")],["/vendor-debit/demo/workbench.js",path.resolve("vendor-debit/demo/workbench.js")]]);
@@ -13,10 +14,26 @@ function handleAPI(fn,req,res,body){
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1"),pathname=url.pathname;
  if(allowed.has(pathname)){const p=allowed.get(pathname);res.setHeader("Content-Type",p.endsWith(".html")?"text/html; charset=utf-8":p.endsWith(".css")?"text/css":"application/javascript");return fs.createReadStream(p).pipe(res);}
- if(!["/api/workbench","/api/agents","/api/import-excel","/api/excel-template"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
+ if(!["/api/workbench","/api/agents","/api/import-excel","/api/excel-template","/api/case-ledger"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
  const chunks=[];req.on("data",c=>chunks.push(c));req.on("end",async()=>{
   let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8")||"{}");}catch{res.writeHead(400);return res.end("Bad JSON");}
-  try{if(pathname==="/api/agents"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({mode:"DETERMINISTIC_FALLBACK",reason:"SYNTHETIC_BROWSER_AI_DISABLED",proposal:{summary:"Human review required",findings:[],nextActions:["Review source evidence"]},appliedActions:[],requiresHumanReview:true}));}await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
+  try{
+   if(pathname==="/api/case-ledger"){
+    const reply=(status,v)=>{res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));};
+    if(req.headers["x-demo-operator-token"]!=="SYNTHETIC_BROWSER_TEST_ONLY")return reply(401,{error:"DEMO_ACCESS_REQUIRED"});
+    if(req.method==="GET"&&url.searchParams.get("view")==="saved")return reply(200,{items:[...sharedReplays.values()].map(v=>({caseId:v.caseId,key:v.key,replayRevision:v.replayRevision,synthetic:true}))});
+    if(req.method==="GET"&&url.searchParams.get("view")==="replay"){const hit=sharedReplays.get(url.searchParams.get("caseId"));return reply(hit?200:404,hit||{error:"NOT_FOUND"});}
+    if(req.method==="POST"&&body.type==="SYNTHETIC_REPLAY"){
+      const proj=api.result(body.key,body.actions||[]),prev=sharedReplays.get(proj.id);
+      if(prev&&JSON.stringify(prev.actions)===JSON.stringify(body.actions||[]))return reply(200,{caseId:proj.id,replayRevision:prev.replayRevision,idempotent:true});
+      if(Number(body.expectedRevision)!==Number(prev?.replayRevision||0))return reply(409,{error:"STALE_REPLAY_REVISION"});
+      if(prev&&JSON.stringify((body.actions||[]).slice(0,prev.actions.length))!==JSON.stringify(prev.actions))return reply(409,{error:"REPLAY_HISTORY_CONFLICT"});
+      const next={caseId:proj.id,key:body.key,actions:body.actions||[],replayRevision:Number(prev?.replayRevision||0)+1};
+      sharedReplays.set(proj.id,next);return reply(200,{caseId:proj.id,replayRevision:next.replayRevision,idempotent:false});
+    }
+    return reply(422,{error:"UNKNOWN_OPERATION"});
+   }
+   if(pathname==="/api/agents"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({mode:"DETERMINISTIC_FALLBACK",reason:"SYNTHETIC_BROWSER_AI_DISABLED",proposal:{summary:"Human review required",findings:[],nextActions:["Review source evidence"]},appliedActions:[],requiresHumanReview:true}));}await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
  });
 });
 async function screenshot(page,name){
@@ -41,6 +58,7 @@ async function action(page,code,reason){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const origin="http://127.0.0.1:"+server.address().port,browser=await chromium.launch({headless:true}),page=await browser.newPage({viewport:{width:1600,height:1060},deviceScaleFactor:1}),errors=[],outcomes=[];
  page.on("pageerror",e=>errors.push(e.message));
+ page.on("dialog",d=>d.type()==="prompt"?d.accept("SYNTHETIC_BROWSER_TEST_ONLY"):d.accept());
  try{
   await page.goto(origin+"/");await page.getByRole("heading",{name:"Vendor debit operations"}).waitFor();
   assert.equal(await page.locator('a[href="/admin/models.html"]').count(),1);
@@ -86,6 +104,19 @@ async function action(page,code,reason){
   await page.locator('.output-table [data-case="S1"]').click();
   await page.getByRole("heading",{name:"Vendor debit operations"}).waitFor();
   outcomes.push({scenario:"SYNTHETIC_AP_OUTPUT_REGISTER_AND_CASE_DRILLDOWN",status:"PASS"});
+  await page.locator('[data-action="CONNECT_SHARED_LEDGER"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-action="SAVE_SHARED_CASE"]'));
+  await page.locator('[data-action="SAVE_SHARED_CASE"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-action="RESTORE_SHARED_CASE"]'));
+  assert.equal(sharedReplays.get("S1-DOC")?.replayRevision,1);
+  assert.equal(sharedReplays.get("S1-DOC")?.actions.length,1);
+  await page.locator('#caseDetail [data-action="RESET_CASE"]').click();
+  await activeStatus(page,"Awaiting vendor");
+  await page.locator('#caseDetail [data-action="RESTORE_SHARED_CASE"]').click();
+  await activeStatus(page,"AP handed over");
+  assert.equal(sharedReplays.get("S1-DOC")?.replayRevision,1);
+  outcomes.push({scenario:"SYNTHETIC_PERSISTENCE_SAVE_RESET_RESTORE",status:"PASS"});
+
 
   // S2: real stage-specific supervisor pause -> rejection -> dispute -> correction -> revalidation -> acceptance.
   await choose(page,"S2");await activeStatus(page,"Review required");
