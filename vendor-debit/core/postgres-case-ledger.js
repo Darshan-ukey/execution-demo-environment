@@ -163,12 +163,13 @@ class PostgresCaseLedger{
  async caseTwin(caseId,{cursor=0,limit=100}={}){
   if(typeof caseId!=="string"||!caseId||caseId.length>250||!Number.isSafeInteger(cursor)||cursor<0||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("INVALID_TWIN_PAGE");
   const w=this.workspace;
-  const [base,events,tasks,attachments,outputs]=await Promise.all([
+  const [base,events,tasks,attachments,outputs,replay]=await Promise.all([
    this.pool.query("SELECT case_id,vendor,status,message_count,created_at,updated_at FROM vd_cases WHERE workspace_id=$1 AND case_id=$2",[w,caseId]),
    this.pool.query("SELECT event_id,type,actor,event_key,payload,created_at FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_id>$3 ORDER BY event_id LIMIT $4",[w,caseId,cursor,limit]),
    this.pool.query("SELECT state,version,updated_at FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[w,caseId]),
    this.pool.query("SELECT source_message_id,attachment_id,filename,mime_type,size_bytes,sha256,inspection_status FROM vd_gmail_attachments WHERE workspace_id=$1 AND case_id=$2 ORDER BY source_message_id,attachment_id LIMIT 100",[w,caseId]),
-   this.pool.query("SELECT approval_id,subject,status,approved_at,created_at,gmail_message_id FROM vd_gmail_outbox WHERE workspace_id=$1 AND case_id=$2 ORDER BY created_at DESC LIMIT 100",[w,caseId])
+   this.pool.query("SELECT approval_id,subject,status,approved_at,created_at,gmail_message_id FROM vd_gmail_outbox WHERE workspace_id=$1 AND case_id=$2 ORDER BY created_at DESC LIMIT 100",[w,caseId]),
+   this.pool.query("SELECT replay_revision,snapshot,updated_at FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2",[w,caseId])
   ]);
   if(!base.rows.length)return null;
   const entries=events.rows.map(row=>({
@@ -178,9 +179,23 @@ class PostgresCaseLedger{
   }));
   return {case:base.rows[0],events:entries,taskSnapshot:tasks.rows[0]?.state||null,
     taskVersion:tasks.rows[0]?.version||0,attachments:attachments.rows,outbound:outputs.rows,
+    syntheticFinancialSnapshot:replay.rows[0]?.snapshot?{version:Number(replay.rows[0].replay_revision),money:replay.rows[0].snapshot.money||null,status:replay.rows[0].snapshot.status||null,postingStatus:"NOT_POSTED",settlement:"EXTERNAL_UNCONFIRMED",provenance:"SYNTHETIC_DETERMINISTIC_REPLAY"}:null,
     nextCursor:entries.length===limit?entries.at(-1).eventId:null,
     financialPositionProjected:false,fullProcessTwin:false,
     source:"LIVE_POSTGRES_CASE_EVENT_JOURNAL"};
+ }
+ async listOutputs(caseId){
+  if(typeof caseId!=="string"||!/^[A-Za-z0-9_-]{2,48}$/.test(caseId))throw Error("INVALID_CASE_ID");
+  const w=this.workspace;
+  const [demo,gmail]=await Promise.all([
+   this.pool.query("SELECT replay_revision,snapshot,updated_at FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2",[w,caseId]),
+   this.pool.query("SELECT approval_id,recipient,subject,status,approved_by,approved_at,created_at,gmail_message_id FROM vd_gmail_outbox WHERE workspace_id=$1 AND case_id=$2 ORDER BY created_at DESC LIMIT 100",[w,caseId])
+  ]);
+  const outputs=[];
+  const r=demo.rows[0],p=r?.snapshot?.apPacket;
+  if(p)outputs.push({id:caseId+":AP:v"+r.replay_revision,kind:"AP_HANDOVER",version:Number(r.replay_revision),status:"PREPARED_NOT_POSTED",createdAt:r.updated_at,creator:"DETERMINISTIC_SYNTHETIC_ENGINE",data:p,synthetic:true,financialPosting:false,settlement:"EXTERNAL_UNCONFIRMED"});
+  for(const item of gmail.rows)outputs.push({id:item.approval_id,kind:"VENDOR_COMMUNICATION",version:1,status:item.status,createdAt:item.created_at,approvedBy:item.approved_by,approvedAt:item.approved_at,gmailMessageId:item.gmail_message_id,recipient:item.recipient,subject:item.subject,externalSendConfirmed:item.status==="SENT",financialPosting:false});
+  return {caseId,outputs,source:"LIVE_POSTGRES_OUTPUT_REGISTRY",financialSettlementPerformed:false};
  }
  async dashboard(){
   const w=this.workspace;

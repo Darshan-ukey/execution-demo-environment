@@ -16,7 +16,7 @@ test("persisted twin is assembled from case-specific journal, tasks and actual G
  assert.equal(twin.financialPositionProjected,false);
  assert.equal(twin.fullProcessTwin,false);
  assert.equal(twin.nextCursor,12);
- assert.equal(queries.length,5);
+ assert.equal(queries.length,6);
  for(const q of queries)assert.deepEqual(q.params.slice(0,2),["demo","VD-SYNTH"]);
 });
 test("twin rejects invalid cursor and inaccessible case",async()=>{
