@@ -16,7 +16,7 @@ const server=http.createServer((req,res)=>{
  if(!["/api/workbench","/api/agents","/api/import-excel","/api/excel-template"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
  const chunks=[];req.on("data",c=>chunks.push(c));req.on("end",async()=>{
   let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8")||"{}");}catch{res.writeHead(400);return res.end("Bad JSON");}
-  try{if(pathname==="/api/agents")req.headers.authorization="Bearer "+process.env.DEMO_OPERATOR_TOKEN;await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
+  try{if(pathname==="/api/agents"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({mode:"DETERMINISTIC_FALLBACK",reason:"SYNTHETIC_BROWSER_AI_DISABLED",proposal:{summary:"Human review required",findings:[],nextActions:["Review source evidence"]},appliedActions:[],requiresHumanReview:true}));}await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
  });
 });
 async function screenshot(page,name){await page.screenshot({path:path.join(evidence,name+".png"),fullPage:true});}
