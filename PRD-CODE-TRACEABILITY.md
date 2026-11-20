@@ -1,3 +1,10 @@
+## Implementation increment — 2026-11-20 (pending CI readback)
+- Added deterministic channel-neutral communication correlation and duplicate message suppression; request-scoped only, **not Gmail-connected** and not durable.
+- Added bounded agent task state runtime with agent identification, explicit review, resume, idempotent events and tests; **not yet wired to canonical case engine**.
+- Added `/api/case-communications` and Option B communications intelligence screen with five-email sample runner.
+- Added native tests for correlation and task orchestration. **Status: implemented in GitHub objects, test execution pending CI**. No pass/fail is claimed until Actions run is inspected.
+- Does not satisfy durable cross-session correlation, genuine Gmail intake, all seven case types, full UI fidelity, authorization or production multiuser persistence.
+
 # CURRENT visual phase traceability — Execution Lab process-first UI, 2026-11-19
 **Status:** New process-first workspace independently verified by run #258 (163 native, 7 headless, 18 Chromium including mobile). Old UI remains accessible at vendor-debit/demo/mvp1-integrated.html as preserved regression.
 
