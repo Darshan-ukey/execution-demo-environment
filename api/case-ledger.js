@@ -20,7 +20,18 @@ function createHandler({env=process.env,storeFactory=database}={}){
   res.setHeader("Cache-Control","no-store");
   res.setHeader("X-Content-Type-Options","nosniff");
   if(!env.DATABASE_URL||!env.DEMO_OPERATOR_TOKEN)return res.status(503).json({error:"PERSISTENCE_NOT_CONFIGURED",persistence:"DISABLED"});
-  if(req.method==="GET"&&(req.query?.health==="1"||req.url?.includes("health=1")))return res.status(200).json({available:true,persistence:"POSTGRES",authenticated:false});
+  if(req.method==="GET"&&(req.query?.health==="1"||req.url?.includes("health=1"))){
+   const verify=req.query?.verify==="1"||/(?:[?&])verify=1(?:&|$)/.test(req.url||"");
+   if(!verify)return res.status(200).json({available:true,persistence:"POSTGRES",verified:false,authenticated:false});
+   try{
+    const store=storeFactory(env);
+    // Bounded read-only probe resolves application tables and grants without retrieving case data.
+    await store.pool.query("SELECT 1 AS ok FROM public.vd_cases c CROSS JOIN public.vd_events e LIMIT 0");
+    return res.status(200).json({available:true,persistence:"POSTGRES",verified:"LIVE_SCHEMA_QUERY",authenticated:false});
+   }catch{
+    return res.status(503).json({available:false,persistence:"POSTGRES",verified:false,error:"DATABASE_HEALTH_FAILED"});
+   }
+  }
   if(!authorized(req,env.DEMO_OPERATOR_TOKEN))return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
   try{
    const store=storeFactory(env),body=req.body||{},q=req.query||{};
