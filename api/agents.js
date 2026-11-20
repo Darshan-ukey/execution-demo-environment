@@ -49,9 +49,21 @@ async function invokeSingle(agent,input,{env=process.env,fetchImpl=fetch,prompt=
   return {mode:"AI_PROPOSAL",agent,persona:persona.name,provider:cfg.provider,model:cfg.model,proposal:parseResult(raw),usage:data?.usage&&typeof data.usage==="object"?{promptTokens:Number(data.usage.prompt_tokens)||0,completionTokens:Number(data.usage.completion_tokens)||0}:null,appliedActions:[],requiresHumanReview:true};
  }catch{return fallback("PROVIDER_OR_SCHEMA_ERROR");}finally{clearTimeout(timeout);}
 }
+function isSafeSyntheticContext(input){
+ if(typeof input!=="string"||!input.trim()||input.length>MAX_INPUT)return false;
+ let data;try{data=JSON.parse(input);}catch{return false;}
+ if(!data||typeof data!=="object"||Array.isArray(data)||data.synthetic!==true)return false;
+ const fields=new Set(["synthetic","caseId","agentId","status","region","vendor","claimType","ruleId","state","sourceRefs","blocker","task","objective","financialAuthority"]);
+ if(Object.keys(data).some(k=>!fields.has(k)))return false;
+ if(typeof data.caseId!=="string"||!/^[A-Za-z0-9_-]{2,48}$/.test(data.caseId))return false;
+ if(data.sourceRefs!==undefined&&(!Array.isArray(data.sourceRefs)||data.sourceRefs.length>30||data.sourceRefs.some(x=>typeof x!=="string"||x.length>180)))return false;
+ if(data.vendor!==undefined&&(typeof data.vendor!=="string"||data.vendor.length>180))return false;
+ if(data.financialAuthority!==undefined&&data.financialAuthority!=="NONE")return false;
+ return true;
+}
 async function handler(req,res){res.setHeader("Cache-Control","no-store");res.setHeader("Content-Type","application/json");if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});const {agent,input}=req.body||{};
  const expected=process.env.DEMO_OPERATOR_TOKEN;
  const supplied=String(req.headers?.authorization||"").replace(/^Bearer /,"");
  if(!expected||!supplied||!require("node:crypto").timingSafeEqual(require("node:crypto").createHash("sha256").update(supplied).digest(),require("node:crypto").createHash("sha256").update(expected).digest()))return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
- if(!AGENTS[agent])return res.status(400).json({error:"UNKNOWN_AGENT"});if(process.env.AI_ENABLED!=="true")return res.status(200).json(fallback("AI_DISABLED"));if(typeof input!=="string"||input.length>MAX_INPUT)return res.status(400).json({error:"INVALID_INPUT"});return res.status(200).json(await invoke(agent,input));}
-module.exports=handler;module.exports.AGENTS=AGENTS;module.exports.select=select;module.exports.invoke=invoke;module.exports.parseResult=parseResult;module.exports.invokeSingle=invokeSingle;
+ if(!AGENTS[agent])return res.status(400).json({error:"UNKNOWN_AGENT"});if(!isSafeSyntheticContext(input))return res.status(422).json({error:"SYNTHETIC_CASE_CONTEXT_REQUIRED"});if(process.env.AI_ENABLED!=="true")return res.status(200).json(fallback("AI_DISABLED"));return res.status(200).json(await invoke(agent,input));}
+module.exports=handler;module.exports.AGENTS=AGENTS;module.exports.select=select;module.exports.invoke=invoke;module.exports.parseResult=parseResult;module.exports.invokeSingle=invokeSingle;module.exports.isSafeSyntheticContext=isSafeSyntheticContext;
