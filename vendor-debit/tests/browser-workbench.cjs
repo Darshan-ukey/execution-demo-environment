@@ -8,7 +8,7 @@ process.env.DEMO_OPERATOR_TOKEN="SYNTHETIC_BROWSER_TEST_ONLY";
 const allowed=new Map([["/",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.html",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.css",path.resolve("vendor-debit/demo/workbench.css")],["/vendor-debit/demo/workbench.js",path.resolve("vendor-debit/demo/workbench.js")]]);
 function handleAPI(fn,req,res,body){
  const view={setHeader:(k,v)=>res.setHeader(k,v),status(n){res.statusCode=n;return this;},json(v){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));return this;},end(v){res.end(v);return this;}};
- return Promise.resolve(fn({...req,body},view));
+ return Promise.resolve(fn({...req,headers:req.headers,body},view));
 }
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1"),pathname=url.pathname;
