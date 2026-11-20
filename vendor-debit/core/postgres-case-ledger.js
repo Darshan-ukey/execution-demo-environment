@@ -160,6 +160,19 @@ class PostgresCaseLedger{
     return {caseId,replayRevision:nextRevision,eventCount:events.length,eventsAppended:events.length-start,idempotent:false,persistence:"POSTGRES_SYNTHETIC",externalFinancialWrites:false};
   });
  }
+
+ async getSyntheticReplay(caseId){
+  if(typeof caseId!=="string"||!/^[A-Za-z0-9_-]{2,200}$/.test(caseId))throw Error("INVALID_CASE_ID");
+  const q=await this.pool.query("SELECT scenario_key,actions,replay_revision,event_count,snapshot,updated_at FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
+  if(!q.rows.length)return null;
+  const r=q.rows[0];
+  return {caseId,key:r.scenario_key,actions:r.actions,replayRevision:Number(r.replay_revision),eventCount:Number(r.event_count),status:r.snapshot?.status||null,owner:r.snapshot?.owner||null,updatedAt:r.updated_at,synthetic:true,persistence:"POSTGRES"};
+ }
+ async listSyntheticReplays({limit=50}={}){
+  if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error("INVALID_PAGE");
+  const q=await this.pool.query("SELECT case_id,scenario_key,replay_revision,event_count,snapshot,updated_at FROM vd_demo_replays WHERE workspace_id=$1 ORDER BY updated_at DESC,case_id LIMIT $2",[this.workspace,limit]);
+  return {items:q.rows.map(r=>({caseId:r.case_id,key:r.scenario_key,replayRevision:Number(r.replay_revision),eventCount:Number(r.event_count),status:r.snapshot?.status||null,owner:r.snapshot?.owner||null,updatedAt:r.updated_at,synthetic:true})),source:"LIVE_POSTGRES_SYNTHETIC_REPLAY",nextCursor:null};
+ }
  async caseTwin(caseId,{cursor=0,limit=100}={}){
   if(typeof caseId!=="string"||!caseId||caseId.length>250||!Number.isSafeInteger(cursor)||cursor<0||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("INVALID_TWIN_PAGE");
   const w=this.workspace;
