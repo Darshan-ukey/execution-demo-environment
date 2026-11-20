@@ -110,3 +110,9 @@ Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Nod
 - SYNTHETIC_PASS: 11
 - PARTIAL: 36
 - DEFERRED: 4
+
+## Production release readback after earlier quota failure — 20 November 2026
+- Vercel's earlier explicit deployment API request returned 402 `api-deployments-free-per-day` and remains part of historical evidence. **Subsequently the GitHub integration automatically deployed commit `43eeaf8a` to a READY production deployment**, which contains the approval, live twin, replay and six-migration implementation. The latest register-only commit does not alter runtime behavior.
+- Actual production custom domain `https://agenticexeclab.vercel.app/` returned **HTTP 200** with workbench HTML. `/api/case-ledger?health=1&verify=1` returned **HTTP 200**, `verified: LIVE_SCHEMA_QUERY`. These are successful **read-only release smoke checks**, not proof of full live authenticated replay or Gmail execution.
+- `/api/gmail-oauth/connect` returned **HTTP 503** with `GMAIL_ALLOWED_MAILBOX_NOT_CONFIGURED`. This is the expected fail-closed result. **Owner action remains necessary**: set the exact dummy mailbox production environment variable, redeploy/recheck, and give one-time Google consent. No Google authorization was simulated or bypassed.
+- Vercel's protected authenticated case-twin endpoint could not be exercised using the read-only URL-fetching connector (401 at fetch/protection stage), so **authenticated production GET/POST acceptance remains PENDING**. Gmail send remains disabled.
