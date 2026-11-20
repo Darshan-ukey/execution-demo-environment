@@ -19,13 +19,13 @@ async function check(name,run,{required=true}={}){
   const detail=await run();
   checks.push({name,status:"PASS",detail});
  }catch(err){
-  checks.push({name,status:required?"FAIL":"BLOCKED",reason:String(err.code||err.message||"UNAVAILABLE").slice(0,60).replace(/(postgres|https?):\/\/[^ ]+/ig,"[redacted]")});
+  checks.push({name,status:required?"FAIL":"BLOCKED",reason:err.message==="DATABASE_URL_NOT_CONFIGURED"?"MISSING_DATABASE_ENV":err.message==="NO_AI_GATEWAY_MODELS_OR_CREDITS"?"NO_AVAILABLE_MODELS":"CHECK_FAILED"});
  }
 }
 async function databaseRoundTrip(){
  if(!env.DATABASE_URL)throw Error("DATABASE_URL_NOT_CONFIGURED");
  const pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:6000});
- let client,inTransaction=false,rolledBack=false;
+ let client,inTransaction=false;
  try{
   client=await pool.connect();
   await client.query("BEGIN");inTransaction=true;
@@ -38,8 +38,10 @@ async function databaseRoundTrip(){
   if(q.rows.length!==1||q.rows[0].type!=="SMOKE_TEST")throw Error("DATABASE_READBACK_MISMATCH");
   return {caseAndEventReadback:true,rollbackOnExit:true};
  }finally{
-  try{if(client&&inTransaction){await client.query("ROLLBACK");rolledBack=true;}}catch(e){process.stderr.write("Warning: test rollback not confirmed\\n");}
+  let rollbackFailed=false;
+  try{if(client&&inTransaction)await client.query("ROLLBACK");}catch{rollbackFailed=true;}
   client?.release();await pool.end();
+  if(rollbackFailed)throw Error("ROLLBACK_NOT_CONFIRMED");
  }
 }
 async function main(){
