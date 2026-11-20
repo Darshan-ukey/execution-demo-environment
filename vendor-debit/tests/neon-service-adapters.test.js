@@ -4,7 +4,7 @@ const s=require("../neon/service-adapters");
 const env={DATABASE_URL:"postgres://fixture",NEON_AUTH_BASE_URL:"https://auth.example",NEON_AUTH_JWKS_URL:"https://auth.example/jwks",
  NEON_AI_GATEWAY_BASE_URL:"https://gateway.example",NEON_AI_GATEWAY_TOKEN:"test-token",NEON_AI_MODEL:"test-model",
  AWS_ACCESS_KEY_ID:"fixture",AWS_SECRET_ACCESS_KEY:"fixture-secret",AWS_ENDPOINT_URL_S3:"https://s3.example",AWS_REGION:"us-east-2",
- NEON_REALTIME_URL:"https://realtime.example",NEON_REALTIME_SECRET:"secret",NEON_FUNCTION_HEALTH_URL:"https://health.example"};
+ NEON_REALTIME_URL:"https://realtime.example",NEON_REALTIME_SECRET:"very-private-realtime-key-123",NEON_FUNCTION_HEALTH_URL:"https://health.example"};
 test("all six Neon services require their actual branch env values",()=>{
  for(const k of Object.keys(s.SERVICE_KEYS))assert.equal(s.configured(k,env),true);
  for(const k of Object.keys(s.SERVICE_KEYS)){const copy={...env};delete copy[s.SERVICE_KEYS[k][0]];assert.equal(s.configured(k,copy),false);}
@@ -49,7 +49,7 @@ test("Neon Function GET and realtime configuration do not expose any secret",asy
  const health=await s.functionPing({env,fetchImpl:async()=>({ok:true,json:async()=>({service:"vendor-debit-neon",status:"ok",version:1})})});
  assert.equal(health.ok,true);
  const real=s.realtimeConfig({env});assert.equal(real.configured,true);assert.equal(real.liveSubscriptionVerified,false);
- assert.ok(!JSON.stringify(real).includes("secret"));
+ assert.ok(!JSON.stringify(real).includes(env.NEON_REALTIME_SECRET));
 });
 test("no Neon credentials or URL means fail closed before network access",async()=>{
  await assert.rejects(()=>s.gatewayModels({env:{},fetchImpl:async()=>{throw Error("SHOULD_NOT_FETCH")}}),/NOT_CONFIGURED/);

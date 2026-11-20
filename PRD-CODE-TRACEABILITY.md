@@ -1,3 +1,7 @@
+## Neon staging CI follow-up — 2026-11-20
+- Commit `36ae448b7bfa6a5b9a9fca61d04f3b0b8c800eeb`, run [44688085214](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44688085214): **BUILD PASS** (`npm run build` including Neon TypeScript declaration and function), native tests **FAIL** one new security assertion. Exact cause: string match `includes("secret")` erroneously matched the output field name `secretServerOnly`, not a leaked secret. Browser checks skipped by workflow fail-fast. 
+- Corrected test now asserts that the actual private realtime key value never appears in returned JSON. Pending full CI rerun on corrective commit. This is NOT a live Neon deployment or actual service verification.
+
 ## Neon integration attempt — 2026-11-20 (infrastructure provisioning blocked)
 - Target from owner: Neon org `org-jolly-hill-66037329`, project `mute-term-50687766`, branch `production`, service set `postgres,auth,ai-gateway,object-storage,functions,realtime`.
 - Direct CLI attempt: `npm i -g neon@latest` failed `EAI_AGAIN` / `getaddrinfo` resolving registry.npmjs.org. `npx neon@latest --version` fallback timed out. This execution container also could not resolve github.com. Therefore `neon init -y ...`, `neon deploy`, env pull and service provisioning were **NOT executed**; no browser sign-in occurred.
