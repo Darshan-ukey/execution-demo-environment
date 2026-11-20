@@ -38,3 +38,8 @@ The existing repo is static HTML + Node serverless APIs, **not** a Next.js app. 
 
 ## Important limitations
 A GitHub integration alone does **not** authenticate the Neon CLI or make connection strings available to the application's Vercel Functions. Without authenticated Neon access, a live deployment and service probes are blocked; mocked/contract tests are not equivalent to the user's end-to-end proof requirement.
+
+## Live service smoke test (Codespaces, never commit secrets)
+Run `npm run verify:neon` after `neon env pull`. The script loads the local, gitignored `.env.local`, then executes a synthetic PostgreSQL case/event insert/readback inside a transaction that is **rolled back**, tests Neon Auth JWKS and function response, and uploads/reads/deletes a tiny synthetic object in the private evidence bucket. It also reports configuration-only Realtime readiness and non-billable AI Gateway model discovery as incomplete without claiming live subscription or inference. It prints only sanitized status data, never credentials. It does not access Gmail, real vendor messages or ERP/AP posting.
+
+**Production acceptance remains separate:** Vercel API `INGEST`/readback through authenticated user flow, Neon Auth sign-in and verified JWT, sealed Realtime subscription, and AI model invocation remain pending until credentials and service billing are available. Do not treat a successful source build as live deployment proof.

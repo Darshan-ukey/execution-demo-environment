@@ -39,5 +39,6 @@ if(staticAssetCount<11)throw Error("STATIC_ASSET_COPY_INCOMPLETE:"+staticAssetCo
 for(const file of ["vendor-debit/demo/workbench.html","vendor-debit/demo/workbench.js","vendor-debit/demo/workbench.css","vendor-debit/demo/communications.html","vendor-debit/demo/agent-workforce.html"]){
  if(!fs.existsSync(path.join(output,file)))throw Error("MISSING_STATIC_ASSET:"+file);
 }
+execFileSync(process.execPath,["--check","vendor-debit/scripts/verify-neon-live.cjs"],{stdio:"pipe"});
 console.log("STATIC OUTPUT PASS: "+staticAssetCount+" browser assets copied");
 console.log("BUILD PASS: "+count+" server/client JS modules syntax checked, 3 HTML entries validated, Neon TypeScript config/function checked");
