@@ -6,6 +6,11 @@ const AGENTS=Object.freeze({
  intake:{purpose:"Classify synthetic debit intake and list missing source fields",defaultProvider:"gemini"},
  evidence:{purpose:"Summarize supplied synthetic PO, receipt, return and IMEI discrepancies",defaultProvider:"gemini"},
  dispute:{purpose:"Draft a vendor dispute investigation summary and suggested next human action",defaultProvider:"openrouter"},
+ case_management:{purpose:"Describe case ownership, queue, pending work and proposed human handoff",defaultProvider:"gemini"},
+ policy_analysis:{purpose:"Explain synthetic vendor-country rule applicability and gaps",defaultProvider:"gemini"},
+ exposure_analysis:{purpose:"Explain claim exposure, accepted amount and residual open balance using recorded monetary values",defaultProvider:"gemini"},
+ hitl_briefing:{purpose:"Prepare an unbiased supervisor decision brief with evidence and uncertainty",defaultProvider:"gemini"},
+ operations_intelligence:{purpose:"Summarize observed case event and queue patterns without fabricating elapsed time",defaultProvider:"gemini"},
  communication:{purpose:"Draft a synthetic vendor response for human review",defaultProvider:"openrouter"}
 });
 const MAX_INPUT=12000,MAX_OUTPUT=5000;
