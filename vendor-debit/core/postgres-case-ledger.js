@@ -130,6 +130,28 @@ class PostgresCaseLedger{
   return {...base.rows[0],messages:messages.rows,events:events.rows,tasks:tasks.rows[0]?.state?.tasks||[],nextCursor:messages.rows.length===limit?Number(last.message_seq):null,persistence:"POSTGRES"};
  }
 
+ async caseTwin(caseId,{cursor=0,limit=100}={}){
+  if(typeof caseId!=="string"||!caseId||caseId.length>250||!Number.isSafeInteger(cursor)||cursor<0||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("INVALID_TWIN_PAGE");
+  const w=this.workspace;
+  const [base,events,tasks,attachments,outputs]=await Promise.all([
+   this.pool.query("SELECT case_id,vendor,status,message_count,created_at,updated_at FROM vd_cases WHERE workspace_id=$1 AND case_id=$2",[w,caseId]),
+   this.pool.query("SELECT event_id,type,actor,event_key,payload,created_at FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_id>$3 ORDER BY event_id LIMIT $4",[w,caseId,cursor,limit]),
+   this.pool.query("SELECT state,version,updated_at FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[w,caseId]),
+   this.pool.query("SELECT source_message_id,attachment_id,filename,mime_type,size_bytes,sha256,inspection_status FROM vd_gmail_attachments WHERE workspace_id=$1 AND case_id=$2 ORDER BY source_message_id,attachment_id LIMIT 100",[w,caseId]),
+   this.pool.query("SELECT approval_id,subject,status,approved_at,created_at,gmail_message_id FROM vd_gmail_outbox WHERE workspace_id=$1 AND case_id=$2 ORDER BY created_at DESC LIMIT 100",[w,caseId])
+  ]);
+  if(!base.rows.length)return null;
+  const entries=events.rows.map(row=>({
+    eventId:Number(row.event_id),type:row.type,actor:row.actor,at:row.created_at,
+    eventKey:row.event_key,evidence:row.payload?.inputRefs||row.payload?.evidenceRefs||[],
+    recordedPayload:row.payload,source:"ACTUAL_PERSISTED_EVENT"
+  }));
+  return {case:base.rows[0],events:entries,taskSnapshot:tasks.rows[0]?.state||null,
+    taskVersion:tasks.rows[0]?.version||0,attachments:attachments.rows,outbound:outputs.rows,
+    nextCursor:entries.length===limit?entries.at(-1).eventId:null,
+    financialPositionProjected:false,fullProcessTwin:false,
+    source:"LIVE_POSTGRES_CASE_EVENT_JOURNAL"};
+ }
  async dashboard(){
   const w=this.workspace;
   const [counts,messages,tasks]=await Promise.all([
@@ -161,7 +183,9 @@ class PostgresCaseLedger{
    "SELECT c.case_id,c.vendor,c.status,c.message_count,c.updated_at FROM vd_cases c WHERE c.workspace_id=$1 AND "+
    "(position(lower($2) in lower(c.case_id))>0 OR position(lower($2) in lower(c.vendor))>0 OR "+
    "EXISTS(SELECT 1 FROM vd_case_refs r WHERE r.workspace_id=c.workspace_id AND r.case_id=c.case_id AND position(lower($2) in lower(r.ref_value))>0) OR "+
-   "EXISTS(SELECT 1 FROM vd_messages m WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND position(lower($2) in lower(m.subject))>0)) "+
+   "EXISTS(SELECT 1 FROM vd_messages m WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND (position(lower($2) in lower(m.subject))>0 OR position(lower($2) in lower(m.message_id))>0)) OR "+
+   "EXISTS(SELECT 1 FROM vd_gmail_attachments a WHERE a.workspace_id=c.workspace_id AND a.case_id=c.case_id AND position(lower($2) in lower(a.filename))>0)) "+
+
    "ORDER BY c.updated_at DESC,c.case_id LIMIT $3",[this.workspace,term,limit]);
   return {cases:q.rows,source:"LIVE_POSTGRES_CORRESPONDENCE_LEDGER"};
  }
