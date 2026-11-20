@@ -1,0 +1,88 @@
+"use strict";
+const crypto=require("node:crypto");
+const {Pool}=require("pg");
+const SCOPES=["https://www.googleapis.com/auth/gmail.readonly","https://www.googleapis.com/auth/gmail.send"];
+let pool;
+function db(env){if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CONFIGURED");if(!pool)pool=new Pool({connectionString:env.DATABASE_URL,max:2,connectionTimeoutMillis:5000});return pool;}
+function config(env){
+ const {GOOGLE_OAUTH_CLIENT_ID:id,GOOGLE_OAUTH_CLIENT_SECRET:secret,GMAIL_TOKEN_ENCRYPTION_KEY:key,GMAIL_OAUTH_REDIRECT_URI:redirect}=env;
+ if(!id||!secret||!key||!redirect||!/^[0-9a-f]{64}$/i.test(key)||!/^https:\/\//.test(redirect))throw Error("GMAIL_OAUTH_NOT_CONFIGURED");
+ return {id,secret,key:Buffer.from(key,"hex"),redirect};
+}
+function seal(value,key){const iv=crypto.randomBytes(12),c=crypto.createCipheriv("aes-256-gcm",key,iv),body=Buffer.concat([c.update(value,"utf8"),c.final()]);return Buffer.concat([iv,c.getAuthTag(),body]).toString("base64url");}
+function unseal(value,key){const raw=Buffer.from(value,"base64url"),d=crypto.createDecipheriv("aes-256-gcm",key,raw.subarray(0,12));d.setAuthTag(raw.subarray(12,28));return Buffer.concat([d.update(raw.subarray(28)),d.final()]).toString("utf8");}
+const hash=x=>crypto.createHash("sha256").update(x).digest("hex");
+const random=()=>crypto.randomBytes(32).toString("base64url");
+async function googleToken(params,cfg,fetcher=fetch){
+ const r=await fetcher("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(params),signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error("GOOGLE_TOKEN_EXCHANGE_FAILED");return r.json();
+}
+async function start(env=process.env){
+ const cfg=config(env),state=random(),verifier=random(),workspace=env.VD_WORKSPACE_ID||"demo";
+ await db(env).query("INSERT INTO vd_gmail_oauth_states(state_hash,workspace_id,code_verifier,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')",[hash(state),workspace,verifier]);
+ const challenge=crypto.createHash("sha256").update(verifier).digest("base64url");
+ const url=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+ for(const [k,v] of Object.entries({client_id:cfg.id,redirect_uri:cfg.redirect,response_type:"code",scope:SCOPES.join(" "),access_type:"offline",prompt:"consent",state,code_challenge:challenge,code_challenge_method:"S256"}))url.searchParams.set(k,v);
+ return url.toString();
+}
+async function callback(query,env=process.env,fetcher=fetch){
+ const cfg=config(env),state=String(query.state||""),code=String(query.code||"");
+ if(!/^[A-Za-z0-9_-]{30,100}$/.test(state)||!code||code.length>3000)throw Error("INVALID_OAUTH_CALLBACK");
+ const client=await db(env).connect();
+ let verifier,workspace;
+ try{
+  await client.query("BEGIN");
+  const s=await client.query("UPDATE vd_gmail_oauth_states SET used_at=now() WHERE state_hash=$1 AND used_at IS NULL AND expires_at>now() RETURNING workspace_id,code_verifier",[hash(state)]);
+  if(!s.rowCount)throw Error("OAUTH_STATE_EXPIRED_OR_USED");
+  ({workspace_id:workspace,code_verifier:verifier}=s.rows[0]);
+  await client.query("COMMIT");
+ }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
+ const token=await googleToken({code,client_id:cfg.id,client_secret:cfg.secret,redirect_uri:cfg.redirect,grant_type:"authorization_code",code_verifier:verifier},cfg,fetcher);
+ if(!token.refresh_token)throw Error("GOOGLE_REFRESH_TOKEN_MISSING");
+ const profile=await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/profile",{headers:{Authorization:"Bearer "+token.access_token},signal:AbortSignal.timeout(12000)});
+ if(!profile.ok)throw Error("GMAIL_PROFILE_FAILED");
+ const {emailAddress}=await profile.json();
+ if(!emailAddress||!/^\S+@\S+\.\S+$/.test(emailAddress))throw Error("GMAIL_PROFILE_INVALID");
+ await db(env).query(`INSERT INTO vd_gmail_connections(workspace_id,mailbox,encrypted_refresh_token,scopes) VALUES($1,$2,$3,$4)
+ ON CONFLICT(workspace_id,mailbox) DO UPDATE SET encrypted_refresh_token=EXCLUDED.encrypted_refresh_token,scopes=EXCLUDED.scopes,updated_at=now()`,[workspace,emailAddress.toLowerCase(),seal(token.refresh_token,cfg.key),SCOPES]);
+ return {connected:true,mailbox:emailAddress};
+}
+async function access(mailbox,env=process.env,fetcher=fetch){
+ const cfg=config(env),workspace=env.VD_WORKSPACE_ID||"demo";
+ const q=await db(env).query("SELECT encrypted_refresh_token FROM vd_gmail_connections WHERE workspace_id=$1 AND mailbox=$2",[workspace,mailbox.toLowerCase()]);
+ if(!q.rowCount)throw Error("GMAIL_NOT_CONNECTED");
+ const refresh_token=unseal(q.rows[0].encrypted_refresh_token,cfg.key);
+ const token=await googleToken({refresh_token,client_id:cfg.id,client_secret:cfg.secret,grant_type:"refresh_token"},cfg,fetcher);
+ if(!token.access_token)throw Error("GOOGLE_ACCESS_TOKEN_MISSING");
+ return token.access_token;
+}
+async function gmailGet(path,token,fetcher=fetch){
+ const r=await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/"+path,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error("GMAIL_API_UNAVAILABLE");return r.json();
+}
+function decode(v){return Buffer.from(String(v||""),"base64url").toString("utf8");}
+function extractBody(payload){
+ if(payload?.mimeType==="text/plain"&&payload.body?.data)return decode(payload.body.data);
+ for(const part of payload?.parts||[]){const b=extractBody(part);if(b)return b;}
+ return "";
+}
+function headers(payload){const h={};for(const x of payload?.headers||[])h[String(x.name).toLowerCase()]=x.value;return h;}
+async function sync(mailbox,{max=10}={},env=process.env,fetcher=fetch){
+ const token=await access(mailbox,env,fetcher);
+ const page=await gmailGet("messages?"+new URLSearchParams({maxResults:String(Math.min(Math.max(Number(max)||10,1),20)),q:"in:inbox"}),token,fetcher);
+ const {PostgresCaseLedger}=require("./postgres-case-ledger");
+ const store=new PostgresCaseLedger(db(env),{workspaceId:env.VD_WORKSPACE_ID||"demo"});
+ const results=[];
+ for(const entry of page.messages||[]){
+  const m=await gmailGet("messages/"+encodeURIComponent(entry.id)+"?format=full",token,fetcher);
+  const h=headers(m.payload),body=extractBody(m.payload);
+  const from=String(h.from||"").match(/<([^>]+)>/)?.[1]||String(h.from||"unknown@vendor.invalid");
+  const vendor=from.slice(0,120);
+  const subject=String(h.subject||"Vendor correspondence").slice(0,300);
+  if(!body){results.push({messageId:m.id,status:"SKIPPED_NO_PLAIN_TEXT"});continue;}
+  const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),refs:{}};
+  try{results.push(await store.ingestMessage(raw));}catch{results.push({messageId:m.id,status:"REVIEW_REQUIRED"});}
+ }
+ return {processed:results.length,results,mailbox,mode:"INBOUND_ONLY",sent:0};
+}
+module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash};

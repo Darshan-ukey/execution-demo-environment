@@ -1,0 +1,22 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),crypto=require("node:crypto");
+const g=require("../core/gmail-oauth"),{createHandler}=require("../../api/gmail-oauth");
+test("OAuth requests exactly Gmail read/send, no broad mailbox scope",()=>{
+ assert.deepEqual(g.SCOPES,["https://www.googleapis.com/auth/gmail.readonly","https://www.googleapis.com/auth/gmail.send"]);
+});
+test("refresh tokens use authenticated encryption",()=>{
+ const key=crypto.randomBytes(32),a=g.seal("synthetic-refresh-token",key),b=g.seal("synthetic-refresh-token",key);
+ assert.notEqual(a,b);assert.equal(g.unseal(a,key),"synthetic-refresh-token");
+ assert.throws(()=>g.unseal(a,crypto.randomBytes(32)));
+});
+test("callback rejects malformed CSRF state",async()=>{
+ await assert.rejects(g.callback({state:"bad",code:"fake"},{GOOGLE_OAUTH_CLIENT_ID:"id",GOOGLE_OAUTH_CLIENT_SECRET:"secret",GMAIL_TOKEN_ENCRYPTION_KEY:"a".repeat(64),GMAIL_OAUTH_REDIRECT_URI:"https://example.com/api/gmail-oauth/callback"}),/INVALID_OAUTH_CALLBACK/);
+});
+test("Gmail start and sync require operator authentication",async()=>{
+ const handler=createHandler({env:{DEMO_OPERATOR_TOKEN:"synthetic"}});
+ for(const action of ["start","sync"]){
+  const res={status(v){this.code=v;return this;},json(v){this.body=v;return this;},setHeader(){}};
+  await handler({method:"POST",query:{action},headers:{}},res);
+  assert.equal(res.code,401);
+ }
+});

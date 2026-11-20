@@ -2,6 +2,18 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/api/gmail-oauth/callback",
+      "destination": "/api/gmail-oauth?action=callback"
+    },
+    {
+      "source": "/api/gmail-oauth/start",
+      "destination": "/api/gmail-oauth?action=start"
+    },
+    {
+      "source": "/api/gmail-oauth/sync",
+      "destination": "/api/gmail-oauth?action=sync"
+    },
+    {
       "source": "/api/neon-readiness",
       "destination": "/api/neon-service?operation=readiness"
     },
