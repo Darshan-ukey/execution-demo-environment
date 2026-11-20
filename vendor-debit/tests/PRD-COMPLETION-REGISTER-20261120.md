@@ -48,41 +48,41 @@ Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Nod
 | VD-14 | PARTIAL | `core/workflow-runtime.js; workflow-runtime-productivity.test.js` | Canonical durable stage journal not wired to UI |
 | VD-15 | PARTIAL | `core/shared-case-events.js; trace-view.test.js` | Hosted source and model trace not end-to-end |
 | VD-16 | SYNTHETIC_PASS | `core/weighted-productivity.js; workflow-runtime-productivity.test.js` | No actual productivity observations |
-| VD-17 | PARTIAL | `api/agents.js; agent-gateway.test.js` | Live inference and provider budget unavailable |
+| VD-17 | PARTIAL | `api/agents.js; api/model-admin.js; agent-gateway.test.js; agent-admin-candidate.test.js` | OpenRouter key/config and guarded proposals implemented; actual authenticated live inference not yet observed |
 | VD-18 | SYNTHETIC_PASS | `api/workbench.js; browser-journeys` | Synthetic replay and reset only |
 | VD-19 | DEFERRED | `vendor-debit/core/weighted-productivity.js` | P1 vendor performance not live |
 | VD-20 | DEFERRED | `api/model-admin.js` | P1 governed business-rule editing not closed |
-| VD-21 | PARTIAL | `api/case-ledger.js; agent-task-runtime.test.js` | Synthetic persona vs production RBAC |
-| VD-22 | PARTIAL | `api/model-admin.js; agent-gateway.test.js` | Live model fallback unverified |
+| VD-21 | PARTIAL | `api/model-admin.js; api/case-ledger.js; agent-admin-candidate.test.js` | Dedicated admin credential now configured; named-user RBAC and operator identity remain unverified |
+| VD-22 | PARTIAL | `api/model-admin.js; api/agents.js; model-admin.test.js` | Versioned nine-agent model/fallback administration tested; actual provider fallback and spend acceptance pending |
 | VD-23 | PARTIAL | `api/case-ledger.js; core/postgres-case-ledger.js` | ERP/vendor/AP real integrations intentionally deferred |
-| VD-24 | PARTIAL | `api/model-admin.js; model-admin.test.js` | Admin state live consistency and credentials unverified |
+| VD-24 | PARTIAL | `core/workflow-runtime.js; scenarios-e2e.test.js; vendor-debit/scripts/rehearse.cjs` | Direct debit STP and vendor acceptance tested with synthetic S1; persistent production replay and real vendor consent unverified |
 | VD-25 | PARTIAL | `core/workflow-runtime.js; scenarios-e2e.test.js` | All dispute families not live |
 | VD-26 | PARTIAL | `core/communication-index.js; core/postgres-case-ledger.js` | Real Gmail readback blocked on consent |
 | VD-27 | PARTIAL | `api/import-excel.js; api/gmail-oauth.js` | Gmail authorized mailbox not connected |
-| VD-28 | SYNTHETIC_PASS | `core/agent-contracts.js; agent-contracts.test.js` | Runtime tools not all agentic actions |
-| VD-29 | PARTIAL | `core/agent-personas.js; agent-workflow.test.js` | Not nine independently executing live agents |
-| VD-30 | PARTIAL | `core/agent-task-runtime.js; agent-task-runtime.test.js` | Durable cross-agent auto-execution not shown |
-| VD-31 | PARTIAL | `core/agent-task-runtime.js; agent-task-runtime.test.js` | Live human identity and resume pending |
-| VD-32 | PARTIAL | `core/postgres-case-ledger.js; postgres-ledger-contract.test.js` | Multi-task durable case graph not proven |
-| VD-33 | PARTIAL | `core/postgres-case-ledger.js; db/005_synthetic_replay.sql; postgres-synthetic-replay.test.js` | Authenticated synthetic replay now persists journal, but full active workbench/agent projection is not live-integrated |
-| VD-34 | PARTIAL | `core/agent-contracts.js; agent-contracts.test.js` | Role separation and durable retries incomplete |
-| VD-35 | PARTIAL | `core/process-conformance.js; process-conformance-taxonomy.test.js` | Live journal drift monitoring not verified |
+| VD-28 | SYNTHETIC_PASS | `core/agent-contracts.js; agent-contracts.test.js; durable-agent-coordinator.test.js` | Nine bounded versioned contracts tested and enforced for synthetic task execution; extended role/tool integration pending |
+| VD-29 | PARTIAL | `core/agent-personas.js; api/agents.js; agent-workflow.test.js` | Nine executing-advisory personas defined; PRD specialist Debit Preparation, Response Interpreter, Resolution and Quality Monitor remain non-distinct; no all-agent live runs |
+| VD-30 | PARTIAL | `core/durable-agent-coordinator.js; core/agent-task-runtime.js; durable-agent-coordinator.test.js; case-ledger-agent-run.test.js` | Synthetic RUN_AGENT persists task completion or HITL with idempotency; automatic multi-agent downstream scheduling/live browser path pending |
+| VD-31 | PARTIAL | `core/agent-task-runtime.js; core/postgres-case-ledger.js; agent-task-runtime.test.js` | HITL approve/resume tested and journaled; named supervisor identity and live user-to-agent loop pending |
+| VD-32 | PARTIAL | `core/postgres-case-ledger.js; core/durable-agent-coordinator.js; postgres-ledger-contract.test.js` | Durable case snapshot supports multiple tasks, synthetic run and vendor email; cross-workstream parallel graph not end-to-end verified |
+| VD-33 | PARTIAL | `core/postgres-case-ledger.js; core/durable-agent-coordinator.js; db/005_synthetic_replay.sql` | Synthetic workflow replay, agent and human task records now share PostgreSQL events; live client/UI event convergence pending |
+| VD-34 | PARTIAL | `core/agent-contracts.js; api/case-ledger.js; api/model-admin.js; agent-admin-candidate.test.js` | Dedicated model-admin credential and deterministic financial authority enforced; named-user RBAC, permission delegation and live retry proofs pending |
+| VD-35 | PARTIAL | `core/process-conformance.js; api/model-admin.js; agent-admin-candidate.test.js` | Process conformance and per-agent grounding/safety/fallback quality flags tested; continuous live drift monitoring pending |
 | VD-36 | PARTIAL | `api/agent-tasks.js; agent-tasks-api.test.js` | Real named-person worklist/SLAs not complete |
-| VD-37 | PARTIAL | `core/communication-index.js; core/postgres-case-ledger.js` | Unified search across trade and task graph not implemented |
+| VD-37 | PARTIAL | `core/postgres-case-ledger.js; live-ledger-projections.test.js` | Workspace-scoped search now includes cases, business references, Gmail IDs/attachments and task snapshots; live multi-domain search readback pending |
 | VD-38 | PARTIAL | `api/workbench.js; browser-workbench` | Dashboard based on synthetic run projection |
-| VD-39 | PARTIAL | `core/postgres-case-ledger.js; postgres-case-twin.test.js` | Persistent case-event twin query implemented; UI live projection and full financial/timing dimensions still outstanding |
-| VD-40 | PARTIAL | `api/workbench.js; browser-workbench` | Supervisor live case inspection not complete |
+| VD-39 | PARTIAL | `core/postgres-case-ledger.js; postgres-case-twin.test.js; db/005_synthetic_replay.sql` | Source-faithful persisted events/tasks and explicitly synthetic money snapshot available; operator workbench still not on live projection |
+| VD-40 | PARTIAL | `admin/models.html; api/model-admin.js; browser-admin-ai.cjs` | Agent admin revision, prompt quality and audit inspector available; consolidated named-user case supervisor inspector not yet verified |
 | VD-41 | PARTIAL | `core/weighted-productivity.js; browser-workbench` | Durable event-based KPIs not unified |
-| VD-42 | PARTIAL | `api/workbench.js; scenarios-e2e.test.js` | Full versioned output registry not persistent |
+| VD-42 | PARTIAL | `core/postgres-case-ledger.js; postgres-output-registry.test.js; db/005_synthetic_replay.sql` | Versioned synthetic AP output and approved/vendor correspondence registry implemented; live authenticated API/actual post boundaries pending |
 | VD-43 | DEFERRED | `api/excel-template.js; api/workbench.js` | P1 reports and scheduled exports deferred |
-| VD-44 | PARTIAL | `vendor-debit/scripts/rehearse.cjs; scenarios-e2e.test.js` | Ten integrated E2E scenarios not all live |
-| VD-45 | PARTIAL | `vendor-debit/tests/*.test.js; GitHub Actions` | Live security and concurrency negative tests pending |
+| VD-44 | PARTIAL | `vendor-debit/scripts/rehearse.cjs; scenarios-e2e.test.js; durable-agent-coordinator.test.js; unbounded-communications-ledger.test.js` | Ten PRD scenarios mapped to synthetic/component evidence below; ten complete live browser-API-PostgreSQL journeys not yet passed |
+| VD-45 | PARTIAL | `vendor-debit/tests/*.test.js; agent-admin-candidate.test.js; durable-agent-coordinator.test.js; GitHub Actions` | 270/270 tests last verified plus isolated Neon optimistic concurrency PASS; real model failures, physical load and user RBAC negatives still open |
 | VD-46 | DEFERRED | `vendor-debit/demo/workbench.html` | UI redesign frozen by owner |
 | VD-47 | PARTIAL | `PRD-CODE-TRACEABILITY.md; test registry` | Full live acceptance and owner sign-off pending |
 | VD-48 | PARTIAL | `core/communication-index.js; unbounded-communications-ledger.test.js` | Gmail paging added; live mailbox test pending |
 | VD-49 | PARTIAL | `core/postgres-case-ledger.js; db/001_unified_case_ledger.sql` | Case correlation under live concurrency unverified |
-| VD-50 | PARTIAL | `db/001,003,004,005,006; core/postgres-case-ledger.js; core/gmail-oauth.js` | Synthetic replay and draft/approval case audits share ledger; full model/debit/AP live event convergence outstanding |
-| VD-51 | PARTIAL | `unbounded-communications-ledger.test.js; Neon schema` | 1505 mock email cases tested; live soak/restart pending |
+| VD-50 | PARTIAL | `core/postgres-case-ledger.js; core/durable-agent-coordinator.js; core/gmail-oauth.js; postgres-output-registry.test.js` | Shared case ID joins synthetic financial replay, task journal, Gmail draft/approval and output metadata; real mailbox and full live agent workflow pending |
+| VD-51 | PARTIAL | `unbounded-communications-ledger.test.js; db/001_unified_case_ledger.sql; Neon QA transaction evidence` | 1,505 mock incremental messages, 240 batch messages and isolated PostgreSQL config race tested; live 1,500-email load and restart/soak unverified |
 
 ## Workstreams and next measurable gates
 1. **Gmail authorization, owner action**: Set `GMAIL_ALLOWED_MAILBOX` to the exact dummy Gmail address as a production-only Vercel variable and redeploy. Owner visits `https://agenticexeclab.vercel.app/api/gmail-oauth/connect`, completes Google consent, then use session-authenticated inbox sync. Do not paste credentials into chat.
@@ -145,3 +145,32 @@ Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Nod
 ## Admin deployment smoke readback — 20 November 2026
 - Automatic GitHub/Vercel integration produced READY deployment for commit 3342ad70 (versioned model/prompt admin, rollback, nine-agent quality UI). Production custom domain /admin/models.html returned HTTP 200 with expected AI Model Administration HTML. Latest diagnostic flag change and browser fixture repair are later commits and require a new READY deployment.
 - Unauthenticated /api/model-admin was denied HTTP 401, correct fail-closed. Authenticated admin API, live OpenRouter inference, publish/rollback and evaluator write over HTTP remain **NOT TESTED** due absence of authorized admin token in this test harness.
+
+## PRD v1.2 feature-completeness audit — canonical run 2026-11-20
+
+**Conclusion: source implementation is materially advanced, but full P0 acceptance is NOT CLOSED.** All 51 requirement IDs are present exactly once above. The table's statuses remain scoped to their original definitions: 11 synthetic-pass, 36 partial and 4 deferred; no mocked test is mislabeled live acceptance. Corrected the earlier misaligned VD-24 row: VD-24 is **direct debit STP**, not model administration.
+
+### Ten mandatory VD-44 acceptance scenarios — evidence versus actual live coverage
+| Scenario | PRD route | Existing executable evidence | Current proof | Unclosed gate |
+|---|---|---|---|---|
+| A | Vendor-confirmed direct debit STP | `scenarios-e2e.test.js` S1; `rehearse.cjs` S1 | SYNTHETIC_PASS | Real/persisted vendor-accept event through same live case |
+| B | Shortage discrepancy | `scenarios-e2e.test.js` S1 | SYNTHETIC_PASS | Live source/evidence and journal round trip |
+| C | IMEI disagreement → HITL → resume | `scenarios-e2e.test.js` S2; `agent-task-runtime.test.js` | SYNTHETIC_PASS | Named reviewer and persisted browser restart |
+| D | Vendor rejection / request evidence / resubmit | `scenarios-e2e.test.js` S2; `rehearse.cjs` | SYNTHETIC_PASS | Real correspondence authorization/ingestion |
+| E | Partial acceptance | `scenarios-e2e.test.js` S3 | SYNTHETIC_PASS | Persistent open-value exposure and AP output readback |
+| F | Vendor-country rule differences | `rehearse.cjs` P1/R1; `domain-rules.test.js` | SYNTHETIC_PASS | Site-owned effective rules validation |
+| G | Duplicate / missing evidence HOLD | `scenarios-e2e.test.js` S4/S5; `unbounded-communications-ledger.test.js` | SYNTHETIC_PASS | Production case dedupe, review and evidence custody |
+| H | Multi-email same-case correlation | `unbounded-communications-ledger.test.js` (1505, 240) | MEMORY/MOCK_PASS | Live Google OAuth and repeated mailbox sync |
+| I | Agent failure, retry, HITL escalation | `durable-agent-coordinator.test.js`; `case-ledger-agent-run.test.js` | MOCK_POSTGRES_PASS | Authenticated live worker, retry/recovery and provider failure |
+| J | Supervisor trace, output/AP boundary | `scenarios-e2e.test.js`; `postgres-case-twin.test.js`; `postgres-output-registry.test.js` | SYNTHETIC/MOCK_PASS + PG_SCHEMA | Same live case → twin → AP export in browser |
+
+### Execution/testing evidence added in this run
+- **CI:** [run 44762792127](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44762792127) PASS **270 native tests / 0 failures**, seven synthetic lifecycle rehearsals and browser journeys. Later hardening commits are separately verified before promotion; do not infer production deployment from CI.
+- **Real PostgreSQL:** Neon migrations **001–007** present. Isolated `qa_agent_governance` readback linked model config revision, history, run and score. `qa_parallel_20261120`: two simultaneous compare-and-swap updates returned **one winner, zero second writer; revision 1**. `qa_output_20261120`: linked replay/outbox readback returned **NOT_POSTED**, **EXTERNAL_UNCONFIRMED**, **PENDING_APPROVAL**. These are physical SQL QA, not authenticated HTTP/200-user load tests.
+- **Admin:** dedicated `MODEL_ADMIN_TOKEN` was generated securely and configured in Vercel Production (value not disclosed). Test-before-publish candidate prompt/model route, version comparison, reviewer score, quality flag and audited rollback are implemented; live provider inference and authenticated prod admin write/readback still pending.
+- **Durable agent execution:** POST `/api/case-ledger` `RUN_AGENT` works only for persisted synthetic replays, uses the existing task and case event journal, records idempotency, escalates failed/schema-invalid advisory outputs to HITL, never posts financial transactions. Live HTTP journey remains unverified.
+- **Output registry and search:** authenticated case ledger now supports `view=outputs` and `view=twin` with explicit simulated financial provenance; search spans document references and task state. Live API assertions pending.
+- **Release blocker:** latest observed READY Vercel deployment was `4736b184`, older than the new backend/test commits. Explicit production deploy requests previously hit HTTP 402 Hobby daily quota. Require a new READY SHA readback before calling current features live.
+- **External dependencies:** Gmail `GMAIL_ALLOWED_MAILBOX` still absent; OAuth consent and live mailbox intake unperformed; OpenRouter key is present but no verified authenticated live model response; human IAM, regional/vendor policy sign-off, 200-user load, UI freeze and AP/ERP production integrations remain outside this run.
+
+**Ownership and completion verdict:** Source-level verification improved, but the complete PRD **cannot be marked ACCEPTED** until external consent, role identity, browser/HTTP/live PostgreSQL convergence, real model inference and owner UAT pass. The deferred statuses include P1 deliverables and owner-frozen main UI. Never promote these using synthetic or SQL-only evidence.
