@@ -59,6 +59,10 @@ function createHandler({env=process.env,service=gmail}={}){
     if(!operator)return res.status(403).json({error:"OPERATOR_REQUIRED"});
     return res.status(200).json(await service.prepareReply(req.body||{},env));
    }
+   if(route==="approve"&&req.method==="POST"){
+    if(!operator)return res.status(403).json({error:"OPERATOR_REQUIRED"});
+    return res.status(200).json(await service.approveReply(req.body||{},env));
+   }
    if(route==="outbox"&&req.method==="GET"){
     if(!mailboxSession)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
     return res.status(200).json(await service.listOutbox(mailboxSession,env));

@@ -2,6 +2,10 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/api/gmail-oauth/approve",
+      "destination": "/api/gmail-oauth?action=approve"
+    },
+    {
       "source": "/api/gmail-oauth/outbox",
       "destination": "/api/gmail-oauth?action=outbox"
     },

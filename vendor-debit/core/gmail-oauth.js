@@ -101,12 +101,21 @@ async function prepareReply({mailbox,recipient,subject,body,caseId,approvalId},e
  if(!q.rowCount)throw Error("DUPLICATE_APPROVAL_ID");
  return {approvalId,status:"PENDING_APPROVAL",sent:false};
 }
+async function approveReply({approvalId,reviewer,rationale},env=process.env){
+ if(!/^[A-Za-z0-9_-]{8,100}$/.test(approvalId||"")||!/^.{2,100}$/.test(reviewer||"")||!/^.{8,1000}$/.test(rationale||""))throw Error("INVALID_APPROVAL");
+ const workspace=env.VD_WORKSPACE_ID||"demo";
+ const result=await db(env).query(
+  "UPDATE vd_gmail_outbox SET status='APPROVED',approved_by=$3,approval_rationale=$4,approved_at=now(),updated_at=now() WHERE workspace_id=$1 AND approval_id=$2 AND status='PENDING_APPROVAL' RETURNING approval_id,status",
+  [workspace,approvalId,reviewer,rationale]);
+ if(!result.rowCount)throw Error("APPROVAL_NOT_PENDING");
+ return {approvalId,status:"APPROVED",sent:false};
+}
 async function sendApproved({approvalId,approvalRationale,approver,expectedMailbox},env=process.env,fetcher=fetch){
  if(env.GMAIL_OUTBOUND_ENABLED!=="true")throw Error("GMAIL_OUTBOUND_DISABLED");
  if(!/^[A-Za-z0-9_-]{8,100}$/.test(approvalId||"")||!approvalRationale||approvalRationale.length<8||approvalRationale.length>1000||!approver||approver.length>100)throw Error("APPROVAL_REQUIRED");
  const workspace=env.VD_WORKSPACE_ID||"demo";
  if(!expectedMailbox||!validAllowed(env)||expectedMailbox.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error("APPROVER_NOT_AUTHORIZED");
- const q=await db(env).query("UPDATE vd_gmail_outbox SET status='SENDING',updated_at=now() WHERE workspace_id=$1 AND approval_id=$2 AND mailbox=$3 AND status='PENDING_APPROVAL' RETURNING mailbox,recipient,subject,body,case_id",[workspace,approvalId,expectedMailbox.toLowerCase()]);
+ const q=await db(env).query("UPDATE vd_gmail_outbox SET status='SENDING',updated_at=now() WHERE workspace_id=$1 AND approval_id=$2 AND mailbox=$3 AND status='APPROVED' AND approved_at IS NOT NULL RETURNING mailbox,recipient,subject,body,case_id,approved_by,approval_rationale",[workspace,approvalId,expectedMailbox.toLowerCase()]);
  if(!q.rowCount)throw Error("APPROVAL_NOT_PENDING");
  const row=q.rows[0];
  // Once SENDING is recorded, an uncertain network outcome must never be retried automatically.
@@ -120,7 +129,7 @@ async function sendApproved({approvalId,approvalRationale,approver,expectedMailb
   await db(env).query("UPDATE vd_gmail_outbox SET status='SENT',gmail_message_id=$3,updated_at=now() WHERE workspace_id=$1 AND approval_id=$2",[workspace,approvalId,data.id]);
   if(row.case_id){
    try{
-    await db(env).query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'VENDOR_EMAIL_SENT',$3,$4,$5::jsonb) ON CONFLICT(workspace_id,event_key) DO NOTHING",[workspace,row.case_id,approver,workspace+":"+approvalId+":GMAIL_SENT",JSON.stringify({gmailMessageId:data.id,approvalId,approvalRationale:approvalRationale.slice(0,400),financialPost:false})]);
+    await db(env).query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'VENDOR_EMAIL_SENT',$3,$4,$5::jsonb) ON CONFLICT(workspace_id,event_key) DO NOTHING",[workspace,row.case_id,approver,workspace+":"+approvalId+":GMAIL_SENT",JSON.stringify({gmailMessageId:data.id,approvalId,reviewer:row.approved_by,approvalRationale:String(row.approval_rationale||"").slice(0,400),sendConfirmedBy:approver,financialPost:false})]);
    }catch{/* Mail has already been sent; do not allow automatic re-send because of journal failure. */}
   }
   return {approvalId,status:"SENT",gmailMessageId:data.id,approvedBy:approver};
@@ -198,4 +207,4 @@ async function listOutbox(mailbox,env=process.env){
  return {drafts:q.rows,mailbox:mailbox.toLowerCase(),limited:30};
 }
 
-module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox};
+module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply};
