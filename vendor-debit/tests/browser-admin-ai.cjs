@@ -61,7 +61,8 @@ try{
  assert.match(await admin.locator("#versions").innerText(),/qa-ref-2/);
  await admin.locator("#recent details summary").first().click();
  assert.match(await admin.locator("#recent").innerText(),/Synthetic test successful/);
- await admin.screenshot({path:path.join(evidence,"admin-models.png"),fullPage:true});assert.deepEqual(errors,[]);
+ await admin.screenshot({path:path.join(evidence,"admin-models.png"),fullPage:true});
+ if(process.env.CAPTURE_UI_AUDIT==="1"){const raw=(await admin.screenshot({type:"jpeg",quality:47,fullPage:false})).toString("base64");for(let i=0;i<raw.length;i+=4000)console.log("UXAUDIT|admin-models|"+Math.floor(i/4000)+"|"+raw.slice(i,i+4000));}assert.deepEqual(errors,[]);
  outcomes.push({scenario:"ADMIN_MODEL_SWITCH_TEST_HEALTH",status:"PASS",pageErrors:errors});await admin.close();
  const page=await browser.newPage({viewport:{width:1450,height:1000}}),pageErrors=[];
  page.on("pageerror",e=>pageErrors.push(e.message));

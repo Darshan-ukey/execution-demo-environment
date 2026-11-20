@@ -19,7 +19,13 @@ const server=http.createServer((req,res)=>{
   try{if(pathname==="/api/agents"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({mode:"DETERMINISTIC_FALLBACK",reason:"SYNTHETIC_BROWSER_AI_DISABLED",proposal:{summary:"Human review required",findings:[],nextActions:["Review source evidence"]},appliedActions:[],requiresHumanReview:true}));}await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
  });
 });
-async function screenshot(page,name){await page.screenshot({path:path.join(evidence,name+".png"),fullPage:true});}
+async function screenshot(page,name){
+ await page.screenshot({path:path.join(evidence,name+".png"),fullPage:true});
+ if(process.env.CAPTURE_UI_AUDIT==="1"&&["workbench-operations-before","workbench-command-center","workbench-agent-console","workbench-s2-dispute-and-twin","workbench-process-twin","workbench-responsive-mobile"].includes(name)){
+  const raw=(await page.screenshot({type:"jpeg",quality:47,fullPage:false})).toString("base64");
+  for(let i=0;i<raw.length;i+=4000)console.log("UXAUDIT|"+name+"|"+Math.floor(i/4000)+"|"+raw.slice(i,i+4000));
+ }
+}
 async function activeStatus(page,text){await page.waitForFunction(t=>document.querySelector("#caseDetail .status-chip")?.textContent.includes(t),text);}
 async function choose(page,key){await page.locator('[data-case="'+key+'"]').click();}
 async function approve(page){

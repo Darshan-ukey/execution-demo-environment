@@ -49,8 +49,12 @@ jobs:
         run: node vendor-debit/tests/browser-journeys.cjs
       - name: Execute Admin + AI + routing Chromium journeys
         run: node vendor-debit/tests/browser-admin-ai.cjs
+        env:
+          CAPTURE_UI_AUDIT: '1'
       - name: Execute process-first workspace Chromium journeys
         run: node vendor-debit/tests/browser-workbench.cjs
+        env:
+          CAPTURE_UI_AUDIT: '1'
       - name: Execute communications and agent-handoff Chromium journeys
         run: node vendor-debit/tests/browser-communication-and-handoff.cjs
       - name: Upload browser evidence
