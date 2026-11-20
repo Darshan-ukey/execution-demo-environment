@@ -59,6 +59,7 @@ try{
  await admin.locator("#diagnostics").click();
  await admin.waitForFunction(()=>document.querySelector("#quality")?.textContent.includes("NEEDS_REVIEW"));
  assert.match(await admin.locator("#versions").innerText(),/qa-ref-2/);
+ await admin.locator("#recent details summary").first().click();
  assert.match(await admin.locator("#recent").innerText(),/Synthetic test successful/);
  await admin.screenshot({path:path.join(evidence,"admin-models.png"),fullPage:true});assert.deepEqual(errors,[]);
  outcomes.push({scenario:"ADMIN_MODEL_SWITCH_TEST_HEALTH",status:"PASS",pageErrors:errors});await admin.close();
