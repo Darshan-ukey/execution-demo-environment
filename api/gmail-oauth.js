@@ -2,30 +2,72 @@
 const crypto=require("node:crypto");
 const gmail=require("../vendor-debit/core/gmail-oauth");
 const {authorized}=require("./case-ledger");
+
+function makeSession(mailbox,env){
+ const key=gmail.config(env).key;
+ const payload=JSON.stringify({mailbox:mailbox.toLowerCase(),until:Date.now()+3600000,workspace:env.VD_WORKSPACE_ID||"demo"});
+ return gmail.seal(payload,key);
+}
+function sessionMailbox(req,env){
+ const item=String(req.headers?.cookie||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("vd_gmail_session="));
+ if(!item)return null;
+ try{
+  const obj=JSON.parse(gmail.unseal(decodeURIComponent(item.slice("vd_gmail_session=".length)),gmail.config(env).key));
+  if(obj.workspace!==(env.VD_WORKSPACE_ID||"demo")||obj.until<Date.now()||obj.mailbox!==env.GMAIL_ALLOWED_MAILBOX?.toLowerCase())return null;
+  return obj.mailbox;
+ }catch{return null;}
+}
+function sameOrigin(req,env){
+ return String(req.headers?.origin||"")===new URL(env.GMAIL_OAUTH_REDIRECT_URI).origin;
+}
+
 function createHandler({env=process.env,service=gmail}={}){
  return async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
   res.setHeader("X-Content-Type-Options","nosniff");
   res.setHeader("Referrer-Policy","no-referrer");
   const route=String(req.query?.action||"");
+  if(route==="connect"){
+   if(req.method!=="GET")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
+   if(!service.validAllowed(env))return res.status(503).json({error:"GMAIL_ALLOWED_MAILBOX_NOT_CONFIGURED"});
+   try{
+    const url=await service.start(env);
+    res.status(303);res.setHeader("Location",url);return res.end();
+   }catch{return res.status(503).json({error:"GMAIL_CONNECT_UNAVAILABLE"});}
+  }
   if(route==="callback"){
    if(req.method!=="GET")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
    if(req.query?.error)return res.status(400).send("Gmail authorization was declined.");
    try{
     const out=await service.callback(req.query,env);
+    res.setHeader("Set-Cookie","vd_gmail_session="+encodeURIComponent(makeSession(out.mailbox,env))+"; HttpOnly; Secure; SameSite=Lax; Path=/api/gmail-oauth; Max-Age=3600");
     res.setHeader("Content-Type","text/html; charset=utf-8");
     return res.status(200).send("<!doctype html><title>Gmail connected</title><p>Gmail connected successfully. You may close this tab.</p>");
    }catch{return res.status(400).json({error:"GMAIL_OAUTH_CALLBACK_FAILED"});}
   }
-  if(!authorized(req,env.DEMO_OPERATOR_TOKEN))return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
+  const operator=authorized(req,env.DEMO_OPERATOR_TOKEN);
+  const mailboxSession=sessionMailbox(req,env);
+  if(!operator&&!mailboxSession)return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
+  if(!operator&&req.method==="POST"&&!sameOrigin(req,env))return res.status(403).json({error:"SAME_ORIGIN_REQUIRED"});
   try{
-   if(route==="status"&&req.method==="GET")return res.status(200).json(await service.status(env));
-   if(route==="prepare"&&req.method==="POST")return res.status(200).json(await service.prepareReply(req.body||{},env));
-   if(route==="send"&&req.method==="POST")return res.status(200).json(await service.sendApproved(req.body||{},env));
-   if(route==="start"&&req.method==="POST")return res.status(200).json({authorizationUrl:await service.start(env)});
+   if(route==="status"&&req.method==="GET"){
+    const data=await service.status(env);
+    if(!operator)return res.status(200).json({connected:data.mailboxes.some(x=>x.mailbox===mailboxSession),mailbox:mailboxSession});
+    return res.status(200).json(data);
+   }
+   if(route==="prepare"&&req.method==="POST"){
+    if(!operator)return res.status(403).json({error:"OPERATOR_REQUIRED"});
+    return res.status(200).json(await service.prepareReply(req.body||{},env));
+   }
+   if(route==="send"&&req.method==="POST")return res.status(403).json({error:"ROLE_SEPARATED_APPROVAL_NOT_YET_ENABLED"});
+   if(route==="start"&&req.method==="POST"){
+    if(!operator)return res.status(403).json({error:"OPERATOR_REQUIRED"});
+    return res.status(200).json({authorizationUrl:await service.start(env)});
+   }
    if(route==="sync"&&req.method==="POST"){
     const mailbox=String(req.body?.mailbox||"");
     if(!/^\S+@\S+\.\S+$/.test(mailbox)||mailbox.length>254)return res.status(422).json({error:"INVALID_MAILBOX"});
+    if(!operator&&mailbox.toLowerCase()!==mailboxSession)return res.status(403).json({error:"MAILBOX_SESSION_MISMATCH"});
     return res.status(200).json(await service.sync(mailbox,{max:req.body?.max},env));
    }
    return res.status(405).json({error:"METHOD_NOT_ALLOWED"});

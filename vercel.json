@@ -2,6 +2,10 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/api/gmail-oauth/connect",
+      "destination": "/api/gmail-oauth?action=connect"
+    },
+    {
       "source": "/api/gmail-oauth/status",
       "destination": "/api/gmail-oauth?action=status"
     },
