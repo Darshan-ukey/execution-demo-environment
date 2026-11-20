@@ -4,6 +4,7 @@ const fs=require("node:fs"),path=require("node:path"),assert=require("node:asser
 const api=require("../../api/workbench"),agent=require("../../api/agents"),excel=require("../../api/import-excel"),template=require("../../api/excel-template");
 const evidence=path.resolve("vendor-debit/tests/browser-evidence");fs.mkdirSync(evidence,{recursive:true});
 process.env.AI_ENABLED="false";
+process.env.DEMO_OPERATOR_TOKEN="SYNTHETIC_BROWSER_TEST_ONLY";
 const allowed=new Map([["/",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.html",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.css",path.resolve("vendor-debit/demo/workbench.css")],["/vendor-debit/demo/workbench.js",path.resolve("vendor-debit/demo/workbench.js")]]);
 function handleAPI(fn,req,res,body){
  const view={setHeader:(k,v)=>res.setHeader(k,v),status(n){res.statusCode=n;return this;},json(v){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));return this;},end(v){res.end(v);return this;}};
@@ -15,7 +16,7 @@ const server=http.createServer((req,res)=>{
  if(!["/api/workbench","/api/agents","/api/import-excel","/api/excel-template"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
  const chunks=[];req.on("data",c=>chunks.push(c));req.on("end",async()=>{
   let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8")||"{}");}catch{res.writeHead(400);return res.end("Bad JSON");}
-  try{await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
+  try{if(pathname==="/api/agents")req.headers.authorization="Bearer "+process.env.DEMO_OPERATOR_TOKEN;await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
  });
 });
 async function screenshot(page,name){await page.screenshot({path:path.join(evidence,name+".png"),fullPage:true});}
