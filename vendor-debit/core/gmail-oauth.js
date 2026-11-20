@@ -124,9 +124,50 @@ async function sendApproved({approvalId,approvalRationale,approver},env=process.
  }
 }
 
-async function sync(mailbox,{max=10}={},env=process.env,fetcher=fetch){
+
+/** Gmail attachment bytes are transient; only source metadata and content hash enter the case journal. */
+async function attachments(payload,messageId,token,fetcher=fetch){
+ const parts=[];
+ function visit(p){
+  if(!p||parts.length>8)return;
+  if(p.filename)parts.push(p);
+  for(const child of p.parts||[])visit(child);
+ }
+ visit(payload);
+ const metas=[],textFragments=[];
+ for(const p of parts.slice(0,3)){
+  const filename=String(p.filename||"").slice(0,160),size=Number(p.body?.size)||0;
+  if(!Number.isSafeInteger(size)||size<0||size>1000000)continue;
+  const id=hash(String(messageId)+":"+String(p.body?.attachmentId||filename)).slice(0,32);
+  const supported=/\.(xlsx|csv)$/i.test(filename);
+  let status=supported?"HASHED":"UNSUPPORTED",digest=null;
+  if(supported){
+   try{
+    const data=p.body?.data||(await gmailGet("messages/"+encodeURIComponent(messageId)+"/attachments/"+encodeURIComponent(p.body?.attachmentId||""),token,fetcher)).data;
+    if(!data||data.length>1400000)throw Error("ATTACHMENT_TOO_LARGE");
+    const bytes=Buffer.from(data,"base64url");
+    if(bytes.length>1000000)throw Error("ATTACHMENT_TOO_LARGE");
+    digest=hash(bytes);status="HASHED";
+    if(/\.csv$/i.test(filename))textFragments.push(bytes.toString("utf8").slice(0,5000));
+    if(/\.xlsx$/i.test(filename)){
+     try{
+      const batch=await require("../../api/import-excel").parse(bytes.toString("base64"));
+      textFragments.push((batch.documents||[]).map(d=>d.type+" "+d.ref).join("\n").slice(0,4000));
+     }catch{/* Preserve hash/provenance; spreadsheet stays unverified and case remains on hold. */}
+    }
+   }catch{status="UNSUPPORTED";digest=null;}
+  }
+  metas.push({id,name:filename,mime:String(p.mimeType||"application/octet-stream").slice(0,100),size,hash:digest,status});
+ }
+ return {metadata:metas,referenceText:textFragments.join("\n").slice(0,8000),overLimit:parts.length>3};
+}
+
+async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fetch){
  const token=await access(mailbox,env,fetcher);
- const page=await gmailGet("messages?"+new URLSearchParams({maxResults:String(Math.min(Math.max(Number(max)||10,1),20)),q:"in:inbox"}),token,fetcher);
+ if(pageToken&&(typeof pageToken!=="string"||pageToken.length>2048||!/^[A-Za-z0-9_+=\/-]+$/.test(pageToken)))throw Error("INVALID_GMAIL_PAGE_TOKEN");
+ const params=new URLSearchParams({maxResults:String(Math.min(Math.max(Number(max)||10,1),20)),q:"in:inbox"});
+ if(pageToken)params.set("pageToken",pageToken);
+ const page=await gmailGet("messages?"+params,token,fetcher);
  const {PostgresCaseLedger}=require("./postgres-case-ledger");
  const store=new PostgresCaseLedger(db(env),{workspaceId:env.VD_WORKSPACE_ID||"demo"});
  const results=[];
@@ -137,9 +178,10 @@ async function sync(mailbox,{max=10}={},env=process.env,fetcher=fetch){
   const vendor=from.slice(0,120);
   const subject=String(h.subject||"Vendor correspondence").slice(0,300);
   if(!body){results.push({messageId:m.id,status:"SKIPPED_NO_PLAIN_TEXT"});continue;}
-  const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),refs:references(subject,body)};
+  const evidence=await attachments(m.payload,m.id,token,fetcher);
+  const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),refs:references(subject,body+"\n"+evidence.referenceText),attachments:evidence.metadata};
   try{results.push(await store.ingestMessage(raw));}catch{results.push({messageId:m.id,status:"REVIEW_REQUIRED"});}
  }
- return {processed:results.length,results,mailbox,mode:"INBOUND_ONLY",sent:0};
+ return {processed:results.length,results,nextPageToken:page.nextPageToken||null,mailbox,mode:"INBOUND_ONLY",sent:0};
 }
-module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed};
+module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments};

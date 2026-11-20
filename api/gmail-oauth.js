@@ -68,7 +68,7 @@ function createHandler({env=process.env,service=gmail}={}){
     const mailbox=String(req.body?.mailbox||"");
     if(!/^\S+@\S+\.\S+$/.test(mailbox)||mailbox.length>254)return res.status(422).json({error:"INVALID_MAILBOX"});
     if(!operator&&mailbox.toLowerCase()!==mailboxSession)return res.status(403).json({error:"MAILBOX_SESSION_MISMATCH"});
-    return res.status(200).json(await service.sync(mailbox,{max:req.body?.max},env));
+    return res.status(200).json(await service.sync(mailbox,{max:req.body?.max,pageToken:req.body?.pageToken},env));
    }
    return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
   }catch{return res.status(503).json({error:"GMAIL_INTEGRATION_UNAVAILABLE"});}
