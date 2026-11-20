@@ -35,3 +35,10 @@ test("unknown persona and missing idempotency key are rejected",async()=>{
  await assert.rejects(run({caseId:"VD-DEMO-01",agentId:"unknown",runKey:"replay00004"},{...f,invoke:async()=>({})}),/UNKNOWN_AGENT/);
  await assert.rejects(run({caseId:"VD-DEMO-01",agentId:"intake",runKey:"x"},{...f,invoke:async()=>({})}),/INVALID_AGENT_RUN/);
 });
+
+test("schema-invalid model advice is captured as human-review task, not executed",async()=>{
+ const f=fixture();
+ const r=await run({caseId:"VD-DEMO-01",agentId:"intake",runKey:"replay00005"},{...f,invoke:async()=>({mode:"AI_PROPOSAL",proposal:{summary:"Invalid",findings:"not-array",nextActions:[]},appliedActions:[]})});
+ assert.equal(r.state,"WAIT_HUMAN");assert.equal(r.reason,"AGENT_OUTPUT_SCHEMA_INVALID");
+ assert.deepEqual(f.events.map(x=>x.type),["PROPOSE","ESCALATE"]);
+});

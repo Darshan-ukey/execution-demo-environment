@@ -31,9 +31,12 @@ async function run({caseId,agentId,runKey},{ledger,invoke,workbench=require("../
   return {caseId,taskId,state:"WAIT_HUMAN",reason:advice?.reason||"UNSAFE_AGENT_PROPOSAL",version:decision.version,invoked:true,persistence:"POSTGRES",financialWrites:false};
  }
  const proposal=advice.proposal;
- if(typeof proposal.summary!=="string"||!Array.isArray(proposal.findings)||!Array.isArray(proposal.nextActions))
-  throw Error("AGENT_OUTPUT_SCHEMA_INVALID");
- validateProposal({summary:proposal.summary,findings:proposal.findings,nextActions:proposal.nextActions,evidenceRefs:refs,uncertainty:"Human validation required"});
+ try{
+  validateProposal({summary:proposal.summary,findings:proposal.findings,nextActions:proposal.nextActions,evidenceRefs:refs,uncertainty:"Human validation required"});
+ }catch{
+  const decision=await ledger.executeTask(caseId,{type:"ESCALATE",key:runKey+":HITL",taskId,agentId,actor:agentId,reason:"AGENT_OUTPUT_SCHEMA_INVALID"});
+  return {caseId,taskId,state:"WAIT_HUMAN",reason:"AGENT_OUTPUT_SCHEMA_INVALID",version:decision.version,invoked:true,persistence:"POSTGRES",financialWrites:false};
+ }
  const output={summary:proposal.summary.slice(0,2000),findings:proposal.findings.slice(0,12),nextActions:proposal.nextActions.slice(0,12),sourceRefs:refs,provider:advice.provider||null,model:advice.model||null,runId:advice.runId||null,requiresHumanReview:true,financialAuthority:"NONE",synthetic:true};
  const next=await ledger.executeTask(caseId,{type:"COMPLETE",key:runKey+":COMPLETE",taskId,agentId,actor:agentId,output});
  return {caseId,taskId,state:"COMPLETED",version:next.version,result:output,invoked:true,persistence:"POSTGRES",financialWrites:false};
