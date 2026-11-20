@@ -22,7 +22,7 @@ Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Nod
 **Dependency for next owner action:** Add the exact demo mailbox as a production-only encrypted `GMAIL_ALLOWED_MAILBOX` variable in Vercel, redeploy, and personally consent at `https://agenticexeclab.vercel.app/api/gmail-oauth/connect`. Never paste Gmail OAuth secrets, mailbox tokens, operator token or any email contents into chat. After consent, run live inbox sync and approved response tests. Keep `GMAIL_OUTBOUND_ENABLED` disabled until sending is explicitly authorized, reviewed, and tested. More extensive pilot acceptance still needs named-user RBAC, evidence-accurate E2E convergence, concurrency/restart, and site-owned vendor rules.
 
 ## Current observed live evidence
-- PostgreSQL production branch `br-crimson-snow-bdxe207i`: migrations 001, 002, 003, 004 and 005 applied; application role successfully read existing Gmail and attachment tables, zero connected Gmail accounts and zero indexed Gmail messages at the checkpoint.
+- PostgreSQL production branch `br-crimson-snow-bdxe207i`: migrations 001, 002, 003, 004, 005 and 006 applied; application role successfully read existing Gmail and attachment tables, zero connected Gmail accounts and zero indexed Gmail messages at the checkpoint.
 - Vercel `agenticexeclab.vercel.app` previously returned HTTP 200 for homepage and read-only deep database health. Production deployment of the current code is separately monitored; source CI pass never implies a live redeployment.
 - GitHub Actions [44726334274](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44726334274) PASSED the Gmail attachment/pagination source increment. [44725917302](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44725917302) PASSED the intake-hold source increment. Earlier [44725422338](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44725422338) FAILED a historical fixture missing the required allowlisted mailbox; test fixture corrected with subsequent PASS. Preserve this historical failure.
 - Live Gmail read, consent, vendor response sending, user identity validation and agent-to-financial-output integration **have not passed**. The live send feature requires `GMAIL_OUTBOUND_ENABLED=true` and authorized browser consent; leave disabled until an explicit approved vendor email scenario is accepted.
@@ -37,7 +37,7 @@ Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Nod
 | VD-03 | SYNTHETIC_PASS | `core/debit-triggers.js; case-engine.test.js` | 4 executable triggers not all taxonomy families |
 | VD-04 | SYNTHETIC_PASS | `core/domain-rules.js; domain-rules.test.js` | Policies synthetic and not site-confirmed |
 | VD-05 | SYNTHETIC_PASS | `core/workflow-runtime.js; scenarios-e2e.test.js` | Debit issuance MOCK only |
-| VD-06 | PARTIAL | `core/workflow-runtime.js; core/gmail-oauth.js` | Real Gmail send not authorized or accepted |
+| VD-06 | PARTIAL | `core/gmail-oauth.js; db/004_gmail_approval.sql; db/006_gmail_case_audit.sql` | Explicit operator approval and atomic Gmail draft/approval audit implemented; real Gmail send still disabled and unverified |
 | VD-07 | SYNTHETIC_PASS | `core/domain-rules.js; scenarios-e2e.test.js` | IMEI policies synthetic |
 | VD-08 | SYNTHETIC_PASS | `core/workflow-runtime.js; scenarios-e2e.test.js` | Resolution externally simulated |
 | VD-09 | PARTIAL | `core/agent-task-runtime.js; agent-task-runtime.test.js` | No production named reviewer RBAC |
@@ -64,13 +64,13 @@ Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Nod
 | VD-30 | PARTIAL | `core/agent-task-runtime.js; agent-task-runtime.test.js` | Durable cross-agent auto-execution not shown |
 | VD-31 | PARTIAL | `core/agent-task-runtime.js; agent-task-runtime.test.js` | Live human identity and resume pending |
 | VD-32 | PARTIAL | `core/postgres-case-ledger.js; postgres-ledger-contract.test.js` | Multi-task durable case graph not proven |
-| VD-33 | PARTIAL | `core/postgres-case-ledger.js; db/001_unified_case_ledger.sql` | Workflow debit events are still stateless demo |
+| VD-33 | PARTIAL | `core/postgres-case-ledger.js; db/005_synthetic_replay.sql; postgres-synthetic-replay.test.js` | Authenticated synthetic replay now persists journal, but full active workbench/agent projection is not live-integrated |
 | VD-34 | PARTIAL | `core/agent-contracts.js; agent-contracts.test.js` | Role separation and durable retries incomplete |
 | VD-35 | PARTIAL | `core/process-conformance.js; process-conformance-taxonomy.test.js` | Live journal drift monitoring not verified |
 | VD-36 | PARTIAL | `api/agent-tasks.js; agent-tasks-api.test.js` | Real named-person worklist/SLAs not complete |
 | VD-37 | PARTIAL | `core/communication-index.js; core/postgres-case-ledger.js` | Unified search across trade and task graph not implemented |
 | VD-38 | PARTIAL | `api/workbench.js; browser-workbench` | Dashboard based on synthetic run projection |
-| VD-39 | PARTIAL | `core/shared-case-events.js; browser-workbench` | Persistent cross-channel twin not live |
+| VD-39 | PARTIAL | `core/postgres-case-ledger.js; postgres-case-twin.test.js` | Persistent case-event twin query implemented; UI live projection and full financial/timing dimensions still outstanding |
 | VD-40 | PARTIAL | `api/workbench.js; browser-workbench` | Supervisor live case inspection not complete |
 | VD-41 | PARTIAL | `core/weighted-productivity.js; browser-workbench` | Durable event-based KPIs not unified |
 | VD-42 | PARTIAL | `api/workbench.js; scenarios-e2e.test.js` | Full versioned output registry not persistent |
@@ -81,7 +81,7 @@ Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Nod
 | VD-47 | PARTIAL | `PRD-CODE-TRACEABILITY.md; test registry` | Full live acceptance and owner sign-off pending |
 | VD-48 | PARTIAL | `core/communication-index.js; unbounded-communications-ledger.test.js` | Gmail paging added; live mailbox test pending |
 | VD-49 | PARTIAL | `core/postgres-case-ledger.js; db/001_unified_case_ledger.sql` | Case correlation under live concurrency unverified |
-| VD-50 | PARTIAL | `core/postgres-case-ledger.js; db/003_gmail_attachment_intake.sql` | Debit stage and agent logs not fully in same ledger |
+| VD-50 | PARTIAL | `db/001,003,004,005,006; core/postgres-case-ledger.js; core/gmail-oauth.js` | Synthetic replay and draft/approval case audits share ledger; full model/debit/AP live event convergence outstanding |
 | VD-51 | PARTIAL | `unbounded-communications-ledger.test.js; Neon schema` | 1505 mock email cases tested; live soak/restart pending |
 
 ## Workstreams and next measurable gates
@@ -90,6 +90,15 @@ Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Nod
 3. **Execution convergence**: Connect debit action events and agent/HITL tasks to the same canonical PostgreSQL journal; align work queue, case, twin, financial values and AP output readbacks. Current demo workbench is intentionally session-scoped.
 4. **Security and readiness**: Separate roles and protected send approval, reliable audit after sending, live provider execution and fallback, real concurrency/restart and permissions. These gates are NOT met by CI mocks.
 5. **Site validation and demonstration**: Confirm unknown Ingram rules/ownership, owner acceptance and non-production data only. No unsupported 200-user scale, OEM policies or 52% measured benefit claims.
+
+
+## Final additive-backend and QA readback — 20 November 2026
+- Gmail drafting and approval now run inside a single PostgreSQL transaction and append `GMAIL_REPLY_PREPARED` and `GMAIL_REPLY_APPROVED` to the same workspace/case event journal. A real, workspace-scoped `caseId` is mandatory. Approval still uses the temporary operator-token credential, not a production named-user IAM/RBAC claim. No mail has been sent.
+- Migration `006_gmail_case_audit.sql` passed isolated migration validation and was applied to production. Independent Neon restricted-role readback verified `case_id` NOT NULL and the composite FK `(workspace_id,case_id) → vd_cases`. Preflight outbox count was **zero**, avoiding backfill ambiguity.
+- [GitHub Actions 44738209143](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44738209143) and [44738304073](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44738304073): **240 / 240 native tests PASS; 0 FAIL**. Static asset copy gate reports 11 browser assets. Browser and synthetic rehearsal workflow gates passed. No public Gmail send or live API replay was exercised by these synthetic tests.
+- Independent Neon physical QA: a **synthetic `qa_20261120` workspace** was used to transactionally create a case, replay snapshot and audit event using `vd_demo_runtime`. An independent later `SELECT` confirmed one replay, one linked event and no financial posting. Production demo workspace `demo` is not polluted by this sample. This verifies physical schema persistence, not the HTTP `SYNTHETIC_REPLAY` path or multi-worker conflict.
+- Vercel production deployment API returned **402 `api-deployments-free-per-day`** on attempt to release the latest implementation. Last observed READY deployment served commit `cf83b415`. Do not claim the later features are accessible in production until a new READY deployment and HTTP readback.
+- **External blockers unchanged:** `GMAIL_ALLOWED_MAILBOX` production variable not configured; Google mailbox owner has not granted consent; zero authorized Gmail connections; zero Gmail-ingested messages; Gmail outbound flag disabled; no live LLM credential or model invocation accepted; no named-user supervisor RBAC; site policy and 200-user load/UAT not validated. UI overhaul deferred. The table remains 51/51 enumerated with no artificial upgrades to VERIFIED.
 
 ## Counts
 - SYNTHETIC_PASS: 11
