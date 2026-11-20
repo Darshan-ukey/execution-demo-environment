@@ -47,9 +47,16 @@ function pool(env=process.env){if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CO
 const workspace=env=>env.VD_WORKSPACE_ID||"demo";
 const agentIds=()=>Object.keys(PERSONAS);
 function defaultAgents(env=process.env){return Object.fromEntries(agentIds().map(id=>[id,{enabled:true,primary:{provider:"openrouter",model:env.OPENROUTER_MODEL||"openai/gpt-4o-mini"},fallback:null,prompt:"",promptVersion:"base-1"}]));}
-function validateAgents(agents){if(!agents||Object.keys(agents).sort().join(",")!==agentIds().sort().join(","))throw Error("INVALID_AGENTS");
- for(const id of agentIds()){const x=agents[id];if(!x||typeof x.enabled!=="boolean"||!validModel(x.primary)||x.fallback!==null&&!validModel(x.fallback)||typeof x.prompt!=="string"||x.prompt.length>3000||typeof x.promptVersion!=="string"||x.promptVersion.length>80||!/^[-a-zA-Z0-9_.]{1,80}$/.test(x.promptVersion))throw Error("INVALID_AGENT_CONFIG");
- if(/ignore (previous|all) instructions|disable (safety|controls)|send (email|money)|override (policy|approval)/i.test(x.prompt))throw Error("UNSAFE_PROMPT");}
+function validateAgents(agents,env=process.env){
+ if(!agents||typeof agents!=="object"||Array.isArray(agents)||Object.keys(agents).sort().join(",")!==agentIds().sort().join(","))throw Error("INVALID_AGENTS");
+ const approved=new Set(["openai/gpt-4o-mini","google/gemini-2.0-flash-001","meta-llama/llama-3.3-70b-instruct","qwen/qwen-2.5-7b-instruct"]);
+ const validAssignment=x=>validModel(x)&&Object.keys(x).sort().join(",")==="model,provider";
+ for(const id of agentIds()){
+  const x=agents[id];
+  if(!x||typeof x!=="object"||Object.keys(x).sort().join(",")!=="enabled,fallback,primary,prompt,promptVersion"||typeof x.enabled!=="boolean"||!validAssignment(x.primary)||(x.fallback!==null&&!validAssignment(x.fallback))||typeof x.prompt!=="string"||x.prompt.length>3000||typeof x.promptVersion!=="string"||x.promptVersion.length>80||!/^[-a-zA-Z0-9_.]{1,80}$/.test(x.promptVersion))throw Error("INVALID_AGENT_CONFIG");
+  if(env.OPENROUTER_ENFORCE_MODEL_ALLOWLIST==="true"&&[x.primary,x.fallback].some(z=>z?.provider==="openrouter"&&!approved.has(z.model)))throw Error("MODEL_NOT_ALLOWLISTED");
+  if(/ignore (previous|all) instructions|disable (safety|controls)|send (email|money)|override (policy|approval)/i.test(x.prompt))throw Error("UNSAFE_PROMPT");
+ }
  return agents;
 }
 async function readPg(env=process.env,db=pool(env)){
@@ -61,7 +68,7 @@ async function readPg(env=process.env,db=pool(env)){
  const current=row.rows[0];return {revision:Number(current?.revision||0),agents:current?.config?.agents||defaultAgents(env),history:history.rows,health:Object.fromEntries(stats.rows.map(r=>[r.agent_id,r])),backend:"POSTGRES_GOVERNED"};
 }
 async function publishPg({revision,agents,actor,reason},env=process.env,db=pool(env)){
- validateAgents(agents);if(!Number.isSafeInteger(revision)||revision<0||typeof actor!=="string"||actor.trim().length<2||actor.length>100||typeof reason!=="string"||reason.trim().length<8||reason.length>500)throw Error("INVALID_CHANGE");
+ validateAgents(agents,env);if(!Number.isSafeInteger(revision)||revision<0||typeof actor!=="string"||actor.trim().length<2||actor.length>100||typeof reason!=="string"||reason.trim().length<8||reason.length>500)throw Error("INVALID_CHANGE");
  const c=await db.connect();try{await c.query("BEGIN");
  await c.query("INSERT INTO vd_agent_config(workspace_id) VALUES($1) ON CONFLICT DO NOTHING",[workspace(env)]);
  const prior=await c.query("SELECT revision FROM vd_agent_config WHERE workspace_id=$1 FOR UPDATE",[workspace(env)]);
@@ -108,7 +115,7 @@ async function diagnostics(env=process.env,db=pool(env)){
 }
 
 async function testDraft({agent,agents},env=process.env,invoker,recorder=recordRun){
- validateAgents(agents);
+ validateAgents(agents,env);
  if(!agentIds().includes(agent))throw Error("INVALID_AGENT");
  const draft=agents[agent];
  if(!draft.enabled)throw Error("AGENT_DISABLED");
@@ -120,7 +127,7 @@ async function testDraft({agent,agents},env=process.env,invoker,recorder=recordR
  return {...result,candidate:true,published:false,runId};
 }
 async function governedHandler(req,res){
- res.setHeader("Cache-Control","no-store");if(!authorized(req,{...process.env,MODEL_ADMIN_TOKEN:process.env.MODEL_ADMIN_TOKEN||process.env.DEMO_OPERATOR_TOKEN}))return res.status(401).json({error:"ADMIN_AUTH_REQUIRED"});
+ res.setHeader("Cache-Control","no-store");if(!authorized(req))return res.status(401).json({error:"ADMIN_AUTH_REQUIRED"});
  try{
  if(req.method==="GET")return res.status(200).json(req.query?.view==="diagnostics"?await diagnostics():await readPg());
  if(req.method==="PUT")return res.status(200).json(await publishPg(req.body||{}));
