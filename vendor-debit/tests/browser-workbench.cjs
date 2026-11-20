@@ -48,7 +48,7 @@ async function action(page,code,reason){
   assert.match(await page.locator("#app").innerText(),/Human decision queue/);
   assert.match(await page.locator("#app").innerText(),/Live case orchestration board/);
   await screenshot(page,"workbench-command-center");
-  await page.locator('[data-nav="operations"]').click();
+  await page.locator('.main-nav [data-nav="operations"]').click();
   outcomes.push({scenario:"EVENT_BACKED_COMMAND_CENTER",status:"PASS"});
   // Agent console: named specialist can be requested, but AI-disabled fallback has no financial effects.
   await page.locator('#caseDetail [data-tab="agent"]').click();
