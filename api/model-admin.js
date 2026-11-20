@@ -71,8 +71,12 @@ async function publishPg({revision,agents,actor,reason},env=process.env,db=pool(
  validateAgents(agents,env);if(!Number.isSafeInteger(revision)||revision<0||typeof actor!=="string"||actor.trim().length<2||actor.length>100||typeof reason!=="string"||reason.trim().length<8||reason.length>500)throw Error("INVALID_CHANGE");
  const c=await db.connect();try{await c.query("BEGIN");
  await c.query("INSERT INTO vd_agent_config(workspace_id) VALUES($1) ON CONFLICT DO NOTHING",[workspace(env)]);
- const prior=await c.query("SELECT revision FROM vd_agent_config WHERE workspace_id=$1 FOR UPDATE",[workspace(env)]);
+ const prior=await c.query("SELECT revision,config FROM vd_agent_config WHERE workspace_id=$1 FOR UPDATE",[workspace(env)]);
  if(Number(prior.rows[0].revision)!==revision)throw Error("REVISION_CONFLICT");
+ const oldAgents=prior.rows[0].config?.agents||defaultAgents(env);
+ for(const id of agentIds()){
+  if(agents[id].prompt!==oldAgents[id]?.prompt&&agents[id].promptVersion===oldAgents[id]?.promptVersion&&!String(reason).startsWith("Rollback to revision "))throw Error("PROMPT_VERSION_REQUIRED");
+ }
  const next=revision+1;
  await c.query("UPDATE vd_agent_config SET revision=$2,config=$3::jsonb,updated_at=now() WHERE workspace_id=$1",[workspace(env),next,JSON.stringify({agents})]);
  await c.query("INSERT INTO vd_agent_config_history(workspace_id,revision,actor,reason,config) VALUES($1,$2,$3,$4,$5::jsonb)",[workspace(env),next,actor.trim(),reason.trim(),JSON.stringify({agents})]);
@@ -141,7 +145,7 @@ async function governedHandler(req,res){
  return res.status(200).json(result);
  }
  return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
- }catch(e){return res.status(e.message==="REVISION_CONFLICT"?409:/^INVALID|^UNSAFE/.test(e.message)?400:e.message==="RUN_NOT_FOUND_OR_ALREADY_EVALUATED"?409:503).json({error:e.message});}
+ }catch(e){return res.status(e.message==="REVISION_CONFLICT"?409:/^INVALID|^UNSAFE/.test(e.message)?400:e.message==="RUN_NOT_FOUND_OR_ALREADY_EVALUATED"?409:e.message==="PROMPT_VERSION_REQUIRED"?400:503).json({error:e.message});}
 }
 module.exports=governedHandler;Object.assign(module.exports,{authorized,validateConfig,read,publish,recordHealth,configured,redis,defaultAgents,validateAgents,readPg,publishPg,recordRun,evaluate,diagnostics,rollbackPg,testDraft});
 

@@ -32,3 +32,14 @@ test("run telemetry stores only input digest, not raw source",async()=>{
 test("quality evaluation requires an attributable reviewer and evidence judgment",async()=>{
  await assert.rejects(admin.evaluate({runId:"00000000-0000-0000-0000-000000000000",reviewer:"QA",score:0,evidenceGrounded:true,policySafe:true,useful:true,note:"Not acceptable"},{VD_WORKSPACE_ID:"demo"},{query:async()=>({})}),/INVALID_EVALUATION/);
 });
+
+test("changing operational master-prompt addendum requires a new prompt version",async()=>{
+ const before=admin.defaultAgents(),after=admin.defaultAgents();
+ after.intake.prompt="Include purchase order reference in each proposed finding";
+ const calls=[],client={async query(sql){calls.push(sql);if(sql.includes("SELECT revision,config"))return {rows:[{revision:2,config:{agents:before}}]};return {rowCount:1,rows:[]}},release(){}};
+ await assert.rejects(admin.publishPg({revision:2,agents:after,actor:"QA owner",reason:"Improve grounding and citations"},{VD_WORKSPACE_ID:"demo"},{connect:async()=>client}),/PROMPT_VERSION_REQUIRED/);
+ assert.ok(calls.includes("ROLLBACK"));
+ after.intake.promptVersion="qa-prompt-v2";calls.length=0;
+ await admin.publishPg({revision:2,agents:after,actor:"QA owner",reason:"Improve grounding and citations"},{VD_WORKSPACE_ID:"demo"},{connect:async()=>client});
+ assert.ok(calls.includes("COMMIT"));
+});
