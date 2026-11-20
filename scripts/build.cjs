@@ -19,4 +19,16 @@ for(const p of ["vendor-debit/demo/workbench.html","vendor-debit/demo/communicat
  if(!fs.readFileSync(p,"utf8").startsWith("<!doctype html>"))throw Error("INVALID_HTML_ENTRY:"+p);
 }
 execFileSync(path.resolve("node_modules/.bin/tsc"),["--noEmit","-p","tsconfig.neon.json"],{stdio:"inherit"});
+// Publish only browser assets. Never expose API, core logic, migrations, or env files.
+const output=path.resolve("public");
+fs.mkdirSync(output,{recursive:true});
+for(const folder of ["vendor-debit/demo","admin"]){
+ const dest=path.join(output,folder);
+ fs.mkdirSync(dest,{recursive:true});
+ for(const name of fs.readdirSync(folder)){
+  if(!/\\.(html|css|js)$/.test(name))continue;
+  const source=path.join(folder,name);
+  if(fs.statSync(source).isFile())fs.copyFileSync(source,path.join(dest,name));
+ }
+}
 console.log("BUILD PASS: "+count+" server/client JS modules syntax checked, 3 HTML entries validated, Neon TypeScript config/function checked");
