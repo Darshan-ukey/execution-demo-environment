@@ -3,7 +3,7 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const {PostgresCaseLedger}=require("../core/postgres-case-ledger");
 const {createHandler}=require("../../api/case-ledger");
 const pool={async connect(){throw Error("CONNECTION_NOT_EXPECTED");},async query(sql,args){
- if(sql.includes("GROUP BY status"))return {rows:[{status:"OPEN",count:2},{status:"INTAKE_HOLD",count:1}]};
+ if(sql.includes("GROUP BY 1 ORDER BY 1")&&sql.includes("vd_demo_replays"))return {rows:[{status:"OPEN",count:2},{status:"INTAKE_HOLD",count:1}]};
  if(sql.startsWith("SELECT count(*)::int AS count FROM vd_messages"))return {rows:[{count:4}]};
  if(sql.startsWith("SELECT count(*)::int AS count FROM vd_task_snapshots"))return {rows:[{count:1}]};
  if(sql.startsWith("SELECT case_id,state,updated_at FROM vd_task_snapshots"))return {rows:[{case_id:"VD-1",updated_at:"2026-11-20",state:{tasks:[{id:"H1",owner:"Reviewer",agentId:"case_management",state:"WAIT_HUMAN",inputRefs:["gmail-1"]}]}}]};
@@ -29,4 +29,9 @@ test("new dashboard API route still requires a server operator token",async()=>{
  const r={status(c){this.code=c;return this},json(body){this.body=body;return this},setHeader(){}};
  await h({method:"GET",query:{view:"dashboard"},headers:{}},r);
  assert.equal(r.code,401);assert.equal(r.body.error,"DEMO_ACCESS_REQUIRED");
+});
+
+test("case status aggregates reference persisted synthetic replay snapshots, not generic OPEN placeholders",async()=>{
+ const d=await new PostgresCaseLedger(pool).dashboard();
+ assert.deepEqual(Object.keys(d.statuses).sort(),["INTAKE_HOLD","OPEN"].sort());
 });

@@ -5,7 +5,7 @@ const {createHandler}=require("../../api/case-ledger");
 test("persisted twin is assembled from case-specific journal, tasks and actual Gmail custody",async()=>{
  const queries=[];
  const pool={async query(sql,params){queries.push({sql,params});
-  if(sql.includes("FROM vd_cases WHERE"))return {rows:[{case_id:"VD-SYNTH",status:"INTAKE_HOLD"}]};
+  if(sql.includes("FROM vd_cases c LEFT JOIN vd_demo_replays"))return {rows:[{case_id:"VD-SYNTH",status:"INTAKE_HOLD"}]};
   if(sql.includes("FROM vd_events WHERE"))return {rows:[{event_id:"12",type:"INTAKE_EVIDENCE_REQUIRED",actor:"CORRELATION_ENGINE",event_key:"event-12",payload:{evidenceRefs:["mail-42"]},created_at:"2026-11-20"}]};
   if(sql.includes("FROM vd_task_snapshots WHERE"))return {rows:[{state:{tasks:[]},version:2}]};
   return {rows:[]};
