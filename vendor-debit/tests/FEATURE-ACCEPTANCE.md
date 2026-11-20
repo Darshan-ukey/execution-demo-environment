@@ -1,3 +1,9 @@
+## Option B / conformance integration checkpoint — 2026-11-20
+- Actions [run 44676508234](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44676508234) **FAIL** native suite: a new negative-test expected error order differed from the actual deterministic conformance findings. The engine correctly produced both missing validation and repeated issuance flags; expected-order assertion corrected. Downstream browser checks did not run on this failed workflow.
+- Added event-backed six-stage digital twin and nine-persona agent workforce to the actual Command Center; counters derived from journal, never mocked. Added browser assertions for six stages and nine roles. Figma Option B remains design reference.
+- Taxonomy represents seven families, of which four have deterministic debit triggers. Vendor dispute is a subprocess; commercial allowance and unapplied credit remain taxonomy/handoff only. No claim of full seven-family automation.
+- Pending complete native/headless/browser test on next commit; do not mark these new features verified until green.
+
 ## Execution and regression checkpoint — 2026-11-20
 - Commit `84a8b78f273ce26e21fbca16cabe5b01d260fa89`: **PASS** in GitHub Actions [run 44676229247](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44676229247). Native tests, seven headless rehearsals, legacy S1–S5 Chromium, admin AI Chromium, workbench mobile Chromium, and new communications/task handoff desktop/mobile Chromium passed.
 - New next increment: seven case-family product taxonomy, canonical case event conformance inspection and regression tests. Code staged; **NOT YET VERIFIED**. Taxonomy metadata is not evidence that all seven families are executable debit routes.

@@ -47,6 +47,9 @@ async function action(page,code,reason){
   await page.getByRole("heading",{name:"Operations command center"}).waitFor();
   assert.match(await page.locator("#app").innerText(),/Human decision queue/);
   assert.match(await page.locator("#app").innerText(),/Live case orchestration board/);
+  assert.equal(await page.locator(".command-twin-node").count(),6);
+  assert.equal(await page.locator(".command-agent-list > div").count(),9);
+  assert.equal(await page.locator(".command-twin-node").first().innerText().then(s=>s.includes("Source intake")),true);
   await screenshot(page,"workbench-command-center");
   await page.locator('.main-nav [data-nav="operations"]').click();
   outcomes.push({scenario:"EVENT_BACKED_COMMAND_CENTER",status:"PASS"});

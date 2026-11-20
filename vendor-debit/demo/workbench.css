@@ -76,3 +76,22 @@
 
 /* Responsive navigation: additional workspaces scroll within sidebar instead of overflowing body. */
 @media(max-width:720px){.sidebar{max-width:100vw;overflow:hidden}.main-nav{min-width:0;flex:1 1 0;max-width:calc(100vw - 160px);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}.main-nav .nav-link{flex-shrink:0}}
+
+/* Option B: process execution and agent workforce above regional dashboards. */
+.command-twin{margin-bottom:16px;border-color:#d8e5f5}
+.command-twin-rail{display:flex;gap:4px;align-items:stretch;min-width:0;overflow-x:auto;padding:14px 0 10px}
+.command-twin-node{display:flex;flex-direction:column;align-items:flex-start;flex:1 0 126px;min-width:0;border:1px solid #dde7f4;background:#f4f8fd;border-radius:10px;padding:14px 12px;color:#26405c;text-align:left;transition:background .2s,border-color .2s}
+.command-twin-node:hover{border-color:#8ab7e5;background:#eaf4ff}
+.command-twin-node span{font-size:10px;color:#617d9a;font-weight:800}
+.command-twin-node strong{font-size:12px;min-height:40px;margin:9px 0}
+.command-twin-node b{font-size:23px;color:#2160bb}
+.command-twin-node small{font-size:10px;color:#7c90a7}
+.command-twin-arrow{display:flex;align-items:center;justify-content:center;color:#7e99b6;font-size:18px;flex:0 0 18px}
+.command-twin-footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 0 2px;color:#73879a;font-size:11px}
+.command-twin-footer a{color:#1767bf;font-weight:750}
+.command-agents{margin-bottom:16px}.command-agent-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:12px}
+.command-agent-list>div{background:#f5f8fc;border:1px solid #e4ebf4;border-radius:9px;padding:13px;min-width:0}
+.command-agent-list strong{display:block;color:#274761;font-size:12px;line-height:1.4}
+.command-agent-list small{display:block;color:#72899c;font-size:10px;margin-top:6px}
+@media(max-width:850px){.command-agent-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.command-agent-list{grid-template-columns:1fr}.command-twin-node{flex-basis:140px}}
