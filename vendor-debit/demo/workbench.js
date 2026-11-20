@@ -253,7 +253,7 @@ async function runAgent(c){
  state.agentResults[c.key]={...response,persona:persona?.name||agent};render();notice(response.mode==="AI_PROPOSAL"?"Agent proposal received. No case action applied.":"AI unavailable. Deterministic no-action fallback.");
 }
 async function importExcel(file){
- if(!file||file.size>1000000||!/\\.xlsx$/i.test(file.name))throw Error("Select a .xlsx workbook up to 1 MB.");
+ if(!file||file.size>1000000||!/\.xlsx$/i.test(file.name))throw Error("Select a .xlsx workbook up to 1 MB.");
  const buffer=await file.arrayBuffer(),bytes=new Uint8Array(buffer);let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  const data=await request("/api/import-excel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({base64:btoa(binary)})});
  state.batches.CUSTOM=data.batch;state.actions.CUSTOM=[];state.cases.CUSTOM=data.case;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Excel case processed by the canonical workflow. Session-only synthetic intake.");
