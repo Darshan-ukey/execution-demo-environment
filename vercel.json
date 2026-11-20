@@ -2,6 +2,18 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/api/neon-readiness",
+      "destination": "/api/neon-service?operation=readiness"
+    },
+    {
+      "source": "/api/neon-ai",
+      "destination": "/api/neon-service?operation=ai"
+    },
+    {
+      "source": "/api/neon-evidence",
+      "destination": "/api/neon-service?operation=evidence"
+    },
+    {
       "source": "/",
       "destination": "/vendor-debit/demo/workbench.html"
     }
