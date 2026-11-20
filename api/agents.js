@@ -11,7 +11,11 @@ const AGENTS=Object.freeze({
  exposure_analysis:{purpose:"Explain claim exposure, accepted amount and residual open balance using recorded monetary values",defaultProvider:"gemini"},
  hitl_briefing:{purpose:"Prepare an unbiased supervisor decision brief with evidence and uncertainty",defaultProvider:"gemini"},
  operations_intelligence:{purpose:"Summarize observed case event and queue patterns without fabricating elapsed time",defaultProvider:"gemini"},
- communication:{purpose:"Draft a synthetic vendor response for human review",defaultProvider:"openrouter"}
+ communication:{purpose:"Draft a synthetic vendor response for human review",defaultProvider:"openrouter"},
+ debit_preparation:{purpose:"Inspect deterministic eligibility, claim calculation, source completeness and duplicate risk before preparing a simulated debit. Never issue or alter a claim.",defaultProvider:"openrouter"},
+ vendor_response:{purpose:"Interpret received vendor acceptance, rejection and partial-response statements with citations. Never manufacture vendor consent.",defaultProvider:"openrouter"},
+ resolution_escalation:{purpose:"Compare controlled resolution options and escalation priority using recorded dispute cycles, policies and owner decisions.",defaultProvider:"openrouter"},
+ quality_control:{purpose:"Identify skipped controls, missing audit evidence, rule-version drift, repeated failures and unsupported agent recommendations; never self-correct case state.",defaultProvider:"openrouter"}
 });
 const MAX_INPUT=12000,MAX_OUTPUT=5000;
 const DEFAULT_OPENROUTER_MODEL="openai/gpt-4o-mini";

@@ -6,7 +6,11 @@ const STAGES=Object.freeze({
  dispute:["VENDOR_REJECTED","DISPUTED","REOPENED"], case_management:["CASE_CREATED","TASK_COMPLETED","ESCALATION"],
  policy_analysis:["RULE_HOLD","ELIGIBILITY_REVIEW"], exposure_analysis:["PARTIAL_ACCEPTED","OPEN_BALANCE"],
  hitl_briefing:["HUMAN_REVIEW_REQUIRED"], operations_intelligence:["METRIC_REVIEW","DRIFT_ALERT"],
- communication:["VENDOR_RESPONSE_REQUIRED","EVIDENCE_REQUESTED"]});
+ communication:["VENDOR_RESPONSE_REQUIRED","EVIDENCE_REQUESTED"],
+ debit_preparation:["ELIGIBILITY_PASS","DEBIT_VALIDATION_REQUIRED"],
+ vendor_response:["VENDOR_RESPONSE_RECEIVED","PARTIAL_ACCEPTED","VENDOR_REJECTED"],
+ resolution_escalation:["DISPUTE_REVIEW","REPEATED_REJECTION","ESCALATION"],
+ quality_control:["DRIFT_ALERT","CONTROL_FAILURE","QUALITY_REVIEW"]});
 const DEFAULT=Object.freeze({contractVersion:"1.0.0",timeoutMs:30000,maxRetries:2,idempotency:"REQUIRED",requiresEvidence:true,decisionAuthority:"ADVISORY_ONLY",toolPermissions:["READ_SYNTHETIC_DATA_ONLY"],traceFields:["caseId","taskId","runId","sourceRefs","agentId","contractVersion","promptVersion","provider","model"],rollbackPolicy:"CONTROLLED_VERSION_RESTORE_WITH_AUDIT",
  hitlPolicy:"ESCALATE_ON_UNCERTAINTY",driftPolicy:"COMPARE_AGAINST_VERSIONED_CONTRACT",financialAuthority:"NONE",
  outputSchema:{summary:"string",findings:"string[]",nextActions:"string[]",evidenceRefs:"string[]",uncertainty:"string|null"}});
