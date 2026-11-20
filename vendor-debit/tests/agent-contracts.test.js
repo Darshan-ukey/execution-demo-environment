@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
 const c=require("../core/agent-contracts");
-test("nine bounded agent contracts include required execution controls",()=>{const m=c.manifest();assert.equal(m.length,9);for(const p of m){assert.ok(p.contractVersion&&p.triggers.length&&p.requiredInputs.length&&p.outputSchema&&p.allowedActions.length&&p.prohibitedActions.length);assert.equal(p.financialAuthority,"NONE");}});
+test("thirteen bounded agent contracts include required execution controls",()=>{const m=c.manifest();assert.equal(m.length,13);for(const p of m){assert.ok(p.contractVersion&&p.triggers.length&&p.requiredInputs.length&&p.outputSchema&&p.allowedActions.length&&p.prohibitedActions.length);assert.equal(p.financialAuthority,"NONE");}});
 test("only contract-allowed actions and triggers execute",()=>{const ok=c.validateInvocation({agentId:"evidence",action:"PROPOSE_EVIDENCE_GAPS",trigger:"IMEI_MISMATCH",inputRefs:["INV-1"]});assert.equal(ok.authorized,true);assert.throws(()=>c.validateInvocation({agentId:"evidence",action:"POST_TO_ERP",inputRefs:["INV-1"]}),/AGENT_ACTION_NOT_ALLOWED/);assert.throws(()=>c.validateInvocation({agentId:"evidence",action:"PROPOSE_EVIDENCE_GAPS",trigger:"OUT_OF_SCOPE",inputRefs:["INV-1"]}),/AGENT_TRIGGER_NOT_ALLOWED/);assert.throws(()=>c.validateInvocation({agentId:"evidence",action:"PROPOSE_EVIDENCE_GAPS",inputRefs:[]}),/AGENT_EVIDENCE_REQUIRED/);});
 test("agent proposal output is strictly validated",()=>{assert.deepEqual(c.validateProposal({summary:"Evidence mismatch",findings:[],nextActions:[],evidenceRefs:["INV-1"]}),{valid:true});assert.throws(()=>c.validateProposal({summary:"No citations",findings:[],nextActions:[]}),/AGENT_OUTPUT_SCHEMA_INVALID/);});
 

@@ -1,9 +1,9 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
 const admin=require("../../api/model-admin");
-test("all nine personas have governed model and prompt configuration",()=>{
+test("all thirteen personas have governed model and prompt configuration",()=>{
  const a=admin.defaultAgents({OPENROUTER_MODEL:"openai/gpt-4o-mini"});
- assert.equal(Object.keys(a).length,9);assert.equal(a.case_management.primary.provider,"openrouter");
+ assert.equal(Object.keys(a).length,13);assert.equal(a.case_management.primary.provider,"openrouter");
  assert.doesNotThrow(()=>admin.validateAgents(a));
 });
 test("admin rejects unsafe prompt guidance and malformed version",()=>{

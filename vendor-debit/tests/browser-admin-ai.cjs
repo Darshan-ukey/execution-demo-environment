@@ -2,7 +2,7 @@
 const {chromium}=require("playwright");
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const evidence=path.resolve("vendor-debit/tests/browser-evidence");fs.mkdirSync(evidence,{recursive:true});
-const personaIds=["intake","evidence","dispute","case_management","policy_analysis","exposure_analysis","hitl_briefing","operations_intelligence","communication"];
+const personaIds=["intake","evidence","dispute","case_management","policy_analysis","exposure_analysis","hitl_briefing","operations_intelligence","communication","debit_preparation","vendor_response","resolution_escalation","quality_control"];
 const config=()=>Object.fromEntries(personaIds.map(a=>[a,{enabled:true,primary:{provider:"gemini",model:"demo-model"},fallback:null,prompt:"",promptVersion:"base-1"}]));
 let store={revision:0,agents:null,history:[],health:{}}, aiCalls=[];
 const respond=(res,status,body)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store"});res.end(JSON.stringify(body));};
@@ -15,8 +15,8 @@ const server=http.createServer((req,res)=>{
  if(target==="/api/model-admin"){
   if(req.headers.authorization!=="Bearer demo-token")return respond(res,401,{error:"UNAUTHORIZED"});
   if(req.method==="GET")return respond(res,200,req.url.includes("view=diagnostics")?{runs:[{run_id:"00000000-0000-4000-8000-000000000001",agent_id:"intake",model:"demo-gemini",mode:"AI_PROPOSAL",prompt_version:"qa-ref-2",latency_ms:17,outcome:{qaOutput:{summary:"Synthetic test successful",findings:[],nextActions:[]}}}],versions:[{agent_id:"intake",provider:"gemini",model:"demo-gemini",prompt_version:"qa-ref-2",calls:1,reviewed:1,mean_score:"3.00",safety_failures:0}],quality:{intake:{reviewed:1,mean_score:"3.00",grounding_failures:0,safety_failures:0,usefulness_failures:1}},flags:{intake:{status:"NEEDS_REVIEW"}}}:store);
-  if(req.method==="PUT"){if(body.revision!==store.revision)return respond(res,409,{error:"REVISION_CONFLICT"});if(!body.actor||!body.reason||Object.keys(body.agents||{}).length!==9)return respond(res,400,{error:"INVALID_CHANGE"});store={...store,revision:store.revision+1,agents:body.agents,history:[{revision:store.revision+1,actor:body.actor,reason:body.reason,at:"synthetic-time"},...store.history]};return respond(res,200,{revision:store.revision})}
-  if(req.method==="POST"&&body.action==="TEST_DRAFT"){if(Object.keys(body.agents||{}).length!==9)return respond(res,400,{error:"INVALID_AGENTS"});return respond(res,200,{mode:"AI_PROPOSAL",candidate:true,published:false,provider:"gemini",model:body.agents[body.agent].primary.model,proposal:{summary:"Unsaved draft evaluated",findings:[],nextActions:[]},appliedActions:[]});}
+  if(req.method==="PUT"){if(body.revision!==store.revision)return respond(res,409,{error:"REVISION_CONFLICT"});if(!body.actor||!body.reason||Object.keys(body.agents||{}).length!==13)return respond(res,400,{error:"INVALID_CHANGE"});store={...store,revision:store.revision+1,agents:body.agents,history:[{revision:store.revision+1,actor:body.actor,reason:body.reason,at:"synthetic-time"},...store.history]};return respond(res,200,{revision:store.revision})}
+  if(req.method==="POST"&&body.action==="TEST_DRAFT"){if(Object.keys(body.agents||{}).length!==13)return respond(res,400,{error:"INVALID_AGENTS"});return respond(res,200,{mode:"AI_PROPOSAL",candidate:true,published:false,provider:"gemini",model:body.agents[body.agent].primary.model,proposal:{summary:"Unsaved draft evaluated",findings:[],nextActions:[]},appliedActions:[]});}
   if(req.method==="POST"&&body.action==="TEST"){const name=body.agent;store.health[name]={calls:1,success:1,failures:0,lastStatus:"SUCCESS",lastLatencyMs:17};return respond(res,200,{mode:"AI_PROPOSAL",provider:"gemini",model:"demo-model",proposal:{summary:"Synthetic test successful",findings:[],nextActions:[]},appliedActions:[],requiresHumanReview:true})}
   return respond(res,405,{error:"METHOD_NOT_ALLOWED"});
  }
@@ -36,7 +36,7 @@ try{
  await admin.locator("#token").fill("demo-token");await admin.locator("#load").click();
  await admin.waitForFunction(()=>document.querySelector("#status")?.textContent.includes("revision 0"));
  assert.match(await admin.locator("#status").innerText(),/revision 0/);
- assert.equal(await admin.locator("[data-field$='-enabled']").count(),9);
+ assert.equal(await admin.locator("[data-field$='-enabled']").count(),13);
  await admin.locator('[data-field="intake-primary-model"]').fill("demo-gemini");
  await admin.locator('[data-field="intake-prompt"]').fill("Require invoice and receipt source references before proposing next steps.");
  await admin.locator('[data-field="intake-promptVersion"]').fill("qa-ref-2");
