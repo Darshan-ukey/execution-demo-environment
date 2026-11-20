@@ -1,0 +1,120 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ingram Vendor Debit | MVP-1</title><style>
+:root{font:14px system-ui,Arial;color:#18314b;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{background:#11283e;color:white;padding:18px 28px}h1{margin:0;font-size:21px}header p{margin:5px 0;color:#c7d9e7}main{max-width:1450px;margin:auto;padding:20px}.banner{background:#fff1d6;padding:10px;border:1px solid #eacb83;border-radius:8px;margin-bottom:14px}.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.stat,.panel{background:white;border:1px solid #dce4eb;border-radius:10px;padding:15px}.stat b{display:block;font-size:23px}.stat span,.muted{color:#63778b;font-size:12px}.layout{display:grid;grid-template-columns:260px 1fr 300px;gap:12px;margin-top:12px}h2{font-size:15px;margin:0 0 12px}button,select,input{font:inherit}button{border:0;background:#155d93;color:white;border-radius:6px;padding:9px 12px;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#e7eef5;color:#17446b}.item{width:100%;text-align:left;background:#f3f7fb;color:#193d5b;margin:5px 0}.active{outline:2px solid #155d93}.controls{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.fact{background:#f5f8fb;padding:10px;border-radius:7px}.fact small{display:block;color:#687e90}.fact b{font-size:15px}table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:8px;border-bottom:1px solid #e1e8ef;text-align:left}pre{white-space:pre-wrap;max-height:300px;overflow:auto;font-size:11px;background:#12273b;color:#d8e9f7;padding:12px;border-radius:7px}.full{grid-column:1/-1}.tag{background:#e4edf6;border-radius:10px;padding:3px 7px;font-size:11px}.warn{color:#9c5011}.money{font-variant-numeric:tabular-nums}label{display:block;margin:8px 0}select,input{max-width:100%;padding:6px;border:1px solid #ccd8e2;border-radius:5px}@media(max-width:1000px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.facts{grid-template-columns:repeat(2,1fr)}}</style></head><body>
+<header><h1>Vendor Debit | Operations Control Tower</h1><p>Ingram-specific synthetic MVP-1 · Shared event-backed Case 360° · No ERP or vendor writes</p></header>
+<main><div class="banner"><b>SYNTHETIC DEMONSTRATION</b> — All vendor agreements, country rules, responses, timings and cases are illustrative, not confirmed Ingram policies. Financial settlement is external and unconfirmed.</div>
+<div id="stats" class="stats"></div>
+<div class="layout">
+<section class="panel"><h2>My Work / Case Queue</h2><label>Region <select id="filter"><option value="ALL">All regions</option><option>APAC</option><option>EMEA</option></select></label><div id="queue"></div><button class="secondary" id="reset">Reset all synthetic cases</button></section>
+<section class="panel"><h2>Case 360° <span id="caseId" class="tag"></span></h2><div id="facts" class="facts"></div><p id="rule" class="muted"></p><div class="controls" id="actions"></div><h2>Execution Inspector / Case Twin</h2><table><thead><tr><th>#</th><th>Event</th><th>Actor</th><th>Before → After</th></tr></thead><tbody id="events"></tbody></table></section>
+<section class="panel"><h2>Decision & Financial Exposure</h2><div id="balance" class="facts"></div><p id="blocker"></p><h2>Dispute / HITL</h2><p id="decision"></p><h2>AP boundary</h2><p id="apStatus"></p><button id="export" class="secondary">Export AP package (MOCK)</button><h2 style="margin-top:18px">Productivity Lab</h2><label>Residual human effort (%) <input id="residual" type="number" min="1" max="100" value="65"></label><div id="productivity"></div></section>
+<section class="panel full"><h2>Process Twin — actual recorded synthetic events</h2><div id="twin"></div><p class="muted">Counts are derived from event histories. Productivity is a forecast using synthetic baseline assumptions, not measured Ingram performance.</p></section>
+</div></main><script>
+"use strict";
+const EventEngine=(()=>{
+/** Synthetic-only shared event contract for MVP-1. No persistence, network or ERP actions. */
+const DIMENSIONS=["debit","vendor","human","ap","settlement"];
+const INITIAL=Object.freeze({debit:"NEW",vendor:"NOT_SUBMITTED",human:"NONE",ap:"NOT_READY",settlement:"EXTERNAL_UNCONFIRMED"});
+const ALLOWED={
+ INTAKE:{debit:["NEW","INTAKE"]},
+ VALIDATE:{debit:["INTAKE","VALIDATED"]},
+ ISSUE_MOCK_DEBIT:{debit:["VALIDATED","ISSUED_MOCK"]},
+ SUBMIT_MOCK_VENDOR:{debit:["ISSUED_MOCK","ISSUED_MOCK"],vendor:["NOT_SUBMITTED","SUBMITTED_MOCK"]},
+ VENDOR_ACK:{vendor:["SUBMITTED_MOCK","ACKNOWLEDGED"]},
+ VENDOR_ACCEPT:{vendor:["SUBMITTED_MOCK","ACCEPTED"]},
+ VENDOR_REJECT:{vendor:["SUBMITTED_MOCK","REJECTED"]},
+ VENDOR_PARTIAL:{vendor:["SUBMITTED_MOCK","PARTIALLY_ACCEPTED"]},
+ REQUEST_CORRECTION:{vendor:["REJECTED","CORRECTION_PENDING"]},
+ RESUBMIT_MOCK:{vendor:["CORRECTION_PENDING","SUBMITTED_MOCK"]},
+ OPEN_DISPUTE:{vendor:["REJECTED","DISPUTED"]},
+ ESCALATE_DISPUTE:{vendor:["DISPUTED","ESCALATED"]},
+ OPEN_REVIEW:{human:["NONE","PENDING"]},
+ APPROVE_REVIEW:{human:["PENDING","APPROVED"]},
+ REJECT_REVIEW:{human:["PENDING","REJECTED"]},
+ PREPARE_AP_HANDOVER:{ap:["NOT_READY","READY"]},
+ HANDOVER_AP:{ap:["READY","HANDED_OVER"]}
+};
+function createCase(id,amount,currency="USD"){
+ if(!/^[\w-]{1,48}$/.test(id))throw Error("Invalid case ID");
+ if(!Number.isSafeInteger(amount)||amount<0)throw Error("Amount must be nonnegative integer minor units");
+ if(!/^[A-Z]{3}$/.test(currency))throw Error("Invalid currency");
+ return {id,amount,currency,state:{...INITIAL},events:[],idempotencyKeys:[],balances:{accepted:0,rejected:0,open:amount}};
+}
+function applyEvent(record,event){
+ if(!record||!event||!ALLOWED[event.type])throw Error("Unknown event");
+ if(typeof event.actor!=="string"||!event.actor.trim())throw Error("Actor required");
+ if(typeof event.key!=="string"||!event.key.trim())throw Error("Idempotency key required");
+ if(record.idempotencyKeys.includes(event.key))return record;
+ const spec=ALLOWED[event.type];const next={...record.state};
+ for(const [dim,[before,after]] of Object.entries(spec)){if(next[dim]!==before)throw Error("Invalid "+event.type+" transition: "+dim);next[dim]=after}
+ if(["ISSUE_MOCK_DEBIT","APPROVE_REVIEW","REJECT_REVIEW"].includes(event.type)&&!event.authorized)throw Error("Mock debit authorization required");
+ if(event.type==="ISSUE_MOCK_DEBIT"&&record.amount===0)throw Error("Unquantified debit blocked");
+ if(event.type==="PREPARE_AP_HANDOVER"&&!["ACCEPTED","PARTIALLY_ACCEPTED"].includes(record.state.vendor))throw Error("Vendor outcome required");
+ let balances={...record.balances};
+ if(event.type==="VENDOR_ACCEPT")balances={accepted:record.amount,rejected:0,open:0};
+ if(event.type==="VENDOR_PARTIAL"){
+  if(!Number.isSafeInteger(event.accepted)||event.accepted<0||event.accepted>record.amount)throw Error("Invalid partial amount");
+  balances={accepted:event.accepted,rejected:0,open:record.amount-event.accepted};
+ }
+ if(balances.accepted+balances.rejected+balances.open!==record.amount)throw Error("Balance invariant violated");
+ const entry=Object.freeze({sequence:record.events.length+1,type:event.type,actor:event.actor,key:event.key,before:{...record.state},after:{...next},evidenceRefs:Array.isArray(event.evidenceRefs)?[...event.evidenceRefs]:[],mock:true});
+ return {...record,state:next,balances,events:[...record.events,entry],idempotencyKeys:[...record.idempotencyKeys,event.key]};
+}
+return {DIMENSIONS,INITIAL,ALLOWED,createCase,applyEvent};
+})();
+const DomainRules=(()=>{
+/** Synthetic rule resolution. No claim of actual Ingram/OEM policy. */
+const RULES=[
+{id:"SG-ALPHA-1",country:"SG",vendor:"Vendor Alpha",type:"SHORTAGE",agreement:"A-1",from:"2026-01-01",to:"2026-12-31",threshold:2000,queue:"APAC Country Desk",evidence:["PO","INVOICE","RECEIPT"]},
+{id:"DE-BETA-1",country:"DE",vendor:"Vendor Beta",type:"IMEI_DISPUTE",agreement:"B-2",from:"2026-01-01",to:"2026-12-31",threshold:2000,queue:"EMEA Vendor Desk",evidence:["PO","INVOICE","RECEIPT","RETURN","IMEI"]},
+{id:"FR-GAMMA-1",country:"FR",vendor:"Vendor Gamma",type:"SHORTAGE",agreement:"C-3",from:"2026-01-01",to:"2026-12-31",threshold:2000,queue:"EMEA Country Desk",evidence:["PO","INVOICE","RECEIPT"]},
+{id:"SG-DELTA-1",country:"SG",vendor:"Vendor Delta",type:"SHORTAGE",agreement:"D-4",from:"2026-01-01",to:"2026-12-31",threshold:500,queue:"APAC Vendor Desk",evidence:["PO","INVOICE","RECEIPT","VENDOR_CONFIRMATION"]}
+];
+function resolveRule(c,entries=RULES){
+ if(!c||!c.agreement)return {status:"HOLD",reason:"MISSING_AGREEMENT",matches:[]};
+ const date=c.date||"2026-11-19";
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(Date.parse(date+"T00:00:00Z")))return {status:"HOLD",reason:"INVALID_DATE",matches:[]};
+ const matches=entries.filter(r=>r.country===c.country&&r.vendor===c.vendor&&r.type===c.type&&r.agreement===c.agreement&&r.from<=date&&r.to>=date);
+ if(matches.length===0)return {status:"HOLD",reason:"NO_APPLICABLE_RULE",matches:[]};
+ if(matches.length>1)return {status:"HOLD",reason:"CONFLICTING_RULES",matches:matches.map(r=>r.id)};
+ const rule=matches[0];return {status:"RESOLVED",rule:{...rule,evidence:[...rule.evidence]},matches:[rule.id]};
+}
+function assessEvidence(rule,refs){const available=new Set(refs||[]);const missing=rule.evidence.filter(x=>!available.has(x));return {missing,complete:missing.length===0}}
+function compareIdentifiers(source){const refs=["vendorIMEI","returnIMEI","deviceIMEI"];const missing=refs.filter(k=>!source||!source[k]);if(missing.length)return {status:"PENDING_EVIDENCE",missing,discrepancies:[]};const discrepancies=refs.filter(k=>source[k]!==source.deviceIMEI);return {status:discrepancies.length?"MISMATCH":"MATCH",missing:[],discrepancies:discrepancies.map(k=>({field:k,expected:source.deviceIMEI,actual:source[k]}))}}
+return {RULES,resolveRule,assessEvidence,compareIdentifiers};
+})();
+const SEEDS=[{"id":"S1","region":"APAC","country":"SG","vendor":"Vendor Alpha","type":"SHORTAGE","ordered":100,"received":95,"unitPrice":120,"agreement":"A-1","owner":"APAC Country Desk","baseline":35},{"id":"S2","region":"EMEA","country":"DE","vendor":"Vendor Beta","type":"IMEI_DISPUTE","ordered":20,"received":18,"unitPrice":540,"agreement":"B-2","owner":"EMEA Vendor Desk","baseline":85},{"id":"S3","region":"EMEA","country":"FR","vendor":"Vendor Gamma","type":"SHORTAGE","ordered":100,"received":90,"unitPrice":150,"agreement":"C-3","owner":"EMEA Country Desk","baseline":65},{"id":"S4","region":"APAC","country":"SG","vendor":"Vendor Delta","type":"SHORTAGE","ordered":100,"received":95,"unitPrice":120,"agreement":"D-4","owner":"APAC Vendor Desk","baseline":40},{"id":"S5","region":"EMEA","country":"GB","vendor":"Vendor Epsilon","type":"SHORTAGE","ordered":100,"received":95,"unitPrice":120,"agreement":null,"owner":"EMEA Country Desk","baseline":45}];
+const RULES={S1:{version:"SYN-SG-A1",threshold:2000,requiresReview:false},S2:{version:"SYN-DE-B2",threshold:2000,requiresReview:true},S3:{version:"SYN-FR-C3",threshold:2000,requiresReview:false},S4:{version:"SYN-SG-D4",threshold:500,requiresReview:true},S5:{version:"MISSING",threshold:0,requiresReview:true}};
+const $=id=>document.getElementById(id);const money=(n)=>"$"+(n/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+let records={},selected="S1";
+function amount(s){return Math.round((s.ordered-s.received)*s.unitPrice*100)}
+function get(id){return records[id]||(records[id]=EventEngine.createCase(id,amount(SEEDS.find(s=>s.id===id))))}
+function event(id,type,extra={}){const r=get(id);records[id]=EventEngine.applyEvent(r,{type,actor:"Synthetic Operator",key:id+":"+type+":"+r.events.length,authorized:true,evidenceRefs:["SYNTHETIC-PO","SYNTHETIC-RECEIPT"],...extra});render()}
+function prepare(id){const s=SEEDS.find(x=>x.id===id),resolution=DomainRules.resolveRule(s);if(resolution.status!=="RESOLVED")throw Error("HOLD: "+resolution.reason+"; no mock debit");const rule=resolution.rule;const evidence=DomainRules.assessEvidence(rule,["PO","INVOICE","RECEIPT","RETURN","IMEI"]);if(!evidence.complete)throw Error("HOLD: missing "+evidence.missing.join(", "));let r=get(id);if(r.state.debit==="NEW")r=EventEngine.applyEvent(r,{type:"INTAKE",actor:"Intake Agent",key:id+":intake"});if(r.state.debit==="INTAKE")r=EventEngine.applyEvent(r,{type:"VALIDATE",actor:"Rules Agent",key:id+":validate"});records[id]=r;const identifiers=s.identifiers?DomainRules.compareIdentifiers(s.identifiers):{status:"MATCH"};if(identifiers.status==="PENDING_EVIDENCE")throw Error("HOLD: missing IMEI evidence");if((identifiers.status==="MISMATCH"||r.amount/100>rule.threshold)&&r.state.human!=="APPROVED"){if(r.state.human==="NONE")event(id,"OPEN_REVIEW");throw Error("Human approval required before mock debit")}event(id,"ISSUE_MOCK_DEBIT");}
+function safe(fn){try{fn();$("blocker").textContent="";}catch(e){$("blocker").textContent=e.message;render()}}
+function action(label,fn){const b=document.createElement("button");b.textContent=label;b.onclick=()=>safe(fn);$("actions").appendChild(b)}
+function render(){const s=SEEDS.find(x=>x.id===selected),r=get(selected),resolution=DomainRules.resolveRule(s),rule=resolution.rule;$("caseId").textContent=s.id+" · "+s.vendor;
+$("stats").innerHTML=[["Cases",SEEDS.length],["Mock debit issued",SEEDS.filter(x=>get(x.id).state.debit==="ISSUED_MOCK").length],["Open exposure",money(SEEDS.reduce((v,x)=>v+get(x.id).balances.open,0))],["HITL pending",SEEDS.filter(x=>get(x.id).state.human==="PENDING").length],["AP handovers",SEEDS.filter(x=>get(x.id).state.ap==="HANDED_OVER").length]].map(([k,v])=>'<div class="stat"><span>'+k+'</span><b>'+v+'</b></div>').join("");
+$("queue").innerHTML="";for(const x of SEEDS.filter(x=>$("filter").value==="ALL"||x.region===$("filter").value)){const b=document.createElement("button");b.className="item"+(x.id===selected?" active":"");b.textContent=x.id+" · "+x.region+" · "+x.vendor+" · "+get(x.id).state.vendor;b.onclick=()=>{selected=x.id;$("blocker").textContent="";render()};$("queue").appendChild(b)}
+$("facts").innerHTML=[["Region",s.region],["Country",s.country],["Vendor",s.vendor],["Owner",s.owner],["Claim type",s.type],["Agreement",s.agreement||"UNKNOWN"],["PO / Invoiced",s.ordered],["Goods received",s.received],["Unit price","$"+s.unitPrice],["Debit state",r.state.debit],["Vendor state",r.state.vendor],["HITL state",r.state.human]].map(([k,v])=>'<div class="fact"><small>'+k+'</small><b>'+v+'</b></div>').join("");
+$("rule").textContent=rule?"SYNTHETIC rule "+rule.id+" · effective "+rule.from+" to "+rule.to+" · threshold $"+rule.threshold+" · queue "+rule.queue+" · evidence "+rule.evidence.join(", "):"HOLD: "+resolution.reason+" · no applicable agreement rule";
+$("balance").innerHTML=[["Claim",r.amount],["Accepted",r.balances.accepted],["Disputed/open",r.balances.open]].map(([k,v])=>'<div class="fact"><small>'+k+'</small><b class="money">'+money(v)+'</b></div>').join("");
+$("decision").textContent=(s.identifiers?"IMEI investigation: "+JSON.stringify(DomainRules.compareIdentifiers(s.identifiers))+" · ":"")+(r.state.human==="PENDING"?"Awaiting synthetic reviewer decision":r.state.human==="APPROVED"?"Synthetic reviewer approved":"No active approval");$("apStatus").textContent=r.state.ap+" · settlement "+r.state.settlement;
+$("events").innerHTML=r.events.map(e=>'<tr><td>'+e.sequence+'</td><td>'+e.type+'</td><td>'+e.actor+'</td><td>'+Object.values(e.before).join("/")+' → '+Object.values(e.after).join("/")+'</td></tr>').join("");
+$("actions").innerHTML="";
+if(r.state.debit!=="ISSUED_MOCK")action("Validate & issue MOCK debit",()=>prepare(selected));
+if(r.state.human==="PENDING"){action("Approve HITL",()=>event(selected,"APPROVE_REVIEW",{actor:"Synthetic Supervisor"}));action("Reject HITL",()=>event(selected,"REJECT_REVIEW",{actor:"Synthetic Supervisor"}))}
+if(r.state.debit==="ISSUED_MOCK"&&r.state.vendor==="NOT_SUBMITTED")action("Submit MOCK to vendor",()=>event(selected,"SUBMIT_MOCK_VENDOR"));
+if(r.state.vendor==="SUBMITTED_MOCK"){action("Vendor accepts",()=>event(selected,"VENDOR_ACCEPT"));action("Vendor rejects",()=>event(selected,"VENDOR_REJECT"));action("Partial acceptance (40%)",()=>event(selected,"VENDOR_PARTIAL",{accepted:Math.round(r.amount*.4)}))}
+if(r.state.vendor==="REJECTED"){action("Request correction",()=>event(selected,"REQUEST_CORRECTION"));action("Open dispute",()=>event(selected,"OPEN_DISPUTE"))}
+if(r.state.vendor==="CORRECTION_PENDING")action("Resubmit MOCK",()=>event(selected,"RESUBMIT_MOCK"));
+if(r.state.vendor==="DISPUTED")action("Escalate dispute",()=>event(selected,"ESCALATE_DISPUTE"));
+if(r.state.ap==="NOT_READY"&&["ACCEPTED","PARTIALLY_ACCEPTED"].includes(r.state.vendor))action("Prepare AP handover",()=>event(selected,"PREPARE_AP_HANDOVER"));
+if(r.state.ap==="READY")action("Mark handed over",()=>event(selected,"HANDOVER_AP"));
+$("export").disabled=!["READY","HANDED_OVER"].includes(r.state.ap);
+const counts={};for(const x of SEEDS)for(const e of get(x.id).events)counts[e.type]=(counts[e.type]||0)+1;$("twin").textContent=Object.entries(counts).map(([k,v])=>k+": "+v).join("  |  ")||"No executed events";
+productivity();
+}
+function productivity(){const pct=Math.min(100,Math.max(1,Number($("residual").value)||65)),base=SEEDS.reduce((n,s)=>n+s.baseline,0),future=base*pct/100; $("productivity").textContent="Synthetic baseline "+base+" min; future "+future.toFixed(1)+" min; productivity uplift "+((base/future-1)*100).toFixed(1)+"%; labor-hour reduction "+(100-pct).toFixed(1)+"%. Target 52% uplift ≈ 34.2% reduction. AP excluded."}
+$("filter").onchange=render;$("residual").oninput=productivity;$("reset").onclick=()=>{records={};$("blocker").textContent="";render()};$("export").onclick=()=>{const r=get(selected);if(!["READY","HANDED_OVER"].includes(r.state.ap))return;const packet={synthetic:true,postingStatus:"NOT_POSTED",apConsumer:"DOWNSTREAM_ONLY",caseId:selected,amountMinor:r.amount,currency:r.currency,balances:r.balances,apState:r.state.ap,settlement:r.state.settlement,events:r.events};const a=document.createElement("a"),blob=new Blob([JSON.stringify(packet,null,2)],{type:"application/json"});a.href=URL.createObjectURL(blob);a.download=selected+"-ap-mock.json";a.click();URL.revokeObjectURL(a.href)};
+render();
+</script></body></html>
