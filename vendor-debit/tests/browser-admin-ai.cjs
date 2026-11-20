@@ -37,6 +37,12 @@ try{
  await admin.waitForFunction(()=>document.querySelector("#status")?.textContent.includes("revision 0"));
  assert.match(await admin.locator("#status").innerText(),/revision 0/);
  assert.equal(await admin.locator("[data-field$='-enabled']").count(),13);
+ await admin.locator("#agentSearch").fill("vendor response");
+ assert.equal(await admin.locator("[data-agent-row]:visible").count(),1);
+ assert.match(await admin.locator("#visibleAgents").innerText(),/1 of 13/);
+ await admin.locator("#agentSearch").fill("");
+ assert.equal(await admin.locator("[data-agent-row]:visible").count(),13);
+
  await admin.locator('[data-field="intake-primary-model"]').fill("demo-gemini");
  await admin.locator('[data-field="intake-prompt"]').fill("Require invoice and receipt source references before proposing next steps.");
  await admin.locator('[data-field="intake-promptVersion"]').fill("qa-ref-2");
