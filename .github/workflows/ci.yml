@@ -12,6 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install runtime dependencies
+        run: npm install --no-audit --no-fund
       - name: Run Node test suite
         run: npm test
       - name: Rehearse seven headless synthetic cases

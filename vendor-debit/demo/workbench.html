@@ -18,6 +18,7 @@
       </a>
       <div class="sidebar-label">WORKSPACE</div>
       <nav class="main-nav" aria-label="Workspaces">
+        <button class="nav-link" data-nav="command"><span class="nav-icon">◫</span>Command center <span class="nav-shortcut">00</span></button>
         <button class="nav-link active" data-nav="operations"><span class="nav-icon">▦</span>Operations <span class="nav-shortcut">01</span></button>
         <button class="nav-link" data-nav="exceptions"><span class="nav-icon">◇</span>Exception work <span id="sideExceptionCount" class="sidebar-count">–</span></button>
         <button class="nav-link" data-nav="twin"><span class="nav-icon">⌁</span>Process twin <span class="nav-shortcut">03</span></button>
@@ -47,6 +48,7 @@
   </div>
   <div id="modalHost"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <input id="excelImport" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Upload synthetic vendor debit Excel workbook">
   <input id="jsonImport" type="file" accept=".json,application/json" hidden aria-label="Upload synthetic structured case JSON">
 </body>
 </html>

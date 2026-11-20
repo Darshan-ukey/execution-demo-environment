@@ -25,7 +25,7 @@ function all(){return state.order.map(k=>state.cases[k]).filter(Boolean);}
 function hasException(c){return !!(c.tasks&&c.tasks.length)||(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE"&&c.money.openMinor>0)||["ESCALATION_REJECTED","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status);}
 function caseFiltered(c){const f=state.filter;if(state.page==="exceptions"&&!hasException(c))return false;if(f.region!=="ALL"&&c.region!==f.region)return false;if(f.status!=="ALL"&&((f.status==="EXCEPTION")!==hasException(c)))return false;const q=f.query.toLowerCase();return !q||[c.id,c.vendor,c.country,c.type,c.owner].some(x=>String(x||"").toLowerCase().includes(q));}
 function getCase(){return state.cases[state.selected]||all()[0];}
-function setHeading(){const names={operations:"Operations workspace",exceptions:"My exception work",twin:"Process digital twin",productivity:"Productivity lab",agents:"Multi-agent directory"};$("#viewHeading").textContent=names[state.page];document.querySelectorAll("[data-nav]").forEach(el=>{el.classList.toggle("active",el.dataset.nav===state.page);el.setAttribute("aria-current",el.dataset.nav===state.page?"page":"false");});$("#sideExceptionCount").textContent=all().filter(hasException).length;}
+function setHeading(){const names={command:"Operations command center",operations:"Operations workspace",exceptions:"My exception work",twin:"Process digital twin",productivity:"Productivity lab",agents:"Multi-agent directory"};$("#viewHeading").textContent=names[state.page];document.querySelectorAll("[data-nav]").forEach(el=>{el.classList.toggle("active",el.dataset.nav===state.page);el.setAttribute("aria-current",el.dataset.nav===state.page?"page":"false");});$("#sideExceptionCount").textContent=all().filter(hasException).length;}
 function stats(){
  const cs=all(),open=cs.reduce((n,c)=>n+c.money.openMinor,0),exception=cs.filter(hasException).length,handed=cs.filter(c=>c.states?.ap==="HANDED_OVER").length;
  const cards=[
@@ -51,7 +51,7 @@ function statusStory(c){
  if(c.status==="ESCALATION_REJECTED")return {title:"Escalation rejected. Case remains held.",body:"The reviewer rejected the exception. Do not issue or resubmit a debit without an approved control disposition.",detail:c.reviewRationale||"Approval not granted",attention:true};
  if(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE")return {title:"Partial acceptance sent to AP-ready handover.",body:"Only the accepted portion is recorded as accepted. The remaining exposure is still open and financial settlement remains unconfirmed.",detail:"Operational handover complete · Residual value open",attention:false};
  if(c.status==="AP_HANDED_OVER")return {title:"Operational handover complete.",body:"Vendor acceptance and mock AP handover are recorded. The downstream AP team would consume the evidence package; settlement is not part of this demo.",detail:"AP package prepared · Not posted",attention:false};
- if(c.status==="INTAKE_HOLD")return {title:"Intake validation stopped this record.",body:"The source set is incomplete or invalid. Upload a corrected synthetic structured JSON record to continue.",detail:c.details||"Intake blocked",attention:true};
+ if(c.status==="INTAKE_HOLD")return {title:"Intake validation stopped this record.",body:"The source set is incomplete or invalid. Upload a corrected synthetic JSON or Excel record to continue.",detail:c.details||"Intake blocked",attention:true};
  return {title:"Case progressing through validation.",body:"The deterministic engine is assessing the synthetic transaction.",detail:"Under validation",attention:false};
 }
 function stageRail(c,large=false){
@@ -114,17 +114,38 @@ function inspector(c){
  return '<div class="inspector"><div class="inspector-title">Execution twin · Event '+ev.sequence+' of '+c.events.length+'</div><strong>'+esc(ev.type.replace(/_/g," "))+'</strong><div class="inspector-grid"><div><div class="micro" style="color:#9fc2ca;margin:0 0 8px">BEFORE</div><pre>'+esc(JSON.stringify(ev.before,null,2))+'</pre></div><div><div class="micro" style="color:#9fc2ca;margin:0 0 8px">AFTER</div><pre>'+esc(JSON.stringify(ev.after,null,2))+'</pre></div></div><div class="inspector-meta">Actor: '+esc(ev.actor)+' · Revision: '+esc(ev.revision)+' · Sources: '+esc(ev.evidenceRefs?.join(", ")||"None recorded")+(ev.reason?" · Reason: "+esc(ev.reason):"")+'</div></div>';
 }
 function caseAudit(c){return '<div class="tab-content"><div class="panel-headline"><div><h2>Recorded execution, not a scripted animation</h2><div class="muted tiny">Each event includes the actor, case revision, source references and before/after state.</div></div>'+actionButton("Open process twin","SHOW_TWIN","outline")+'</div>'+inspector(c)+'<div>'+eventRows(c)+'</div></div>';}
+function caseAgentConsole(c){
+ const eligible=state.personas.filter(p=>p.id!=="operations_intelligence"),prior=state.agentResults[c.key];
+ return '<div class="tab-content"><div class="panel-headline"><div><h2>Case agent orchestration</h2><p class="muted tiny">On-demand investigation only · no autonomous debit issuance, approval or settlement</p></div><span class="status-chip wait">Advisory mode</span></div>'+
+ '<div class="agent-console-layout"><div><label class="micro" for="agentPersonaSelect">SELECT SPECIALIST</label><select id="agentPersonaSelect" class="agent-select">'+eligible.map(p=>'<option value="'+esc(p.id)+'" '+(c.advisory?.[0]?.key===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select><p class="muted tiny">The specialist receives synthetic case state and source references, not direct control of workflow transitions.</p><button class="primary" data-action="RUN_SELECTED_AGENT">Request analysis</button></div>'+
+ '<div class="agent-result"><div class="micro">MOST RECENT RESULT</div>'+(prior?'<strong>'+esc(prior.persona||"Advisory response")+'</strong><p>'+esc(prior.proposal?.summary||prior.reason||"No proposal")+'</p><p class="tiny muted">Execution mode: '+esc(prior.mode||"NOT_REPORTED")+' · applied actions: 0</p><h3>Findings</h3><ul>'+((prior.proposal?.findings||[]).map(x=>'<li>'+esc(x)+'</li>').join("")||'<li>None returned</li>')+'</ul><h3>Suggested next actions</h3><ul>'+((prior.proposal?.nextActions||[]).map(x=>'<li>'+esc(x)+'</li>').join("")||'<li>None returned</li>')+'</ul>':'<p>No agent request has been made for this case. This is not an active worker trace.</p>')+'</div></div>'+
+ '<div class="command-bottom-note">Source of truth: deterministic case state and event journal. Agent proposals do not change the case or create financial events.</div></div>';
+}
 function caseDetail(c){
  if(!c)return '<div class="card empty-state">Select a case to inspect its executed process.</div>';
  return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+actionButton("Reset case","RESET_CASE","subtle")+ (state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
  ["Total debit",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Case owner",c.owner]
  ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
- ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"]
- ].map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.tab===k?"true":"false")+'" class="tab-button '+(state.tab===k?"active":"")+'" data-tab="'+k+'">'+label+'</button>').join("")+'</div>'+ (state.tab==="documents"?caseDocuments(c):state.tab==="audit"?caseAudit(c):caseOverview(c))+'</section>';
+ ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"],["agent","Agent analysis"]
+ ].map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.tab===k?"true":"false")+'" class="tab-button '+(state.tab===k?"active":"")+'" data-tab="'+k+'">'+label+'</button>').join("")+'</div>'+ (state.tab==="documents"?caseDocuments(c):state.tab==="audit"?caseAudit(c):state.tab==="agent"?caseAgentConsole(c):caseOverview(c))+'</section>';
 }
 function renderOperations(){
  const sub=state.page==="exceptions"?"Only cases with a recorded exception, active dispute or escalation are shown.":"Operate synthetic vendor debit cases from source intake to AP-ready handover.";
- root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="IMPORT_JSON">+ Import synthetic JSON</button><button class="subtle" data-action="RESET_ALL">Reset session</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
+ root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="IMPORT_EXCEL">+ Import Excel</button><a class="outline" href="/api/excel-template" download="vendor-debit-intake-template.xlsx">Excel template</a><button class="outline" data-action="IMPORT_JSON">Import JSON</button><button class="subtle" data-action="RESET_ALL">Reset session</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
+}
+function renderCommand(){
+ const cs=all(),needs=cs.filter(c=>c.hasHumanTask),exceptions=cs.filter(hasException),ap=cs.filter(c=>c.states?.ap==="HANDED_OVER");
+ const last=c=>c.events.length?c.events[c.events.length-1]:null;
+ const region=(key)=>cs.filter(c=>c.region===key);
+ const regionBox=key=>{const group=region(key);return '<article class="command-region"><div class="command-region-head"><h3>'+esc(key)+'</h3><span>'+group.length+' cases</span></div><div class="command-figures"><span><b>'+group.filter(hasException).length+'</b> exception</span><span><b>'+group.filter(c=>c.hasHumanTask).length+'</b> HITL</span><span><b>'+group.filter(c=>c.states?.ap==="HANDED_OVER").length+'</b> AP-ready</span></div><div class="command-track"><span style="width:'+(group.length?Math.round(group.filter(c=>c.states?.ap==="HANDED_OVER").length/group.length*100):0)+'%"></span></div><small>AP-ready share of synthetic cases · not actual processing throughput</small></article>';};
+ const hitl=needs.length?needs.map(c=>'<button class="command-item critical" data-case="'+esc(c.key)+'"><span><strong>'+esc(c.id)+'</strong><small>'+esc(c.vendor+' · '+c.country+' · '+(c.tasks[0]?.reason||"Approval required"))+'</small></span><span class="status-chip warning">Decision needed</span></button>').join(""):'<p class="empty-command">No supervisor decisions pending in the current synthetic session.</p>';
+ const line=cs.map(c=>{const e=last(c),agent=c.advisory?.[0];return '<button class="command-item" data-case="'+esc(c.key)+'"><span class="command-case"><strong>'+esc(c.id)+'</strong><small>'+esc(c.region+' / '+c.vendor)+'</small></span><span class="command-action">'+chip(c.status)+'<small>'+esc(e?e.type.replace(/_/g," "):"Not started")+'</small></span><span class="command-owner"><strong>'+esc(c.owner)+'</strong><small>'+esc(agent?agent.persona:"Workflow control · no agent scheduled")+'</small></span><span class="command-value">'+esc(money(c.money.openMinor,c.money.currency))+'</span></button>';}).join("");
+ root.innerHTML=heading("Operations command center","Observed case execution, ownership and exception controls · synthetic session only.",'<button class="primary" data-nav="operations">Open operator workbench</button>')+
+ stats()+'<div class="command-ribbon"><span><b>'+needs.length+'</b> Human approvals pending</span><span><b>'+exceptions.length+'</b> Cases needing attention</span><span><b>'+ap.length+'</b> AP handovers</span><span><b>'+cs.reduce((n,c)=>n+c.events.length,0)+'</b> Recorded transitions</span></div>'+
+ '<div class="command-two"><section class="card wide-panel"><div class="panel-headline"><h2>Regional operations</h2><span class="counter">Actual synthetic cases</span></div><div class="command-regions">'+regionBox("APAC")+regionBox("EMEA")+'</div></section>'+
+ '<section class="card wide-panel"><div class="panel-headline"><h2>Human decision queue</h2><span class="counter">'+needs.length+' pending</span></div><p class="muted tiny">A human decision appears only when the deterministic escalation gate pauses execution. Click a case to inspect the decision and evidence.</p>'+hitl+'</section></div>'+
+ '<section class="card wide-panel command-register"><div class="panel-headline"><div><h2>Live case orchestration board</h2><p class="muted tiny">Status, responsible owner and last recorded event; AI specialists are suggestions, not running workers.</p></div><button class="outline mini" data-nav="twin">Inspect execution twin</button></div><div class="command-table-head"><span>CASE / REGION</span><span>EXECUTION STATE</span><span>OWNER / ADVISORY ROUTE</span><span>OPEN EXPOSURE</span></div>'+line+'</section>'+
+ '<div class="command-bottom-note">Command view is a projection of the canonical case event journal. No elapsed processing time, Gmail intake, persistent agent run or real AP posting is implied.</div>';
 }
 function renderTwin(){
  const cs=all(),selected=getCase(),events=cs.flatMap(c=>c.events),counts={};
@@ -139,8 +160,8 @@ function renderTwin(){
  '<div class="section-grid"><section class="card wide-panel"><div class="panel-headline"><h2>Case event replay</h2><select id="twinSelect" aria-label="Select case for replay" style="padding:9px;border:1px solid #d7e4e8;border-radius:7px">'+cs.map(c=>'<option value="'+esc(c.key)+'" '+(c.key===selected.key?"selected":"")+'>'+esc(c.id+" — "+c.vendor)+'</option>').join("")+'</select></div><div class="micro">CURRENT CASE FLOW</div><div style="margin:13px 0 20px">'+stageRail(selected)+branch(selected)+'</div>'+inspector(selected)+'</section><section class="card wide-panel"><div class="panel-headline"><h2>Event sequence</h2><span class="counter">'+selected.events.length+' recorded</span></div><div style="max-height:650px;overflow:auto">'+(selected.events.length?eventRows(selected):'<div class="empty-state">No journal entries.</div>')+'</div></section></div>';
 }
 function renderAgents(){
- root.innerHTML=heading("Agent directory","Four distinct operational personas · read-only AI assistance, never financial authority.","<button class=\"outline\" data-nav=\"operations\">Open case workspace</button>")+
- '<div class="card wide-panel" style="margin-bottom:17px"><strong>How the multiagent system works</strong><p class="muted tiny" style="margin:9px 0 0">The deterministic process selects a specialist when investigation or drafting adds value. Routine debits do not invoke AI. Each agent produces a proposal, and approval / posting stays under workflow control. The live provider is optional and must be configured and protected separately.</p></div>'+
+ root.innerHTML=heading("Agent directory","Nine specialist personas · explicit on-demand proposals, never autonomous financial authority.","<button class=\"outline\" data-nav=\"operations\">Open case workspace</button>")+
+ '<div class="card wide-panel" style="margin-bottom:17px"><strong>How the multiagent system works</strong><p class="muted tiny" style="margin:9px 0 0">Case-level agents are requested explicitly from Agent analysis. The runtime also recommends evidence and dispute specialists at defined holds. Routine debits do not call AI. Proposals cannot change state, approve exceptions or post to AP. A model provider is optional and must be configured securely.</p></div>'+
  '<div class="agent-grid">'+state.personas.map((p,i)=>'<article class="agent-card"><span class="index">0'+(i+1)+'</span><div class="micro">'+esc(p.stage)+' · '+esc(p.id.toUpperCase())+'</div><h3>'+esc(p.name)+'</h3><p>'+esc(p.mandate)+'</p><div class="agent-meta"><b>Deliverable</b><br>'+esc(p.deliverable)+'<br><br><b>Handoff</b><br>'+esc(p.handoff)+'<br><br><b>Prohibited</b><br>'+esc(p.forbidden.join(" · "))+'</div></article>').join("")+'</div>';
 }
 function segments(){
@@ -182,7 +203,8 @@ function render(){
  if(state.page==="exceptions"&&!hasException(getCase()||{})){const first=all().find(hasException);if(first)state.selected=first.key;}
  if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the synthetic workflow API.</p></div>';return;}
  setHeading();
- if(state.page==="operations"||state.page==="exceptions")renderOperations();
+ if(state.page==="command")renderCommand();
+ else if(state.page==="operations"||state.page==="exceptions")renderOperations();
  else if(state.page==="twin")renderTwin();
  else if(state.page==="productivity")renderLab();
  else renderAgents();
@@ -242,15 +264,21 @@ function downloadAP(c){
  if(!c.apPacket){notice("AP-ready output not available.",true);return;}
  const blob=new Blob([JSON.stringify(c.apPacket,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="synthetic-ap-"+c.id.replace(/[^\w-]/g,"-")+".json";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);notice("Synthetic AP package exported. No financial posting.");
 }
-async function runAgent(c){
+async function runAgent(c,overrideAgent){
  if(c.key==="CUSTOM"){notice("Custom uploaded records are not sent to external models in this demo.",true);return;}
- const selected=c.advisory[0],agent=selected?.key||(c.status==="AWAIT_VENDOR"?"communication":null);
+ const selected=c.advisory[0],agent=overrideAgent||selected?.key||(c.status==="AWAIT_VENDOR"?"communication":null);
  if(!agent){notice("No agent action scheduled for this process step.");return;}
  const persona=state.personas.find(p=>p.id===agent);
  const input=JSON.stringify({synthetic:true,caseId:c.id,region:c.region,vendor:c.vendor,claimType:c.type,ruleId:c.ruleId,state:c.states,sourceRefs:c.documents.filter(d=>d.present).map(d=>d.ref),blocker:c.blocker,task:selected?.reason||"DRAFT_UNSENT_FOLLOW_UP"});
  if(input.length>12000){notice("Agent context exceeds synthetic input limit.",true);return;}
  const response=await request("/api/agents",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({agent,input})});
  state.agentResults[c.key]={...response,persona:persona?.name||agent};render();notice(response.mode==="AI_PROPOSAL"?"Agent proposal received. No case action applied.":"AI unavailable. Deterministic no-action fallback.");
+}
+async function importExcel(file){
+ if(!file||file.size>1000000||!/\.xlsx$/i.test(file.name))throw Error("Select a .xlsx workbook up to 1 MB.");
+ const buffer=await file.arrayBuffer(),bytes=new Uint8Array(buffer);let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ const data=await request("/api/import-excel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({base64:btoa(binary)})});
+ state.batches.CUSTOM=data.batch;state.actions.CUSTOM=[];state.cases.CUSTOM=data.case;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Excel case processed by the canonical workflow. Session-only synthetic intake.");
 }
 async function importJSON(file){
  if(!file||file.size>30000)throw Error("Only synthetic structured JSON files up to 30 KB are allowed.");
@@ -268,8 +296,10 @@ async function handleAction(code){
  if(code==="EXPORT_AP"){downloadAP(c);return;}
  if(code==="SHOW_TWIN"){state.page="twin";state.eventIndex=null;render();return;}
  if(code==="AGENT"){await runAgent(c);return;}
+ if(code==="RUN_SELECTED_AGENT"){const selected=$("#agentPersonaSelect");if(!selected)throw Error("Select a specialist.");await runAgent(c,selected.value);state.tab="agent";render();return;}
  if(code==="CLOSE_MODAL"){closeModal();return;}
  if(code==="IMPORT_JSON"){$("#jsonImport").click();return;}
+ if(code==="IMPORT_EXCEL"){$("#excelImport").click();return;}
  if(code==="CALCULATE_LAB"){
   const a=Number($("#apacVolume").value),e=Number($("#emeaVolume").value),r=Number($("#residualPercent").value);
   if(!Number.isSafeInteger(a)||!Number.isSafeInteger(e)||a<0||e<0||a+e<=0||a>1000000||e>1000000||!Number.isFinite(r)||r<1||r>100)throw Error("Enter valid nonzero volumes and residual effort between 1% and 100%.");
@@ -283,7 +313,7 @@ async function boot(){
 }
 document.addEventListener("click",event=>{
  const nav=event.target.closest("[data-nav]");if(nav){state.page=nav.dataset.nav;state.eventIndex=null;state.forecast=null;render();return;}
- const row=event.target.closest("[data-case]");if(row){state.selected=row.dataset.case;state.tab="overview";state.eventIndex=null;render();return;}
+ const row=event.target.closest("[data-case]");if(row){state.selected=row.dataset.case;if(state.page==="command")state.page="operations";state.tab="overview";state.eventIndex=null;render();return;}
  const tab=event.target.closest("[data-tab]");if(tab){state.tab=tab.dataset.tab;state.eventIndex=null;render();return;}
  const e=event.target.closest("[data-event]");if(e){state.eventIndex=Number(e.dataset.event);render();return;}
  const btn=event.target.closest("[data-action]");if(btn){handleAction(btn.dataset.action).catch(err=>notice(err.message,true));return;}
@@ -295,6 +325,7 @@ document.addEventListener("change",event=>{
  if(event.target.id==="regionFilter"){state.filter.region=event.target.value;renderQueueList();}
  if(event.target.id==="workFilter"){state.filter.status=event.target.value;renderQueueList();}
  if(event.target.id==="twinSelect"){state.selected=event.target.value;state.eventIndex=null;render();}
+ if(event.target.id==="excelImport"){importExcel(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
  if(event.target.id==="jsonImport"){importJSON(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
 });
 document.addEventListener("submit",event=>{if(event.target.id==="actionForm")submitModal(event).catch(e=>notice(e.message,true));});

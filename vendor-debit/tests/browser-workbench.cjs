@@ -1,21 +1,21 @@
 "use strict";
 const {chromium}=require("playwright"),http=require("node:http");
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
-const api=require("../../api/workbench"),agent=require("../../api/agents");
+const api=require("../../api/workbench"),agent=require("../../api/agents"),excel=require("../../api/import-excel"),template=require("../../api/excel-template");
 const evidence=path.resolve("vendor-debit/tests/browser-evidence");fs.mkdirSync(evidence,{recursive:true});
 process.env.AI_ENABLED="false";
 const allowed=new Map([["/",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.html",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.css",path.resolve("vendor-debit/demo/workbench.css")],["/vendor-debit/demo/workbench.js",path.resolve("vendor-debit/demo/workbench.js")]]);
 function handleAPI(fn,req,res,body){
- const view={setHeader:(k,v)=>res.setHeader(k,v),status(n){res.statusCode=n;return this;},json(v){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));return this;}};
+ const view={setHeader:(k,v)=>res.setHeader(k,v),status(n){res.statusCode=n;return this;},json(v){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));return this;},end(v){res.end(v);return this;}};
  return Promise.resolve(fn({...req,body},view));
 }
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1"),pathname=url.pathname;
  if(allowed.has(pathname)){const p=allowed.get(pathname);res.setHeader("Content-Type",p.endsWith(".html")?"text/html; charset=utf-8":p.endsWith(".css")?"text/css":"application/javascript");return fs.createReadStream(p).pipe(res);}
- if(!["/api/workbench","/api/agents"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
+ if(!["/api/workbench","/api/agents","/api/import-excel","/api/excel-template"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
  const chunks=[];req.on("data",c=>chunks.push(c));req.on("end",async()=>{
   let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8")||"{}");}catch{res.writeHead(400);return res.end("Bad JSON");}
-  try{await handleAPI(pathname==="/api/workbench"?api:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
+  try{await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
  });
 });
 async function screenshot(page,name){await page.screenshot({path:path.join(evidence,name+".png"),fullPage:true});}
@@ -42,6 +42,23 @@ async function action(page,code,reason){
   assert.equal(await page.locator(".flow-step").count(),6);
   await screenshot(page,"workbench-operations-before");
   outcomes.push({scenario:"PROCESS_FIRST_DEFAULT_NO_ROUTINE_HITL",status:"PASS"});
+  // Command center: portfolio control view derives counts and HITL cases from the event journal.
+  await page.locator('[data-nav="command"]').click();
+  await page.getByRole("heading",{name:"Operations command center"}).waitFor();
+  assert.match(await page.locator("#app").innerText(),/Human decision queue/);
+  assert.match(await page.locator("#app").innerText(),/Live case orchestration board/);
+  await screenshot(page,"workbench-command-center");
+  await page.locator('.main-nav [data-nav="operations"]').click();
+  outcomes.push({scenario:"EVENT_BACKED_COMMAND_CENTER",status:"PASS"});
+  // Agent console: named specialist can be requested, but AI-disabled fallback has no financial effects.
+  await page.locator('#caseDetail [data-tab="agent"]').click();
+  await page.locator("#agentPersonaSelect").selectOption("case_management");
+  await page.locator('[data-action="RUN_SELECTED_AGENT"]').click();
+  await page.waitForFunction(()=>document.querySelector(".agent-result")?.textContent.includes("DETERMINISTIC_FALLBACK"));
+  assert.match(await page.locator(".agent-result").innerText(),/applied actions: 0/);
+  await screenshot(page,"workbench-agent-console");
+  await page.locator('#caseDetail [data-tab="overview"]').click();
+  outcomes.push({scenario:"NAMED_CASE_MANAGER_ADVISORY_FALLBACK",status:"PASS"});
   // S1: straight-through processing and manual synthetic vendor response only.
   await action(page,"ACCEPT");await activeStatus(page,"AP handed over");
   assert.match(await page.locator("#caseDetail").innerText(),/\$0.00/);
@@ -100,6 +117,13 @@ async function action(page,code,reason){
   await page.waitForFunction(()=>document.querySelector("#caseDetail")?.textContent.includes("CUSTOM-BROWSER-1"));
   assert.equal(await page.locator("#caseDetail img").count(),0);assert.deepEqual(errors,[]);
   await screenshot(page,"workbench-json-import");outcomes.push({scenario:"STRUCTURED_JSON_IMPORT_AND_XSS_SAFE_RENDER",status:"PASS"});
+  // Excel: real downloadable workbook is parsed by the server and becomes a canonical case.
+  await page.locator('[data-action="IMPORT_EXCEL"]').click();
+  const xlsx=await page.request.get(origin+"/api/excel-template");assert.equal(xlsx.status(),200);
+  await page.locator("#excelImport").setInputFiles({name:"vendor-debit-intake-template.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:await xlsx.body()});
+  try{await page.waitForFunction(()=>document.querySelector("#caseDetail")?.textContent.includes("DEMO-EXCEL-01"),{timeout:10000});}catch(e){console.error("EXCEL_IMPORT_DIAGNOSTICS",JSON.stringify({toast:await page.locator("#toast").innerText(),caseText:(await page.locator("#caseDetail").innerText()).slice(0,700),pageErrors:errors}));throw e;}
+  assert.match(await page.locator("#caseDetail").innerText(),/Awaiting vendor/);
+  await screenshot(page,"workbench-excel-intake");outcomes.push({scenario:"XLSX_TEMPLATE_TO_CANONICAL_CASE",status:"PASS"});
   // Responsive access: no horizontal overflow and the case action area remains usable.
   const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});
   const mobileErrors=[];mobile.on("pageerror",e=>mobileErrors.push(e.message));
