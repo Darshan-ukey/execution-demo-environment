@@ -59,6 +59,12 @@ function createHandler({env=process.env,storeFactory=database}={}){
    if(body.type==="SYNTHETIC_REPLAY"){
     return res.status(200).json(await store.persistSyntheticReplay({key:body.key,actions:body.actions||[],expectedRevision:body.expectedRevision??0}));
    }
+   if(body.type==="RUN_AGENT"){
+    const coord=require("../vendor-debit/core/durable-agent-coordinator");
+    const gateway=require("./agents");
+    const safeInvoke=env.AI_ENABLED==="true"?gateway.invoke:async()=>({mode:"DETERMINISTIC_FALLBACK",reason:"AI_DISABLED",appliedActions:[]});
+    return res.status(200).json(await coord.run({caseId:body.caseId,agentId:body.agentId,runKey:body.runKey},{ledger:store,invoke:safeInvoke}));
+   }
    if(body.type==="TASK"){
     if(!body.caseId||!body.event)return res.status(422).json({error:"INVALID_TASK_REQUEST"});
     return res.status(200).json(await store.executeTask(body.caseId,body.event));
