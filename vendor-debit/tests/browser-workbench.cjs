@@ -21,7 +21,7 @@ const server=http.createServer((req,res)=>{
 });
 async function screenshot(page,name){
  await page.screenshot({path:path.join(evidence,name+".png"),fullPage:true});
- if(process.env.CAPTURE_UI_AUDIT==="1"&&["workbench-operations-before","workbench-command-center","workbench-agent-console","workbench-s2-dispute-and-twin","workbench-process-twin","workbench-responsive-mobile"].includes(name)){
+ if(process.env.CAPTURE_UI_AUDIT==="1"&&["workbench-operations-before","workbench-command-center","workbench-output-register","workbench-agent-console","workbench-s2-dispute-and-twin","workbench-process-twin","workbench-responsive-mobile"].includes(name)){
   const raw=(await page.screenshot({type:"jpeg",quality:47,fullPage:false})).toString("base64");
   for(let i=0;i<raw.length;i+=4000)console.log("UXAUDIT|"+name+"|"+Math.floor(i/4000)+"|"+raw.slice(i,i+4000));
  }
@@ -43,6 +43,9 @@ async function action(page,code,reason){
  page.on("pageerror",e=>errors.push(e.message));
  try{
   await page.goto(origin+"/");await page.getByRole("heading",{name:"Vendor debit operations"}).waitFor();
+  assert.equal(await page.locator('a[href="/admin/models.html"]').count(),1);
+  assert.equal((await page.locator(".main-nav").innerText()).includes("\\n"),false,"No visible literal escaped-newline artifacts in navigation");
+
   assert.match(await page.locator("#caseDetail").innerText(),/Vendor Alpha/);
   assert.match(await page.locator("#caseDetail").innerText(),/Debit submitted. Awaiting vendor response/);
   assert.equal(await page.locator('#caseDetail [data-action="SUP_APPROVE"]').count(),0);
@@ -75,6 +78,15 @@ async function action(page,code,reason){
   await page.locator('#caseDetail [data-action="EXPORT_AP"]').click();
   await page.locator('#caseDetail [data-tab="audit"]').click();assert.match(await page.locator(".inspector").innerText(),/HANDOVER AP/);
   await screenshot(page,"workbench-s1-handover");outcomes.push({scenario:"S1_STRAIGHT_THROUGH_AP_OUTPUT",status:"PASS"});
+  await page.locator('.main-nav [data-nav="outputs"]').click();
+  await page.getByRole("heading",{name:"AP-ready outputs"}).waitFor();
+  assert.match(await page.locator(".output-table").innerText(),/S1-DOC/);
+  assert.match(await page.locator(".output-table").innerText(),/Prepared · not posted/);
+  await screenshot(page,"workbench-output-register");
+  await page.locator('.output-table [data-case="S1"]').click();
+  await page.getByRole("heading",{name:"Vendor debit operations"}).waitFor();
+  outcomes.push({scenario:"SYNTHETIC_AP_OUTPUT_REGISTER_AND_CASE_DRILLDOWN",status:"PASS"});
+
   // S2: real stage-specific supervisor pause -> rejection -> dispute -> correction -> revalidation -> acceptance.
   await choose(page,"S2");await activeStatus(page,"Review required");
   assert.equal(await page.locator('#caseDetail [data-action="SUP_APPROVE"]').isDisabled(),true);
@@ -105,6 +117,11 @@ async function action(page,code,reason){
   assert.match(await page.locator("#app").innerText(),/Observed stage activity/);
   await page.locator("#twinSelect").selectOption("S2");assert.match(await page.locator(".inspector").innerText(),/HANDOVER AP/);
   await page.locator("[data-event]").last().click();assert.match(await page.locator(".inspector").innerText(),/INTAKE/);
+  assert.equal(await page.locator(".inspector-technical").getAttribute("open"),null,"Technical JSON starts collapsed");
+  assert.match(await page.locator(".inspector").innerText(),/Actor/);
+  assert.match(await page.locator(".inspector").innerText(),/Source evidence/);
+  await page.locator(".inspector-technical summary").click();
+  assert.match(await page.locator(".inspector-technical").innerText(),/BEFORE/);
   await screenshot(page,"workbench-process-twin");outcomes.push({scenario:"EVENT_BACKED_PROCESS_TWIN_REPLAY",status:"PASS"});
   // Productivity calls canonical weighted model.
   await page.locator('[data-nav="productivity"]').click();await page.getByRole("heading",{name:"Productivity & value lab"}).waitFor();
@@ -143,6 +160,9 @@ async function action(page,code,reason){
    if(width.document>width.viewport+2){const offenders=await mobile.evaluate(()=>[...document.querySelectorAll("body *")].map(el=>({tag:el.tagName,cls:String(el.className||"").slice(0,80),id:el.id,left:Math.round(el.getBoundingClientRect().left),right:Math.round(el.getBoundingClientRect().right),width:Math.round(el.getBoundingClientRect().width)})).filter(x=>x.right>window.innerWidth+2||x.left<-2).sort((a,b)=>b.right-a.right).slice(0,20));console.error("MOBILE_OVERFLOW_OFFENDERS",JSON.stringify(offenders));}
    assert.ok(width.document<=width.viewport+2,"Unexpected mobile horizontal overflow: "+JSON.stringify(width));
    assert.match(await mobile.locator("#caseDetail").innerText(),/Awaiting vendor response/);
+   assert.equal(await mobile.locator("#mobileNav").isVisible(),true);
+   await mobile.locator("#mobileNav").selectOption("twin");
+   await mobile.getByRole("heading",{name:"Process execution twin"}).waitFor();
    await screenshot(mobile,"workbench-responsive-mobile");assert.deepEqual(mobileErrors,[]);
    outcomes.push({scenario:"RESPONSIVE_MOBILE_LAYOUT",status:"PASS"});
   }finally{await mobile.close();}
