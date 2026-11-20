@@ -10,7 +10,7 @@ test("refresh tokens use authenticated encryption",()=>{
  assert.throws(()=>g.unseal(a,crypto.randomBytes(32)));
 });
 test("callback rejects malformed CSRF state",async()=>{
- await assert.rejects(g.callback({state:"bad",code:"fake"},{GOOGLE_OAUTH_CLIENT_ID:"id",GOOGLE_OAUTH_CLIENT_SECRET:"secret",GMAIL_TOKEN_ENCRYPTION_KEY:"a".repeat(64),GMAIL_OAUTH_REDIRECT_URI:"https://example.com/api/gmail-oauth/callback"}),/INVALID_OAUTH_CALLBACK/);
+ await assert.rejects(g.callback({state:"bad",code:"fake"},{GOOGLE_OAUTH_CLIENT_ID:"id",GOOGLE_OAUTH_CLIENT_SECRET:"secret",GMAIL_TOKEN_ENCRYPTION_KEY:"a".repeat(64),GMAIL_OAUTH_REDIRECT_URI:"https://example.com/api/gmail-oauth/callback",GMAIL_ALLOWED_MAILBOX:"demo@example.com"}),/INVALID_OAUTH_CALLBACK/);
 });
 test("Gmail start and sync require operator authentication",async()=>{
  const handler=createHandler({env:{DEMO_OPERATOR_TOKEN:"synthetic"}});

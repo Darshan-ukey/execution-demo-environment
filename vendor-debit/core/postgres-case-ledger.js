@@ -56,9 +56,10 @@ class PostgresCaseLedger{
     ?{decision:"HUMAN_REVIEW",candidate:null,score:0,reasons:["TOO_MANY_CANDIDATES"],relatedCases:ids}
     :decide(m,candidates);
    const caseId=recommendation.candidate?.id||"VD-"+crypto.randomUUID();
+   const gmailIntake=m.source==="GMAIL";
    if(!recommendation.candidate){
     await c.query("INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,status,first_subject) VALUES($1,$2,$3,$4,$5,$6)",
-     [workspace,caseId,m.vendor,m.vendorKey,recommendation.decision==="HUMAN_REVIEW"?"HITL_CORRELATION":"OPEN",m.subject]);
+     [workspace,caseId,m.vendor,m.vendorKey,recommendation.decision==="HUMAN_REVIEW"?"HITL_CORRELATION":gmailIntake?"INTAKE_HOLD":"OPEN",m.subject]);
     await this._event(c,caseId,"CASE_CREATED","CORRELATION_ENGINE",caseId+":CREATE",{decision:recommendation.decision});
    }
    await c.query(`INSERT INTO vd_messages(workspace_id,source,message_id,case_id,content_hash,vendor_key,subject,body,summary,refs,thread_id,sent_at)
@@ -69,13 +70,22 @@ class PostgresCaseLedger{
      [workspace,caseId,m.vendorKey,type,value]);
    }
    const upd=await c.query("UPDATE vd_cases SET message_count=message_count+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2 RETURNING message_count,status",[workspace,caseId]);
+   if(gmailIntake&&raw.attachments!==undefined){
+    if(!Array.isArray(raw.attachments)||raw.attachments.length>3)throw Error("INVALID_ATTACHMENT_METADATA");
+    for(const a of raw.attachments){
+     if(!a||typeof a!=="object"||!/^[-_a-zA-Z0-9]{1,250}$/.test(a.id||"")||typeof a.name!=="string"||a.name.length>160||typeof a.mime!=="string"||a.mime.length>100||!Number.isSafeInteger(a.size)||a.size<0||a.size>1000000||!(/^[a-f0-9]{64}$/.test(a.hash||"")||a.hash===null)||!["HASHED","UNSUPPORTED","TOO_LARGE"].includes(a.status))throw Error("INVALID_ATTACHMENT_METADATA");
+     await c.query("INSERT INTO vd_gmail_attachments(workspace_id,case_id,source_message_id,attachment_id,filename,mime_type,size_bytes,sha256,inspection_status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(workspace_id,source_message_id,attachment_id) DO NOTHING",[workspace,caseId,m.id,a.id,a.name,a.mime,a.size,a.hash,a.status]);
+     await this._event(c,caseId,"ATTACHMENT_REGISTERED","GMAIL_INTAKE",workspace+":"+m.id+":ATTACH:"+a.id,{filename:a.name,mimeType:a.mime,sizeBytes:a.size,sha256:a.hash,status:a.status,verifiedEvidence:false});
+    }
+   }
    await this._event(c,caseId,"EMAIL_INDEXED","CORRELATION_ENGINE",workspace+":"+messageKey+":INDEXED",{messageId:m.id,source:m.source,decision:recommendation.decision,referenceTypes:Object.keys(m.refs),reasons:recommendation.reasons});
-   if(recommendation.decision==="HUMAN_REVIEW"){
-    const id=caseId+":CORRELATION";
+   if(recommendation.decision==="HUMAN_REVIEW"||(gmailIntake&&!recommendation.candidate)){
+    const intakeHold=gmailIntake&&recommendation.decision!=="HUMAN_REVIEW";
+    const id=caseId+(intakeHold?":INTAKE":":CORRELATION");
     let task=taskRuntime.dispatch(taskRuntime.create(caseId),{type:"PROPOSE",key:id+":PROPOSE",taskId:id,agentId:"case_management",actor:"ORCHESTRATOR",inputRefs:[m.id],handoffTo:"HUMAN"});
-    task=taskRuntime.dispatch(task,{type:"ESCALATE",key:id+":ESCALATE",taskId:id,actor:"case_management",reason:"AMBIGUOUS_CASE_CORRELATION"});
+    task=taskRuntime.dispatch(task,{type:"ESCALATE",key:id+":ESCALATE",taskId:id,actor:"case_management",reason:intakeHold?"UNVERIFIED_TRADE_EVIDENCE":"AMBIGUOUS_CASE_CORRELATION"});
     await c.query("INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,$4)",[workspace,caseId,JSON.stringify(task),task.version]);
-    await this._event(c,caseId,"HITL_CORRELATION_OPENED","CASE_MANAGEMENT",id+":OPEN",{taskId:id,relatedCases:recommendation.relatedCases||[]});
+    await this._event(c,caseId,intakeHold?"INTAKE_EVIDENCE_REQUIRED":"HITL_CORRELATION_OPENED","CASE_MANAGEMENT",id+":OPEN",{taskId:id,reason:intakeHold?"UNVERIFIED_TRADE_EVIDENCE":"AMBIGUOUS_CASE_CORRELATION",relatedCases:recommendation.relatedCases||[]});
    }
    return {caseId,messageId:m.id,source:m.source,decision:recommendation.decision,score:recommendation.score,reasons:recommendation.reasons,caseStatus:upd.rows[0].status,messageCount:Number(upd.rows[0].message_count),persistence:"POSTGRES"};
   });
