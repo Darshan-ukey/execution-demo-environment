@@ -1,6 +1,6 @@
 "use strict";
 /** Durable, synthetic-only advisory task execution: same case journal, no real settlement. */
-const {getContract}=require("./agent-contracts");
+const {getContract,validateInvocation,validateProposal}=require("./agent-contracts");
 async function run({caseId,agentId,runKey},{ledger,invoke,workbench=require("../../api/workbench")}={}){
  if(!ledger||typeof ledger.executeTask!=="function"||typeof invoke!=="function")throw Error("INVALID_AGENT_ADAPTER");
  if(typeof caseId!=="string"||!/^[A-Za-z0-9_-]{2,48}$/.test(caseId)||typeof runKey!=="string"||!/^[A-Za-z0-9_-]{8,40}$/.test(runKey))throw Error("INVALID_AGENT_RUN");
@@ -19,6 +19,7 @@ async function run({caseId,agentId,runKey},{ledger,invoke,workbench=require("../
  if(!source.synthetic||source.id!==caseId)throw Error("SYNTHETIC_REPLAY_MISMATCH");
  const refs=(source.documents||[]).filter(d=>d.present&&typeof d.ref==="string").map(d=>d.ref.slice(0,180)).slice(0,30);
  if(!refs.length)refs.push("CASE:"+caseId);
+ validateInvocation({agentId,action:contract.allowedActions[0],inputRefs:refs});
  if(!prior)await ledger.executeTask(caseId,{type:"PROPOSE",key:runKey+":PROPOSE",taskId,agentId,actor:"ORCHESTRATOR",inputRefs:refs,handoffTo:contract.handoffTarget});
  const input=JSON.stringify({synthetic:true,caseId,agentId,status:source.status,ruleId:source.ruleId,sourceRefs:refs,blocked:!!source.blocker,objective:contract.deliverable,financialAuthority:"NONE"});
  let advice;
@@ -32,6 +33,7 @@ async function run({caseId,agentId,runKey},{ledger,invoke,workbench=require("../
  const proposal=advice.proposal;
  if(typeof proposal.summary!=="string"||!Array.isArray(proposal.findings)||!Array.isArray(proposal.nextActions))
   throw Error("AGENT_OUTPUT_SCHEMA_INVALID");
+ validateProposal({summary:proposal.summary,findings:proposal.findings,nextActions:proposal.nextActions,evidenceRefs:refs,uncertainty:"Human validation required"});
  const output={summary:proposal.summary.slice(0,2000),findings:proposal.findings.slice(0,12),nextActions:proposal.nextActions.slice(0,12),sourceRefs:refs,provider:advice.provider||null,model:advice.model||null,runId:advice.runId||null,requiresHumanReview:true,financialAuthority:"NONE",synthetic:true};
  const next=await ledger.executeTask(caseId,{type:"COMPLETE",key:runKey+":COMPLETE",taskId,agentId,actor:agentId,output});
  return {caseId,taskId,state:"COMPLETED",version:next.version,result:output,invoked:true,persistence:"POSTGRES",financialWrites:false};

@@ -7,7 +7,7 @@ const STAGES=Object.freeze({
  policy_analysis:["RULE_HOLD","ELIGIBILITY_REVIEW"], exposure_analysis:["PARTIAL_ACCEPTED","OPEN_BALANCE"],
  hitl_briefing:["HUMAN_REVIEW_REQUIRED"], operations_intelligence:["METRIC_REVIEW","DRIFT_ALERT"],
  communication:["VENDOR_RESPONSE_REQUIRED","EVIDENCE_REQUESTED"]});
-const DEFAULT=Object.freeze({contractVersion:"1.0.0",timeoutMs:30000,maxRetries:2,idempotency:"REQUIRED",requiresEvidence:true,
+const DEFAULT=Object.freeze({contractVersion:"1.0.0",timeoutMs:30000,maxRetries:2,idempotency:"REQUIRED",requiresEvidence:true,decisionAuthority:"ADVISORY_ONLY",toolPermissions:["READ_SYNTHETIC_DATA_ONLY"],traceFields:["caseId","taskId","runId","sourceRefs","agentId","contractVersion","promptVersion","provider","model"],rollbackPolicy:"CONTROLLED_VERSION_RESTORE_WITH_AUDIT",
  hitlPolicy:"ESCALATE_ON_UNCERTAINTY",driftPolicy:"COMPARE_AGAINST_VERSIONED_CONTRACT",financialAuthority:"NONE",
  outputSchema:{summary:"string",findings:"string[]",nextActions:"string[]",evidenceRefs:"string[]",uncertainty:"string|null"}});
 function build(id){const p=PERSONAS[id];if(!p)throw Error("UNKNOWN_AGENT");
@@ -24,7 +24,7 @@ function validateInvocation({agentId,action,trigger,inputRefs}={}){
  return {authorized:true,contractVersion:c.contractVersion,financialAuthority:c.financialAuthority};
 }
 function validateProposal(p){
- if(!p||typeof p!=="object"||Array.isArray(p)||typeof p.summary!=="string"||p.summary.length>2000||!Array.isArray(p.findings)||!Array.isArray(p.nextActions)||!Array.isArray(p.evidenceRefs))throw Error("AGENT_OUTPUT_SCHEMA_INVALID");
+ if(!p||typeof p!=="object"||Array.isArray(p)||Object.keys(p).some(k=>!["summary","findings","nextActions","evidenceRefs","uncertainty"].includes(k))||typeof p.summary!=="string"||p.summary.length>2000||!Array.isArray(p.findings)||!Array.isArray(p.nextActions)||!Array.isArray(p.evidenceRefs))throw Error("AGENT_OUTPUT_SCHEMA_INVALID");
  for(const key of ["findings","nextActions","evidenceRefs"])if(p[key].length>30||p[key].some(s=>typeof s!=="string"||s.length>1000))throw Error("AGENT_OUTPUT_SCHEMA_INVALID");
  if(p.uncertainty!==undefined&&p.uncertainty!==null&&typeof p.uncertainty!=="string")throw Error("AGENT_OUTPUT_SCHEMA_INVALID");
  return {valid:true};
