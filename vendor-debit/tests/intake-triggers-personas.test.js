@@ -12,8 +12,8 @@ function batch(type="SHORTAGE"){
  if(type==="IMEI_DISPUTE"){docs.push(doc("RETURN","ret-100",{quantity:2}));docs.push(doc("IMEI","imei-100",{vendorIMEI:"DIFF",returnIMEI:"ORIGINAL",deviceIMEI:"ORIGINAL"}));}
  return {caseId:"VD-100",country:type==="RETURN"?"FR":type==="IMEI_DISPUTE"?"DE":"SG",vendor:type==="RETURN"?"Vendor Gamma":type==="IMEI_DISPUTE"?"Vendor Beta":"Vendor Alpha",claimType:type,agreement:type==="RETURN"?"C-3":type==="IMEI_DISPUTE"?"B-2":"A-1",date:"2026-11-19",documents:docs};
 }
-test("nine distinct operation-specific agent personas and prohibited side effects",()=>{
- const p=manifest();assert.equal(p.length,9);assert.equal(new Set(p.map(a=>a.name)).size,9);for(const x of p){assert.ok(x.name.endsWith("Agent"));assert.ok(x.deliverable.length);assert.ok(x.forbidden.length);assert.equal(getPersona(x.id).name,x.name);}assert.throws(()=>getPersona("settlement"),/UNKNOWN_AGENT/);
+test("thirteen distinct operation-specific agent personas and prohibited side effects",()=>{
+ const p=manifest();assert.equal(p.length,13);assert.equal(new Set(p.map(a=>a.name)).size,13);for(const x of p){assert.ok(x.name.endsWith("Agent"));assert.ok(x.deliverable.length);assert.ok(x.forbidden.length);assert.equal(getPersona(x.id).name,x.name);}assert.throws(()=>getPersona("settlement"),/UNKNOWN_AGENT/);
 });
 test("structured shortage intake keeps provenance and calculates minor-unit debit",()=>{
  const d=normalize(batch());assert.equal(d.status,"READY");assert.equal(d.trigger.amountMinor,50000);assert.equal(d.sources.length,3);assert.equal(d.sources[0].ref,"po-100");assert.equal(d.case.received,95);assert.equal(d.structuredRecordsOnly,true);
