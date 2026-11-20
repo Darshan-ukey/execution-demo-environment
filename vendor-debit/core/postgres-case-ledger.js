@@ -229,7 +229,8 @@ class PostgresCaseLedger{
    "(position(lower($2) in lower(c.case_id))>0 OR position(lower($2) in lower(c.vendor))>0 OR "+
    "EXISTS(SELECT 1 FROM vd_case_refs r WHERE r.workspace_id=c.workspace_id AND r.case_id=c.case_id AND position(lower($2) in lower(r.ref_value))>0) OR "+
    "EXISTS(SELECT 1 FROM vd_messages m WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND (position(lower($2) in lower(m.subject))>0 OR position(lower($2) in lower(m.message_id))>0)) OR "+
-   "EXISTS(SELECT 1 FROM vd_gmail_attachments a WHERE a.workspace_id=c.workspace_id AND a.case_id=c.case_id AND position(lower($2) in lower(a.filename))>0)) "+
+   "EXISTS(SELECT 1 FROM vd_gmail_attachments a WHERE a.workspace_id=c.workspace_id AND a.case_id=c.case_id AND position(lower($2) in lower(a.filename))>0) OR "+
+   "EXISTS(SELECT 1 FROM vd_task_snapshots t WHERE t.workspace_id=c.workspace_id AND t.case_id=c.case_id AND position(lower($2) in lower(t.state::text))>0)) "+
 
    "ORDER BY c.updated_at DESC,c.case_id LIMIT $3",[this.workspace,term,limit]);
   return {cases:q.rows,source:"LIVE_POSTGRES_CORRESPONDENCE_LEDGER"};
