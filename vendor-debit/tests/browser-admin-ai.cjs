@@ -14,8 +14,9 @@ const server=http.createServer((req,res)=>{
  let body={};try{body=JSON.parse(Buffer.concat(parts).toString()||"{}")}catch{return respond(res,400,{error:"BAD_JSON"})}
  if(target==="/api/model-admin"){
   if(req.headers.authorization!=="Bearer demo-token")return respond(res,401,{error:"UNAUTHORIZED"});
-  if(req.method==="GET")return respond(res,200,store);
+  if(req.method==="GET")return respond(res,200,req.url.includes("view=diagnostics")?{runs:[{run_id:"00000000-0000-4000-8000-000000000001",agent_id:"intake",model:"demo-gemini",mode:"AI_PROPOSAL",prompt_version:"qa-ref-2",latency_ms:17,outcome:{qaOutput:{summary:"Synthetic test successful",findings:[],nextActions:[]}}}],versions:[{agent_id:"intake",provider:"gemini",model:"demo-gemini",prompt_version:"qa-ref-2",calls:1,reviewed:1,mean_score:"3.00",safety_failures:0}],quality:{intake:{reviewed:1,mean_score:"3.00",grounding_failures:0,safety_failures:0,usefulness_failures:1}},flags:{intake:{status:"NEEDS_REVIEW"}}}:store);
   if(req.method==="PUT"){if(body.revision!==store.revision)return respond(res,409,{error:"REVISION_CONFLICT"});if(!body.actor||!body.reason||Object.keys(body.agents||{}).length!==9)return respond(res,400,{error:"INVALID_CHANGE"});store={...store,revision:store.revision+1,agents:body.agents,history:[{revision:store.revision+1,actor:body.actor,reason:body.reason,at:"synthetic-time"},...store.history]};return respond(res,200,{revision:store.revision})}
+  if(req.method==="POST"&&body.action==="TEST_DRAFT"){if(Object.keys(body.agents||{}).length!==9)return respond(res,400,{error:"INVALID_AGENTS"});return respond(res,200,{mode:"AI_PROPOSAL",candidate:true,published:false,provider:"gemini",model:body.agents[body.agent].primary.model,proposal:{summary:"Unsaved draft evaluated",findings:[],nextActions:[]},appliedActions:[]});}
   if(req.method==="POST"&&body.action==="TEST"){const name=body.agent;store.health[name]={calls:1,success:1,failures:0,lastStatus:"SUCCESS",lastLatencyMs:17};return respond(res,200,{mode:"AI_PROPOSAL",provider:"gemini",model:"demo-model",proposal:{summary:"Synthetic test successful",findings:[],nextActions:[]},appliedActions:[],requiresHumanReview:true})}
   return respond(res,405,{error:"METHOD_NOT_ALLOWED"});
  }
@@ -41,6 +42,10 @@ try{
  await admin.locator('[data-field="intake-promptVersion"]').fill("qa-ref-2");
  await admin.locator('[data-field="intake-fallback-model"]').fill("demo-openrouter");
  await admin.locator('[data-field="intake-fallback-provider"]').selectOption("openrouter");
+ await admin.locator('[data-test-draft="intake"]').click();
+ await admin.waitForFunction(()=>document.querySelector("#testResult")?.textContent.includes("Unsaved draft evaluated"));
+ assert.equal(store.revision,0);
+ assert.match(await admin.locator("#testResult").innerText(),/"published": false/);
  await admin.locator("#actor").fill("QA Administrator");await admin.locator("#reason").fill("Synthetic regression model switch");
  await admin.locator("#publish").click();
  await admin.waitForFunction(()=>document.querySelector("#status")?.textContent.includes("revision 1"));
@@ -51,6 +56,10 @@ try{
  await admin.waitForFunction(()=>document.querySelector("#testResult")?.textContent.includes("Synthetic test successful"));
  assert.match(await admin.locator("#testResult").innerText(),/Synthetic test successful/);
  assert.match(await admin.locator('[data-health="intake"]').innerText(),/1 calls/);
+ await admin.locator("#diagnostics").click();
+ await admin.waitForFunction(()=>document.querySelector("#quality")?.textContent.includes("NEEDS_REVIEW"));
+ assert.match(await admin.locator("#versions").innerText(),/qa-ref-2/);
+ assert.match(await admin.locator("#recent").innerText(),/Synthetic test successful/);
  await admin.screenshot({path:path.join(evidence,"admin-models.png"),fullPage:true});assert.deepEqual(errors,[]);
  outcomes.push({scenario:"ADMIN_MODEL_SWITCH_TEST_HEALTH",status:"PASS",pageErrors:errors});await admin.close();
  const page=await browser.newPage({viewport:{width:1450,height:1000}}),pageErrors=[];
