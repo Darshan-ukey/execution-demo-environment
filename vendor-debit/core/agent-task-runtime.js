@@ -1,6 +1,7 @@
 "use strict";
 /** In-memory task execution simulation. Explicitly no durable database or financial authority. */
 const {getPersona}=require("./agent-personas");
+const {getContract}=require("./agent-contracts");
 const SAFE_ACTIONS=new Set(["PROPOSE","COMPLETE","HOLD","ESCALATE","REVIEW_APPROVE","REVIEW_REJECT","RESUME"]);
 const states=new Set(["READY","RUNNING","WAIT_HUMAN","COMPLETED","REJECTED","HELD"]);
 function create(caseId){
@@ -15,9 +16,10 @@ function dispatch(state,event){
  if(isNew&&event.type!=="PROPOSE")throw Error("UNKNOWN_TASK");
  if(event.type==="PROPOSE"){
   if(!isNew)throw Error("TASK_ALREADY_EXISTS");
-  const persona=getPersona(event.agentId);
+  const persona=getPersona(event.agentId),contract=getContract(event.agentId);
   if(persona.forbidden.some(f=>event.permission===f))throw Error("PROHIBITED_AGENT_ACTION");
-  tasks.push({id:event.taskId,caseId:state.caseId,agentId:persona.id,persona:persona.name,owner:persona.name,state:"READY",inputRefs:Array.isArray(event.inputRefs)?event.inputRefs:[],output:null,handoffTo:event.handoffTo||null,review:null,contractVersion:"1.0"});
+  if(event.permission&&!contract.allowedActions.includes(event.permission))throw Error("AGENT_ACTION_NOT_ALLOWED");
+  tasks.push({id:event.taskId,caseId:state.caseId,agentId:persona.id,persona:persona.name,owner:persona.name,state:"READY",inputRefs:Array.isArray(event.inputRefs)?event.inputRefs:[],output:null,handoffTo:event.handoffTo||null,review:null,contractVersion:contract.contractVersion});
  } else {
   const t=tasks[i],before=t.state;
   const valid={
