@@ -161,7 +161,7 @@ function caseAudit(c){return '<div class="tab-content"><div class="panel-headlin
 function caseAgentConsole(c){
  const eligible=state.personas.filter(p=>p.id!=="operations_intelligence"),prior=state.agentResults[c.key];
  return '<div class="tab-content"><div class="panel-headline"><div><h2>Case agent orchestration</h2><p class="muted tiny">On-demand investigation only · no autonomous debit issuance, approval or settlement</p></div><span class="status-chip wait">Advisory mode</span></div>'+
- '<div class="agent-console-layout"><div><label class="micro" for="agentPersonaSelect">SELECT SPECIALIST</label><select id="agentPersonaSelect" class="agent-select">'+eligible.map(p=>'<option value="'+esc(p.id)+'" '+(c.advisory?.[0]?.key===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select><p class="muted tiny">The specialist receives synthetic case state and source references, not direct control of workflow transitions.</p><button class="primary" data-action="RUN_SELECTED_AGENT">Request analysis</button></div>'+
+ '<div class="agent-console-layout"><div><label class="micro" for="agentPersonaSelect">SELECT SPECIALIST</label><select id="agentPersonaSelect" class="agent-select">'+eligible.map(p=>'<option value="'+esc(p.id)+'" '+(c.advisory?.[0]?.key===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select><p class="muted tiny">The specialist receives synthetic case state and source references, not direct control of workflow transitions. '+(state.ledgerToken?"Shared demo operator session connected.":"Connect the shared ledger from Operations to activate the protected model gateway.")+'</p><button class="primary" data-action="RUN_SELECTED_AGENT">Request analysis</button></div>'+
  '<div class="agent-result"><div class="micro">MOST RECENT RESULT</div>'+(prior?'<strong>'+esc(prior.persona||"Advisory response")+'</strong><p>'+esc(prior.proposal?.summary||prior.reason||"No proposal")+'</p><p class="tiny muted">Execution mode: '+esc(prior.mode||"NOT_REPORTED")+' · applied actions: 0</p><h3>Findings</h3><ul>'+((prior.proposal?.findings||[]).map(x=>'<li>'+esc(x)+'</li>').join("")||'<li>None returned</li>')+'</ul><h3>Suggested next actions</h3><ul>'+((prior.proposal?.nextActions||[]).map(x=>'<li>'+esc(x)+'</li>').join("")||'<li>None returned</li>')+'</ul>':'<p>No agent request has been made for this case. This is not an active worker trace.</p>')+'</div></div>'+
  '<div class="command-bottom-note">Source of truth: deterministic case state and event journal. Agent proposals do not change the case or create financial events.</div></div>';
 }
@@ -328,8 +328,11 @@ async function runAgent(c,overrideAgent){
  const persona=state.personas.find(p=>p.id===agent);
  const input=JSON.stringify({synthetic:true,caseId:c.id,region:c.region,vendor:c.vendor,claimType:c.type,ruleId:c.ruleId,state:c.states,sourceRefs:c.documents.filter(d=>d.present).map(d=>d.ref),blocker:c.blocker,task:selected?.reason||"DRAFT_UNSENT_FOLLOW_UP"});
  if(input.length>12000){notice("Agent context exceeds synthetic input limit.",true);return;}
- const response=await request("/api/agents",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({agent,input})});
- state.agentResults[c.key]={...response,persona:persona?.name||agent};render();notice(response.mode==="AI_PROPOSAL"?"Agent proposal received. No case action applied.":"AI unavailable. Deterministic no-action fallback.");
+ const headers={"Content-Type":"application/json"};
+ if(state.ledgerToken)headers.Authorization="Bearer "+state.ledgerToken;
+ const response=state.ledgerToken?await request("/api/agents",{method:"POST",headers,body:JSON.stringify({agent,input})}):{mode:"DETERMINISTIC_FALLBACK",reason:"OPERATOR_NOT_CONNECTED",proposal:{summary:"Connect the shared demo ledger to request model analysis. Until then, use deterministic case evidence and the human work queue.",findings:[],nextActions:["Connect shared ledger","Inspect source evidence and operating rules"]},appliedActions:[],requiresHumanReview:true};
+
+ state.agentResults[c.key]={...response,persona:persona?.name||agent};render();notice(response.mode==="AI_PROPOSAL"?"Agent proposal received. No case action applied.":state.ledgerToken?"Model unavailable. Deterministic no-action fallback.":"Demo operator not connected. Deterministic no-action fallback.");
 }
 async function importExcel(file){
  if(!file||file.size>1000000||!/\.xlsx$/i.test(file.name))throw Error("Select a .xlsx workbook up to 1 MB.");
