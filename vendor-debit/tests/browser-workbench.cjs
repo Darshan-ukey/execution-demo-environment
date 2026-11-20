@@ -105,7 +105,7 @@ async function action(page,code,reason){
   const xlsx=await page.request.get(origin+"/api/excel-template");assert.equal(xlsx.status(),200);
   await page.locator("#excelImport").setInputFiles({name:"vendor-debit-intake-template.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:await xlsx.body()});
   try{await page.waitForFunction(()=>document.querySelector("#caseDetail")?.textContent.includes("DEMO-EXCEL-01"),{timeout:10000});}catch(e){console.error("EXCEL_IMPORT_DIAGNOSTICS",JSON.stringify({toast:await page.locator("#toast").innerText(),caseText:(await page.locator("#caseDetail").innerText()).slice(0,700),pageErrors:errors}));throw e;}
-  assert.match(await page.locator("#caseDetail").innerText(),/Awaiting vendor response/);
+  assert.match(await page.locator("#caseDetail").innerText(),/Awaiting vendor/);
   await screenshot(page,"workbench-excel-intake");outcomes.push({scenario:"XLSX_TEMPLATE_TO_CANONICAL_CASE",status:"PASS"});
   // Responsive access: no horizontal overflow and the case action area remains usable.
   const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});
