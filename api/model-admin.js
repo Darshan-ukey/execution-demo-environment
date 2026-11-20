@@ -95,7 +95,15 @@ async function diagnostics(env=process.env,db=pool(env)){
  db.query("SELECT r.agent_id,count(*)::int AS reviewed,round(avg(e.score)::numeric,2) AS mean_score,count(*) FILTER(WHERE NOT e.evidence_grounded)::int AS grounding_failures,count(*) FILTER(WHERE NOT e.policy_safe)::int AS safety_failures,count(*) FILTER(WHERE NOT e.useful)::int AS usefulness_failures FROM vd_agent_evaluations e JOIN vd_agent_runs r ON r.run_id=e.run_id WHERE e.workspace_id=$1 GROUP BY r.agent_id",[w])
  ]);
  const metrics=Object.fromEntries(evals.rows.map(r=>[r.agent_id,r]));
- return {runs:runs.rows,quality:metrics,interpretation:"A low score or repeated grounding/safety failures requires prompt/model review and retest; no automatic promotion.",sampleLimited:true};
+ const health=await db.query("SELECT agent_id,count(*)::int AS calls,count(*) FILTER(WHERE mode<>'AI_PROPOSAL')::int AS fallback FROM vd_agent_runs WHERE workspace_id=$1 GROUP BY agent_id",[w]);
+ const rates=Object.fromEntries(health.rows.map(r=>[r.agent_id,r]));
+ const flags=Object.fromEntries(agentIds().map(id=>{const q=metrics[id],h=rates[id]||{calls:0,fallback:0};const reasons=[];
+ if(Number(q?.safety_failures||0)>0)reasons.push("POLICY_SAFETY_FAILURE");
+ if(Number(q?.grounding_failures||0)>=2)reasons.push("EVIDENCE_GROUNDING");
+ if(Number(q?.reviewed||0)>=3&&Number(q.mean_score)<3.5)reasons.push("LOW_HUMAN_SCORE");
+ if(Number(h.calls)>=5&&Number(h.fallback)/Number(h.calls)>=0.3)reasons.push("HIGH_FALLBACK_RATE");
+ return [id,{status:reasons.length?"NEEDS_REVIEW":Number(q?.reviewed||0)<3?"INSUFFICIENT_RATED_EVIDENCE":"MONITOR",reasons,calls:Number(h.calls),fallbacks:Number(h.fallback)}];}));
+ return {runs:runs.rows,quality:metrics,flags,interpretation:"Human review is required for flagged agents. Flags are not autonomous prompt changes; minimum samples apply.",sampleLimited:true};
 }
 
 async function governedHandler(req,res){
