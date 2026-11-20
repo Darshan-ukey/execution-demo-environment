@@ -101,11 +101,12 @@ async function prepareReply({mailbox,recipient,subject,body,caseId,approvalId},e
  if(!q.rowCount)throw Error("DUPLICATE_APPROVAL_ID");
  return {approvalId,status:"PENDING_APPROVAL",sent:false};
 }
-async function sendApproved({approvalId,approvalRationale,approver},env=process.env,fetcher=fetch){
+async function sendApproved({approvalId,approvalRationale,approver,expectedMailbox},env=process.env,fetcher=fetch){
  if(env.GMAIL_OUTBOUND_ENABLED!=="true")throw Error("GMAIL_OUTBOUND_DISABLED");
  if(!/^[A-Za-z0-9_-]{8,100}$/.test(approvalId||"")||!approvalRationale||approvalRationale.length<8||approvalRationale.length>1000||!approver||approver.length>100)throw Error("APPROVAL_REQUIRED");
  const workspace=env.VD_WORKSPACE_ID||"demo";
- const q=await db(env).query("UPDATE vd_gmail_outbox SET status='SENDING',updated_at=now() WHERE workspace_id=$1 AND approval_id=$2 AND status='PENDING_APPROVAL' RETURNING mailbox,recipient,subject,body,case_id",[workspace,approvalId]);
+ if(!expectedMailbox||!validAllowed(env)||expectedMailbox.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error("APPROVER_NOT_AUTHORIZED");
+ const q=await db(env).query("UPDATE vd_gmail_outbox SET status='SENDING',updated_at=now() WHERE workspace_id=$1 AND approval_id=$2 AND mailbox=$3 AND status='PENDING_APPROVAL' RETURNING mailbox,recipient,subject,body,case_id",[workspace,approvalId,expectedMailbox.toLowerCase()]);
  if(!q.rowCount)throw Error("APPROVAL_NOT_PENDING");
  const row=q.rows[0];
  // Once SENDING is recorded, an uncertain network outcome must never be retried automatically.
@@ -117,6 +118,11 @@ async function sendApproved({approvalId,approvalRationale,approver},env=process.
   const data=await response.json();
   if(!data.id)throw Error("GMAIL_SEND_RESULT_INVALID");
   await db(env).query("UPDATE vd_gmail_outbox SET status='SENT',gmail_message_id=$3,updated_at=now() WHERE workspace_id=$1 AND approval_id=$2",[workspace,approvalId,data.id]);
+  if(row.case_id){
+   try{
+    await db(env).query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'VENDOR_EMAIL_SENT',$3,$4,$5::jsonb) ON CONFLICT(workspace_id,event_key) DO NOTHING",[workspace,row.case_id,approver,workspace+":"+approvalId+":GMAIL_SENT",JSON.stringify({gmailMessageId:data.id,approvalId,approvalRationale:approvalRationale.slice(0,400),financialPost:false})]);
+   }catch{/* Mail has already been sent; do not allow automatic re-send because of journal failure. */}
+  }
   return {approvalId,status:"SENT",gmailMessageId:data.id,approvedBy:approver};
  }catch{
   await db(env).query("UPDATE vd_gmail_outbox SET status='FAILED',updated_at=now() WHERE workspace_id=$1 AND approval_id=$2",[workspace,approvalId]);
@@ -184,4 +190,12 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
  }
  return {processed:results.length,results,nextPageToken:page.nextPageToken||null,mailbox,mode:"INBOUND_ONLY",sent:0};
 }
-module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments};
+
+async function listOutbox(mailbox,env=process.env){
+ if(!validAllowed(env)||mailbox?.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error("MAILBOX_NOT_ALLOWED");
+ const w=env.VD_WORKSPACE_ID||"demo";
+ const q=await db(env).query("SELECT approval_id,recipient,subject,body,case_id,status,created_at,updated_at FROM vd_gmail_outbox WHERE workspace_id=$1 AND mailbox=$2 ORDER BY created_at DESC LIMIT 30",[w,mailbox.toLowerCase()]);
+ return {drafts:q.rows,mailbox:mailbox.toLowerCase(),limited:30};
+}
+
+module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox};

@@ -59,7 +59,15 @@ function createHandler({env=process.env,service=gmail}={}){
     if(!operator)return res.status(403).json({error:"OPERATOR_REQUIRED"});
     return res.status(200).json(await service.prepareReply(req.body||{},env));
    }
-   if(route==="send"&&req.method==="POST")return res.status(403).json({error:"ROLE_SEPARATED_APPROVAL_NOT_YET_ENABLED"});
+   if(route==="outbox"&&req.method==="GET"){
+    if(!mailboxSession)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
+    return res.status(200).json(await service.listOutbox(mailboxSession,env));
+   }
+   if(route==="send"&&req.method==="POST"){
+    if(!mailboxSession)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
+    if(env.GMAIL_OUTBOUND_ENABLED!=="true")return res.status(403).json({error:"GMAIL_OUTBOUND_DISABLED"});
+    return res.status(200).json(await service.sendApproved({approvalId:req.body?.approvalId,approvalRationale:req.body?.approvalRationale,approver:mailboxSession,expectedMailbox:mailboxSession},env));
+   }
    if(route==="start"&&req.method==="POST"){
     if(!operator)return res.status(403).json({error:"OPERATOR_REQUIRED"});
     return res.status(200).json({authorizationUrl:await service.start(env)});
