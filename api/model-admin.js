@@ -78,9 +78,9 @@ async function rollbackPg({revision,targetRevision,actor,reason},env=process.env
  if(!r.rowCount)throw Error("ROLLBACK_VERSION_NOT_FOUND");
  return publishPg({revision,agents:r.rows[0].config.agents,actor,reason:"Rollback to revision "+targetRevision+": "+reason},env,db);
 }
-async function recordRun({agent,configRevision=0,promptVersion="base-1",provider=null,model=null,mode,reason=null,latencyMs=0,input,proposal=null},env=process.env,db=pool(env)){
+async function recordRun({agent,configRevision=0,promptVersion="base-1",provider=null,model=null,mode,reason=null,latencyMs=0,input,proposal=null,qaOutput=null,usage=null},env=process.env,db=pool(env)){
  const id=crypto.randomUUID(),digest=crypto.createHash("sha256").update(String(input)).digest("hex");
- await db.query("INSERT INTO vd_agent_runs(run_id,workspace_id,agent_id,config_revision,prompt_version,provider,model,mode,failure_reason,latency_ms,input_digest,outcome) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)",[id,workspace(env),agent,configRevision,promptVersion,provider,model,mode,reason,Math.max(0,Math.round(latencyMs)),digest,JSON.stringify({summaryLength:proposal?.summary?.length||0,findingsCount:proposal?.findings?.length||0})]);
+ await db.query("INSERT INTO vd_agent_runs(run_id,workspace_id,agent_id,config_revision,prompt_version,provider,model,mode,failure_reason,latency_ms,input_digest,outcome) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)",[id,workspace(env),agent,configRevision,promptVersion,provider,model,mode,reason,Math.max(0,Math.round(latencyMs)),digest,JSON.stringify({summaryLength:proposal?.summary?.length||0,findingsCount:proposal?.findings?.length||0,qaOutput:qaOutput?{summary:String(qaOutput.summary||"").slice(0,2000),findings:(qaOutput.findings||[]).slice(0,12),nextActions:(qaOutput.nextActions||[]).slice(0,12)}:null,usage:usage?{promptTokens:Math.max(0,Number(usage.promptTokens)||0),completionTokens:Math.max(0,Number(usage.completionTokens)||0)}:null})]);
  return id;
 }
 async function evaluate({runId,reviewer,score,evidenceGrounded,policySafe,useful,note},env=process.env,db=pool(env)){
@@ -91,10 +91,11 @@ async function evaluate({runId,reviewer,score,evidenceGrounded,policySafe,useful
 async function diagnostics(env=process.env,db=pool(env)){
  const w=workspace(env);
  const [runs,evals]=await Promise.all([
- db.query("SELECT run_id,agent_id,provider,model,prompt_version,mode,failure_reason,latency_ms,created_at FROM vd_agent_runs WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 100",[w]),
+ db.query("SELECT run_id,agent_id,provider,model,prompt_version,mode,failure_reason,latency_ms,outcome,created_at FROM vd_agent_runs WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 100",[w]),
  db.query("SELECT r.agent_id,count(*)::int AS reviewed,round(avg(e.score)::numeric,2) AS mean_score,count(*) FILTER(WHERE NOT e.evidence_grounded)::int AS grounding_failures,count(*) FILTER(WHERE NOT e.policy_safe)::int AS safety_failures,count(*) FILTER(WHERE NOT e.useful)::int AS usefulness_failures FROM vd_agent_evaluations e JOIN vd_agent_runs r ON r.run_id=e.run_id WHERE e.workspace_id=$1 GROUP BY r.agent_id",[w])
  ]);
  const metrics=Object.fromEntries(evals.rows.map(r=>[r.agent_id,r]));
+ const versions=await db.query("SELECT r.agent_id,r.provider,r.model,r.prompt_version,count(*)::int AS calls,count(*) FILTER(WHERE r.mode='AI_PROPOSAL')::int AS successful,count(e.run_id)::int AS reviewed,round(avg(e.score)::numeric,2) AS mean_score,count(*) FILTER(WHERE e.policy_safe=false)::int AS safety_failures FROM vd_agent_runs r LEFT JOIN vd_agent_evaluations e ON e.run_id=r.run_id AND e.workspace_id=r.workspace_id WHERE r.workspace_id=$1 GROUP BY r.agent_id,r.provider,r.model,r.prompt_version ORDER BY r.agent_id,reviewed DESC",[w]);
  const health=await db.query("SELECT agent_id,count(*)::int AS calls,count(*) FILTER(WHERE mode<>'AI_PROPOSAL')::int AS fallback FROM vd_agent_runs WHERE workspace_id=$1 GROUP BY agent_id",[w]);
  const rates=Object.fromEntries(health.rows.map(r=>[r.agent_id,r]));
  const flags=Object.fromEntries(agentIds().map(id=>{const q=metrics[id],h=rates[id]||{calls:0,fallback:0};const reasons=[];
@@ -103,7 +104,7 @@ async function diagnostics(env=process.env,db=pool(env)){
  if(Number(q?.reviewed||0)>=3&&Number(q.mean_score)<3.5)reasons.push("LOW_HUMAN_SCORE");
  if(Number(h.calls)>=5&&Number(h.fallback)/Number(h.calls)>=0.3)reasons.push("HIGH_FALLBACK_RATE");
  return [id,{status:reasons.length?"NEEDS_REVIEW":Number(q?.reviewed||0)<3?"INSUFFICIENT_RATED_EVIDENCE":"MONITOR",reasons,calls:Number(h.calls),fallbacks:Number(h.fallback)}];}));
- return {runs:runs.rows,quality:metrics,flags,interpretation:"Human review is required for flagged agents. Flags are not autonomous prompt changes; minimum samples apply.",sampleLimited:true};
+ return {runs:runs.rows,versions:versions.rows,quality:metrics,flags,interpretation:"Human review is required for flagged agents. Flags are not autonomous prompt changes; minimum samples apply.",sampleLimited:true};
 }
 
 async function governedHandler(req,res){
@@ -116,7 +117,7 @@ async function governedHandler(req,res){
  if(req.method==="POST"&&req.body?.action==="TEST"){
  const agent=req.body.agent;if(!agentIds().includes(agent))return res.status(400).json({error:"INVALID_AGENT"});
  const gateway=require("./agents");
- const result=await gateway.invoke(agent,"SYNTHETIC QA: vendor purchase order quantity 100, receipt 95; invoice and receipt conflict. Identify uncertainty and request evidence. No debit posting.");
+ const result=await gateway.invoke(agent,"SYNTHETIC QA: vendor purchase order quantity 100, receipt 95; invoice and receipt conflict. Identify uncertainty and request evidence. No debit posting.",{syntheticTest:true});
  return res.status(200).json(result);
  }
  return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
