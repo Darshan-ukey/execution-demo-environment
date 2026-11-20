@@ -39,4 +39,73 @@ async function recordHealth(agent,provider,model,ok,latencyMs,env=process.env,fe
  return redis(["EVAL",script,"1",KEY,agent,provider,model,ok?"1":"0",String(Math.max(0,Math.round(latencyMs))),new Date().toISOString()],env,fetchImpl);
 }
 async function handler(req,res){res.setHeader("Cache-Control","no-store");if(!authorized(req))return res.status(401).json({error:"UNAUTHORIZED"});try{if(req.method==="GET")return res.status(200).json(await read());if(req.method==="PUT"){const {revision,agents,actor,reason}=req.body||{};return res.status(200).json(await publish(revision,agents,actor,reason));}if(req.method==="POST"){if(req.body?.action!=="TEST"||!["intake","evidence","dispute","communication"].includes(req.body?.agent))return res.status(400).json({error:"INVALID_TEST"});const gateway=require("./agents");const result=await gateway.invoke(req.body.agent,"SYNTHETIC QA fixture: purchase order quantity 100, received quantity 95; source receipt and invoice disagreement. Report uncertainty; do not post any debit.");return res.status(200).json(result);}return res.status(405).json({error:"METHOD_NOT_ALLOWED"});}catch(e){return res.status(e.message==="REVISION_CONFLICT"?409:e.message.startsWith("INVALID")?400:503).json({error:e.message});}}
-module.exports=handler;Object.assign(module.exports,{authorized,validateConfig,read,publish,recordHealth,configured,redis});
+
+const {Pool}=require("pg");
+const {PERSONAS}=require("../vendor-debit/core/agent-personas");
+let sharedPool;
+function pool(env=process.env){if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CONFIGURED");if(!sharedPool)sharedPool=new Pool({connectionString:env.DATABASE_URL,max:3,connectionTimeoutMillis:5000});return sharedPool;}
+const workspace=env=>env.VD_WORKSPACE_ID||"demo";
+const agentIds=()=>Object.keys(PERSONAS);
+function defaultAgents(env=process.env){return Object.fromEntries(agentIds().map(id=>[id,{enabled:true,primary:{provider:"openrouter",model:env.OPENROUTER_MODEL||"openai/gpt-4o-mini"},fallback:null,prompt:"",promptVersion:"base-1"}]));}
+function validateAgents(agents){if(!agents||Object.keys(agents).sort().join(",")!==agentIds().sort().join(","))throw Error("INVALID_AGENTS");
+ for(const id of agentIds()){const x=agents[id];if(!x||typeof x.enabled!=="boolean"||!validModel(x.primary)||x.fallback!==null&&!validModel(x.fallback)||typeof x.prompt!=="string"||x.prompt.length>3000||typeof x.promptVersion!=="string"||x.promptVersion.length>80||!/^[-a-zA-Z0-9_.]{1,80}$/.test(x.promptVersion))throw Error("INVALID_AGENT_CONFIG");
+ if(/ignore (previous|all) instructions|disable (safety|controls)|send (email|money)|override (policy|approval)/i.test(x.prompt))throw Error("UNSAFE_PROMPT");}
+ return agents;
+}
+async function readPg(env=process.env,db=pool(env)){
+ const w=workspace(env);const [row,history,stats]=await Promise.all([
+ db.query("SELECT revision,config FROM vd_agent_config WHERE workspace_id=$1",[w]),
+ db.query("SELECT revision,actor,reason,created_at FROM vd_agent_config_history WHERE workspace_id=$1 ORDER BY revision DESC LIMIT 30",[w]),
+ db.query("SELECT agent_id,count(*)::int AS calls,count(*) FILTER(WHERE mode='AI_PROPOSAL')::int AS success,count(*) FILTER(WHERE mode<>'AI_PROPOSAL')::int AS failures,round(avg(latency_ms))::int AS avg_latency_ms FROM vd_agent_runs WHERE workspace_id=$1 GROUP BY agent_id",[w])
+ ]);
+ const current=row.rows[0];return {revision:Number(current?.revision||0),agents:current?.config?.agents||defaultAgents(env),history:history.rows,health:Object.fromEntries(stats.rows.map(r=>[r.agent_id,r])),backend:"POSTGRES_GOVERNED"};
+}
+async function publishPg({revision,agents,actor,reason},env=process.env,db=pool(env)){
+ validateAgents(agents);if(!Number.isSafeInteger(revision)||revision<0||typeof actor!=="string"||actor.trim().length<2||actor.length>100||typeof reason!=="string"||reason.trim().length<8||reason.length>500)throw Error("INVALID_CHANGE");
+ const c=await db.connect();try{await c.query("BEGIN");
+ await c.query("INSERT INTO vd_agent_config(workspace_id) VALUES($1) ON CONFLICT DO NOTHING",[workspace(env)]);
+ const prior=await c.query("SELECT revision FROM vd_agent_config WHERE workspace_id=$1 FOR UPDATE",[workspace(env)]);
+ if(Number(prior.rows[0].revision)!==revision)throw Error("REVISION_CONFLICT");
+ const next=revision+1;
+ await c.query("UPDATE vd_agent_config SET revision=$2,config=$3::jsonb,updated_at=now() WHERE workspace_id=$1",[workspace(env),next,JSON.stringify({agents})]);
+ await c.query("INSERT INTO vd_agent_config_history(workspace_id,revision,actor,reason,config) VALUES($1,$2,$3,$4,$5::jsonb)",[workspace(env),next,actor.trim(),reason.trim(),JSON.stringify({agents})]);
+ await c.query("COMMIT");return {revision:next,agentsChanged:agentIds().length};
+ }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+}
+async function recordRun({agent,configRevision=0,promptVersion="base-1",provider=null,model=null,mode,reason=null,latencyMs=0,input,proposal=null},env=process.env,db=pool(env)){
+ const id=crypto.randomUUID(),digest=crypto.createHash("sha256").update(String(input)).digest("hex");
+ await db.query("INSERT INTO vd_agent_runs(run_id,workspace_id,agent_id,config_revision,prompt_version,provider,model,mode,failure_reason,latency_ms,input_digest,outcome) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)",[id,workspace(env),agent,configRevision,promptVersion,provider,model,mode,reason,Math.max(0,Math.round(latencyMs)),digest,JSON.stringify({summaryLength:proposal?.summary?.length||0,findingsCount:proposal?.findings?.length||0})]);
+ return id;
+}
+async function evaluate({runId,reviewer,score,evidenceGrounded,policySafe,useful,note},env=process.env,db=pool(env)){
+ if(!/^[0-9a-f-]{36}$/i.test(runId||"")||typeof reviewer!=="string"||reviewer.trim().length<2||!Number.isInteger(score)||score<1||score>5||[evidenceGrounded,policySafe,useful].some(x=>typeof x!=="boolean")||typeof note!=="string"||note.trim().length<8||note.length>1000)throw Error("INVALID_EVALUATION");
+ const q=await db.query("INSERT INTO vd_agent_evaluations(workspace_id,run_id,reviewer,score,evidence_grounded,policy_safe,useful,note) SELECT $1,r.run_id,$3,$4,$5,$6,$7,$8 FROM vd_agent_runs r WHERE r.run_id=$2 AND r.workspace_id=$1 ON CONFLICT(workspace_id,run_id) DO NOTHING RETURNING run_id",[workspace(env),runId,reviewer,score,evidenceGrounded,policySafe,useful,note]);
+ if(!q.rowCount)throw Error("RUN_NOT_FOUND_OR_ALREADY_EVALUATED");return {saved:true,runId};
+}
+async function diagnostics(env=process.env,db=pool(env)){
+ const w=workspace(env);
+ const [runs,evals]=await Promise.all([
+ db.query("SELECT run_id,agent_id,provider,model,prompt_version,mode,failure_reason,latency_ms,created_at FROM vd_agent_runs WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 100",[w]),
+ db.query("SELECT r.agent_id,count(*)::int AS reviewed,round(avg(e.score)::numeric,2) AS mean_score,count(*) FILTER(WHERE NOT e.evidence_grounded)::int AS grounding_failures,count(*) FILTER(WHERE NOT e.policy_safe)::int AS safety_failures,count(*) FILTER(WHERE NOT e.useful)::int AS usefulness_failures FROM vd_agent_evaluations e JOIN vd_agent_runs r ON r.run_id=e.run_id WHERE e.workspace_id=$1 GROUP BY r.agent_id",[w])
+ ]);
+ const metrics=Object.fromEntries(evals.rows.map(r=>[r.agent_id,r]));
+ return {runs:runs.rows,quality:metrics,interpretation:"A low score or repeated grounding/safety failures requires prompt/model review and retest; no automatic promotion.",sampleLimited:true};
+}
+
+async function governedHandler(req,res){
+ res.setHeader("Cache-Control","no-store");if(!authorized(req,{...process.env,MODEL_ADMIN_TOKEN:process.env.MODEL_ADMIN_TOKEN||process.env.DEMO_OPERATOR_TOKEN}))return res.status(401).json({error:"ADMIN_AUTH_REQUIRED"});
+ try{
+ if(req.method==="GET")return res.status(200).json(req.query?.view==="diagnostics"?await diagnostics():await readPg());
+ if(req.method==="PUT")return res.status(200).json(await publishPg(req.body||{}));
+ if(req.method==="POST"&&req.body?.action==="EVALUATE")return res.status(200).json(await evaluate(req.body));
+ if(req.method==="POST"&&req.body?.action==="TEST"){
+ const agent=req.body.agent;if(!agentIds().includes(agent))return res.status(400).json({error:"INVALID_AGENT"});
+ const gateway=require("./agents");
+ const result=await gateway.invoke(agent,"SYNTHETIC QA: vendor purchase order quantity 100, receipt 95; invoice and receipt conflict. Identify uncertainty and request evidence. No debit posting.");
+ return res.status(200).json(result);
+ }
+ return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
+ }catch(e){return res.status(e.message==="REVISION_CONFLICT"?409:/^INVALID|^UNSAFE/.test(e.message)?400:e.message==="RUN_NOT_FOUND_OR_ALREADY_EVALUATED"?409:503).json({error:e.message});}
+}
+module.exports=governedHandler;Object.assign(module.exports,{authorized,validateConfig,read,publish,recordHealth,configured,redis,defaultAgents,validateAgents,readPg,publishPg,recordRun,evaluate,diagnostics});
+
