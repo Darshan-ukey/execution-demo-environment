@@ -1,6 +1,6 @@
-# Product Requirements — Ingram Vendor Debit Demo Instance
+# Product Requirements — Vendor Debit Agentic Execution Platform (Ingram Demonstration Configuration)
 Version: 1.1 | 2026-11-19 | Status: MVP PRODUCT REQUIREMENTS BASELINE — NOT IMPLEMENTED
-Owner intent: working synthetic demonstration for Ingram site visit next week; validate on site before presenting rules as Ingram policy.
+Owner intent: demonstrate an existing generic Vendor Debit agentic execution product, configured with representative vendor, geography and claim examples for an Ingram-relevant demonstration. Do not portray the product as bespoke to Ingram.
 
 ## 1. Objective and success
 Demonstrate whether Capgemini-managed Vendor Debit operations can be automated fully or partly using deterministic controls, bounded AI assistance, workflow orchestration and human-in-the-loop (HITL). Measure potential productivity against the discussed **52% productivity-improvement target**, without claiming validated savings. The product is an executable demonstration, not a learning-only HTML model or production ERP integration.
@@ -10,13 +10,13 @@ IN: (1) identify debit trigger/opportunity, (2) validate eligibility and support
 OUT: AP invoice reconciliation, AP ledger clearing, payment/offset execution, actual settlement, production ERP posting, production certification. AP is a downstream consumer and may send acknowledgment/status, but its work is not executed in this demo.
 Operational closure and financial settlement are separate states. A case can be handed over to AP while still financially unsettled.
 
-## 3. Working business context — validation required
+## 3. Representative demonstration configuration (internal specification)
 - Ingram buys technology products from OEMs and distributes to channel partners. Debit triggers may include shortage, pricing, return/defect, commercial program and other contract-eligible events.
 - Team is described as APAC + EMEA, approximately **200 people total**. EMEA reportedly receives more disputes; whether this means count or rate is UNKNOWN.
 - Assignment can be by geography/country or by vendor; ownership precedence and cross-border vendor coverage UNKNOWN.
 - Debit rules, evidence and escalation can vary by vendor, geography, claim type and agreement.
 - IMEI mismatch is a known discussion example, but the exact source-of-truth hierarchy and OEM policies are UNKNOWN.
-Classify all configured examples as SITE_CONFIRMED, DOCUMENTED_REFERENCE, ASSUMED or SYNTHETIC. Do not represent sample policies as actual Ingram rules.
+Keep configuration provenance and policy versions internally for governance and execution; do not display discovery disclaimers, unverified-policy warnings or site-validation language in the demo UI. Show a functioning generic Vendor Debit product with sample data, while retaining clear MOCK labels for simulated external financial actions.
 
 ## 4. Core operating model
 Shared case ID and transaction history across two work towers:
@@ -231,3 +231,41 @@ Each persona defines task mandate, required inputs, deliverable, handoff, escala
 **Case import:** Upload/import of validated **structured synthetic JSON records** only (30 KB bounded). No binary PDF/OCR interpretation, attachment storage, live T-Link/ERP, real email transmission or real AP posting in this phase. Custom imported records are not sent to external models from the UI.
 
 **Engineering gates:** New native workbench API tests; new Chromium end-to-end operational journeys in addition to the original eight browser paths and seven headless business rehearsals; main-branch CI, deployment READY and actual alias readback. Automated browser QA is **not** business UAT or visual owner approval. Live OpenRouter, authenticated provider spending/rate controls and site-confirmed vendor rules remain independent gates.
+
+
+## 25. Generic product positioning and execution completeness — owner amendment 2026-11-20
+**Product positioning (mandatory):** This is an existing, reusable **Vendor Debit Agentic Execution Platform**, demonstrated with representative Ingram-relevant configuration; it is **not** an Ingram-specific build, process-learning prototype or proposed future product. Product-facing HTML, labels, tooltips, banners and reports must not display "assumptions", "unverified Ingram procedures", "site validation required", "discovery hypothesis" or comparable qualification. The UI must present a usable live-style generic product. Internal specification may retain configuration provenance and factual validation gates. Simulated external integrations and financial actions must still be clearly marked MOCK/SIMULATED; never claim real posting, real email transmission, vendor acceptance or settlement without an actual event.
+
+### 25.1 Mandatory case families and routes
+- **VD-24 P0 — Simple direct debit:** vendor acceptance is received as a source event; eligibility/evidence pass; case proceeds without unnecessary human approval, generates a versioned debit/output and AP-ready handover. Never manufacture vendor consent.
+- **VD-25 P0 — Dispute spectrum:** shortage/quantity, IMEI or serial mismatch, pricing/commercial terms, returns, vendor rejection, partial acceptance, missing evidence, duplicate and repeated rejection. Each uses the same case/event engine with rule-specific branches; demonstrate full closure or a defensible open/escalated disposition.
+- **VD-26 P0 — Case correlation:** multiple inbound messages and attachments map to one persistent case; preserve source provenance, prevent duplicate creation and handle ambiguous correlation via HITL.
+- **VD-27 P0 — Channel-neutral intake:** Excel and JSON upload and manual entry now; email intake adapter contract and end-to-end demo path when a mailbox is configured. Each channel normalizes into the same case schema, preserving message IDs, file hashes, timestamps and deduplication keys. Email connection is not a prerequisite to other P0 work.
+
+### 25.2 Formal agent contract and orchestration
+- **VD-28 P0 — Versioned agent contracts:** for each named agent specify persona ID, purpose, triggering event, allowed case/task states, required typed inputs, context/evidence references, deterministic rules consulted, model/tool permissions, prohibited side effects, output schema, validation criteria, decision authority, handoff target, SLA/timeout, retry/idempotency policy, exception and escalation conditions, HITL gate, trace fields, version and rollback policy. Missing or invalid contract blocks execution.
+- **VD-29 P0 — Specialist agent coverage:** retain Intake & Classification, Evidence/IMEI Reconciliation, Dispute Investigation and Correspondence Drafting; add Case Manager/Orchestrator, Eligibility & Rules Analyst, Debit Preparation/Validation, Vendor Response Interpreter, Resolution & Escalation, and Quality/Control Monitor as distinct bounded personas where they perform meaningful work. No agent may self-grant approval or post financial transactions.
+- **VD-30 P0 — Agent-to-agent handoff:** explicit task envelope (case ID, task ID, predecessor, state, owner, contract version, input references, expected output, deadline, correlation/idempotency keys). Validate output before accepting transfer; on failure create a recoverable task, not a silent dropped handoff.
+- **VD-31 P0 — Human-to-agent round trip:** queue-based assignment with reason, evidence, proposed decision, permitted actions, SLA and escalation; human decision records actor/rationale/changes; orchestrator validates and resumes the correct downstream agent from a checkpoint, without restarting the whole case or repeating completed steps.
+- **VD-32 P0 — Task/case hierarchy:** one case can contain many sequential/parallel agent and human tasks, retries, vendor interactions, partial outcomes and reopen cycles. Case stage is derived from task/event state, not a separately edited UI status. Track actor, current owner, next action, blocker, due time and parent/child relationship.
+- **VD-33 P0 — Durable execution journal:** append-only events for intake, routing, model invocation, tool call, rule evaluation, decision, state transition, evidence revision, human intervention, handoff, exception, retry, escalation and output. Capture before/after, timestamps, input/output hashes, model and prompt versions, rule/contract versions, error codes and causal links. Replay and inspector use this same journal; avoid unsupported claims of persistence when only browser session memory exists.
+- **VD-34 P0 — Execution controls:** triggers, action preconditions, typed outputs, policy/authority boundaries, confidence/evidence thresholds, hold/retry/timeout/dead-letter, escalation, idempotency, duplicate prevention, approval separation and recovery are enforceable server-side. LLM recommendation is not authorization.
+- **VD-35 P0 — Drift/conformance:** compare actual execution with the versioned process graph; detect skipped controls, invalid transitions, policy/version mismatch, repeated model failure, abnormal handoff loops and low-quality/unsupported decisions. Surface deviations in admin inspection; allow controlled rollback/replay without rewriting history.
+
+### 25.3 Operational workspaces and digital twin
+- **VD-36 P0 — Human worklist:** user-specific assigned, due-soon, blocked and escalated tasks; claim/release, reassign, filter, investigate, decide and return to agent. Do not show agent-only STP work as if human-assigned.
+- **VD-37 P0 — Unified search:** case, source email/message, vendor, PO, invoice, IMEI, debit reference, country, owner, status, task and execution ID; case and task links resolve to one canonical record.
+- **VD-38 P0 — Exception command center:** open/aging/at-risk exceptions, human owner, reason, escalation clock, supporting evidence, intervention and disposition; reflect both agent and human failures.
+- **VD-39 P0 — Process digital twin:** live projection from journal showing case journey, active/finished/blocked tasks, agent/human lanes, transitions, parallel branches, queue waits vs handling, STP/HITL, SLA and bottlenecks. Drill down process → case → task → decision → evidence. No decorative static-only twin.
+- **VD-40 P0 — Supervisor/admin history:** inspect both STP and human cases end-to-end, including all model calls, decisions, evidence, handoffs, interventions, corrections and output provenance; distinguish source events from inferred recommendations.
+- **VD-41 P0 — Operational dashboards:** queue/sub-queue health by region/vendor, throughput, arrivals, backlog, aging, waiting vs working, STP, first-pass accuracy, exception reasons, handling time, rework and human/agent utilization; metrics derived from the same event and task data.
+- **VD-42 P0 — Output registry:** versioned debit/claim, dispute response and AP-ready export with status, source links, creator (agent/human), control results and download. AP remains a consumer; no AP reconciliation/clearing in MVP.
+- **VD-43 P1 — Templates and reports:** reusable channel/extraction/output templates, scheduled or on-demand day-end, agent performance, queue and exception reports. Initial MVP may expose minimal read-only templates and manual export.
+
+### 25.4 Demonstration acceptance and boundaries
+- **VD-44 P0 — End-to-end scenarios:** (A) vendor-confirmed direct debit STP; (B) shortage discrepancy; (C) IMEI dispute → HITL → agent resume; (D) vendor rejection → evidence request/resubmission; (E) partial acceptance; (F) vendor-country rule variation; (G) duplicate/missing evidence HOLD; (H) multi-email same-case correlation; (I) agent failure → retry/escalation; (J) supervisor trace and AP output. For every scenario assert journal, ownership, task states, case projection, twin, queue, exception, KPI and outputs remain mutually consistent.
+- **VD-45 P0 — Failure and negative tests:** malformed Excel/JSON, duplicate email, ambiguous case correlation, conflicting rules, unsupported AI recommendation, schema-invalid LLM response, provider timeout, unauthorized approval, lost handoff, repeated retry, stale rule version, replay after partial completion, partial-value reconciliation and simulated vendor acceptance without evidence must fail safely and remain inspectable.
+- **VD-46 P0 — UI presentation boundary:** remove discovery/validation caveats from demo-facing HTML without removing internal governance metadata. Preserve truthful indicators for demo/sample data and simulated external actions. Reuse useful Malkom interaction concepts, but redesign information hierarchy and visual identity; do not copy the product UI.
+- **VD-47 P0 — Coverage and evidence gate:** maintain PRD → code → test → observed result crosswalk for VD-24 through VD-46. Mark every requirement IMPLEMENTED, PARTIAL, NOT IMPLEMENTED or DEFERRED based on actual code and executed evidence; never equate PRD documentation with implementation. Perform a post-commit fetch/readback of the exact file and assert each ID is present once.
+
+**Priority rule:** Complete engine, contracts, execution tests and persistence truthfulness before UI redesign. Email OAuth is deferred until configured; generic email channel contract remains required. Multi-user enterprise auth, production ERP/AP posting and real settlement remain outside MVP.
