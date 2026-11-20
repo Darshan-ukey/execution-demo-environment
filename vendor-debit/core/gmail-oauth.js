@@ -92,23 +92,41 @@ function mailRaw({to,subject,body}){
  if(!subject||subject.length>300||/[\r\n]/.test(subject)||!body||body.length>12000)throw Error("INVALID_OUTBOUND_CONTENT");
  return Buffer.from("To: "+to+"\r\nSubject: "+subject+"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"+body).toString("base64url");
 }
+async function withTransaction(pool,operation){
+ const client=await pool.connect();
+ try{
+  await client.query("BEGIN");
+  const result=await operation(client);
+  await client.query("COMMIT");
+  return result;
+ }catch(err){try{await client.query("ROLLBACK");}catch{}throw err;}
+ finally{client.release();}
+}
 async function prepareReply({mailbox,recipient,subject,body,caseId,approvalId},env=process.env){
- if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(mailbox||"")||!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(recipient||""))throw Error("INVALID_MAILBOX");
+ if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(mailbox||"")||!/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(recipient||""))throw Error("INVALID_MAILBOX");
+ if(!validAllowed(env)||mailbox.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error("MAILBOX_NOT_ALLOWED");
  mailRaw({to:recipient,subject,body});
  if(!/^[A-Za-z0-9_-]{8,100}$/.test(approvalId||""))throw Error("INVALID_APPROVAL_ID");
+ if(!/^[A-Za-z0-9_-]{2,200}$/.test(caseId||""))throw Error("INVALID_CASE_ID");
  const workspace=env.VD_WORKSPACE_ID||"demo";
- const q=await db(env).query("INSERT INTO vd_gmail_outbox(workspace_id,approval_id,mailbox,recipient,subject,body,case_id) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(workspace_id,approval_id) DO NOTHING RETURNING approval_id,status",[workspace,approvalId,mailbox.toLowerCase(),recipient,subject,body,caseId||null]);
- if(!q.rowCount)throw Error("DUPLICATE_APPROVAL_ID");
- return {approvalId,status:"PENDING_APPROVAL",sent:false};
+ return withTransaction(db(env),async client=>{
+  const found=await client.query("SELECT case_id FROM vd_cases WHERE workspace_id=$1 AND case_id=$2",[workspace,caseId]);
+  if(!found.rowCount)throw Error("UNKNOWN_CASE");
+  const q=await client.query("INSERT INTO vd_gmail_outbox(workspace_id,approval_id,mailbox,recipient,subject,body,case_id) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(workspace_id,approval_id) DO NOTHING RETURNING approval_id,status",[workspace,approvalId,mailbox.toLowerCase(),recipient,subject,body,caseId]);
+  if(!q.rowCount)throw Error("DUPLICATE_APPROVAL_ID");
+  await client.query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'GMAIL_REPLY_PREPARED','CORRESPONDENCE_AGENT',$3,$4::jsonb) ON CONFLICT(workspace_id,event_key) DO NOTHING",[workspace,caseId,workspace+":"+approvalId+":PREPARED",JSON.stringify({approvalId,recipient,subject,send:false})]);
+  return {approvalId,status:"PENDING_APPROVAL",caseId,sent:false};
+ });
 }
 async function approveReply({approvalId,reviewer,rationale},env=process.env){
  if(!/^[A-Za-z0-9_-]{8,100}$/.test(approvalId||"")||!/^.{2,100}$/.test(reviewer||"")||!/^.{8,1000}$/.test(rationale||""))throw Error("INVALID_APPROVAL");
  const workspace=env.VD_WORKSPACE_ID||"demo";
- const result=await db(env).query(
-  "UPDATE vd_gmail_outbox SET status='APPROVED',approved_by=$3,approval_rationale=$4,approved_at=now(),updated_at=now() WHERE workspace_id=$1 AND approval_id=$2 AND status='PENDING_APPROVAL' RETURNING approval_id,status",
-  [workspace,approvalId,reviewer,rationale]);
- if(!result.rowCount)throw Error("APPROVAL_NOT_PENDING");
- return {approvalId,status:"APPROVED",sent:false};
+ return withTransaction(db(env),async client=>{
+  const q=await client.query("UPDATE vd_gmail_outbox SET status='APPROVED',approved_by=$3,approval_rationale=$4,approved_at=now(),updated_at=now() WHERE workspace_id=$1 AND approval_id=$2 AND status='PENDING_APPROVAL' RETURNING approval_id,status,case_id",[workspace,approvalId,reviewer,rationale]);
+  if(!q.rowCount)throw Error("APPROVAL_NOT_PENDING");
+  await client.query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'GMAIL_REPLY_APPROVED',$3,$4,$5::jsonb) ON CONFLICT(workspace_id,event_key) DO NOTHING",[workspace,q.rows[0].case_id,reviewer,workspace+":"+approvalId+":APPROVED",JSON.stringify({approvalId,rationale:rationale.slice(0,400),send:false})]);
+  return {approvalId,status:"APPROVED",caseId:q.rows[0].case_id,sent:false};
+ });
 }
 async function sendApproved({approvalId,approvalRationale,approver,expectedMailbox},env=process.env,fetcher=fetch){
  if(env.GMAIL_OUTBOUND_ENABLED!=="true")throw Error("GMAIL_OUTBOUND_DISABLED");
@@ -207,4 +225,4 @@ async function listOutbox(mailbox,env=process.env){
  return {drafts:q.rows,mailbox:mailbox.toLowerCase(),limited:30};
 }
 
-module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply};
+module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply,withTransaction};
