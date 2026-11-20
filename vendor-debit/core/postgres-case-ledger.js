@@ -121,7 +121,7 @@ class PostgresCaseLedger{
  async getCase(caseId,{cursor=0,limit=50}={}){
   if(!Number.isSafeInteger(cursor)||cursor<0||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("INVALID_PAGE");
   const w=this.workspace;
-  const base=await this.pool.query("SELECT case_id,vendor,status,message_count,created_at,updated_at FROM vd_cases WHERE workspace_id=$1 AND case_id=$2",[w,caseId]);
+  const base=await this.pool.query("SELECT c.case_id,c.vendor,COALESCE(r.snapshot->>'status',c.status) AS status,c.status AS ledger_status,c.message_count,c.created_at,c.updated_at FROM vd_cases c LEFT JOIN vd_demo_replays r USING(workspace_id,case_id) WHERE c.workspace_id=$1 AND c.case_id=$2",[w,caseId]);
   if(!base.rows.length)return null;
   const messages=await this.pool.query("SELECT message_seq,source,message_id,subject,summary,refs,thread_id,sent_at,indexed_at FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND message_seq>$3 ORDER BY message_seq LIMIT $4",[w,caseId,cursor,limit]);
   const events=await this.pool.query("SELECT event_id,type,actor,payload,created_at FROM vd_events WHERE workspace_id=$1 AND case_id=$2 ORDER BY event_id DESC LIMIT $3",[w,caseId,limit]);
@@ -177,7 +177,7 @@ class PostgresCaseLedger{
   if(typeof caseId!=="string"||!caseId||caseId.length>250||!Number.isSafeInteger(cursor)||cursor<0||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("INVALID_TWIN_PAGE");
   const w=this.workspace;
   const [base,events,tasks,attachments,outputs,replay]=await Promise.all([
-   this.pool.query("SELECT case_id,vendor,status,message_count,created_at,updated_at FROM vd_cases WHERE workspace_id=$1 AND case_id=$2",[w,caseId]),
+   this.pool.query("SELECT c.case_id,c.vendor,COALESCE(r.snapshot->>'status',c.status) AS status,c.status AS ledger_status,c.message_count,c.created_at,c.updated_at FROM vd_cases c LEFT JOIN vd_demo_replays r USING(workspace_id,case_id) WHERE c.workspace_id=$1 AND c.case_id=$2",[w,caseId]),
    this.pool.query("SELECT event_id,type,actor,event_key,payload,created_at FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_id>$3 ORDER BY event_id LIMIT $4",[w,caseId,cursor,limit]),
    this.pool.query("SELECT state,version,updated_at FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[w,caseId]),
    this.pool.query("SELECT source_message_id,attachment_id,filename,mime_type,size_bytes,sha256,inspection_status FROM vd_gmail_attachments WHERE workspace_id=$1 AND case_id=$2 ORDER BY source_message_id,attachment_id LIMIT 100",[w,caseId]),
@@ -213,7 +213,7 @@ class PostgresCaseLedger{
  async dashboard(){
   const w=this.workspace;
   const [counts,messages,tasks]=await Promise.all([
-   this.pool.query("SELECT status,count(*)::int AS count FROM vd_cases WHERE workspace_id=$1 GROUP BY status ORDER BY status",[w]),
+   this.pool.query("SELECT COALESCE(r.snapshot->>'status',c.status) AS status,count(*)::int AS count FROM vd_cases c LEFT JOIN vd_demo_replays r USING(workspace_id,case_id) WHERE c.workspace_id=$1 GROUP BY 1 ORDER BY 1",[w]),
    this.pool.query("SELECT count(*)::int AS count FROM vd_messages WHERE workspace_id=$1",[w]),
    this.pool.query("SELECT count(*)::int AS count FROM vd_task_snapshots WHERE workspace_id=$1",[w])
   ]);
@@ -222,7 +222,7 @@ class PostgresCaseLedger{
  }
  async exceptions({limit=50}={}){
   if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error("INVALID_PAGE");
-  const q=await this.pool.query("SELECT case_id,vendor,status,message_count,updated_at FROM vd_cases WHERE workspace_id=$1 AND status IN ('INTAKE_HOLD','HITL_CORRELATION') ORDER BY updated_at ASC,case_id LIMIT $2",[this.workspace,limit]);
+  const q=await this.pool.query("SELECT c.case_id,c.vendor,COALESCE(r.snapshot->>'status',c.status) AS status,c.message_count,c.updated_at FROM vd_cases c LEFT JOIN vd_demo_replays r USING(workspace_id,case_id) WHERE c.workspace_id=$1 AND (c.status IN ('INTAKE_HOLD','HITL_CORRELATION') OR r.snapshot->>'status' IN ('ESCALATED_HITL','SOURCE_OR_RULE_HOLD','DISPUTE_INVESTIGATION','ESCALATION_REJECTED','AP_PARTIAL_HANDOVER_OPEN_BALANCE')) ORDER BY c.updated_at ASC,c.case_id LIMIT $2",[this.workspace,limit]);
   return {cases:q.rows,source:"LIVE_POSTGRES_CORRESPONDENCE_LEDGER",financialPositionsProjected:false};
  }
  async worklist({limit=50}={}){
@@ -238,7 +238,7 @@ class PostgresCaseLedger{
   const term=String(text||"").trim();
   if(term.length<2||term.length>100||!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error("INVALID_SEARCH");
   const q=await this.pool.query(
-   "SELECT c.case_id,c.vendor,c.status,c.message_count,c.updated_at FROM vd_cases c WHERE c.workspace_id=$1 AND "+
+   "SELECT c.case_id,c.vendor,COALESCE(sr.snapshot->>'status',c.status) AS status,c.message_count,c.updated_at FROM vd_cases c LEFT JOIN vd_demo_replays sr USING(workspace_id,case_id) WHERE c.workspace_id=$1 AND "+
    "(position(lower($2) in lower(c.case_id))>0 OR position(lower($2) in lower(c.vendor))>0 OR "+
    "EXISTS(SELECT 1 FROM vd_case_refs r WHERE r.workspace_id=c.workspace_id AND r.case_id=c.case_id AND position(lower($2) in lower(r.ref_value))>0) OR "+
    "EXISTS(SELECT 1 FROM vd_messages m WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND (position(lower($2) in lower(m.subject))>0 OR position(lower($2) in lower(m.message_id))>0)) OR "+
@@ -251,7 +251,7 @@ class PostgresCaseLedger{
 
  async listCases({cursor="",limit=50}={}){
   if(typeof cursor!=="string"||cursor.length>50||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("INVALID_PAGE");
-  const rows=await this.pool.query("SELECT case_id,vendor,status,message_count,updated_at FROM vd_cases WHERE workspace_id=$1 AND case_id>$2 ORDER BY case_id LIMIT $3",[this.workspace,cursor,limit]);
+  const rows=await this.pool.query("SELECT c.case_id,c.vendor,COALESCE(r.snapshot->>'status',c.status) AS status,c.status AS ledger_status,c.message_count,c.updated_at FROM vd_cases c LEFT JOIN vd_demo_replays r USING(workspace_id,case_id) WHERE c.workspace_id=$1 AND c.case_id>$2 ORDER BY c.case_id LIMIT $3",[this.workspace,cursor,limit]);
   return {cases:rows.rows,nextCursor:rows.rows.length===limit?rows.rows.at(-1).case_id:null,persistence:"POSTGRES"};
  }
 }
