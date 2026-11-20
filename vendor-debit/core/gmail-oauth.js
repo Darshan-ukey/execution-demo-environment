@@ -103,7 +103,7 @@ async function withTransaction(pool,operation){
  finally{client.release();}
 }
 async function prepareReply({mailbox,recipient,subject,body,caseId,approvalId},env=process.env){
- if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(mailbox||"")||!/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(recipient||""))throw Error("INVALID_MAILBOX");
+ if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(mailbox||"")||!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(recipient||""))throw Error("INVALID_MAILBOX");
  if(!validAllowed(env)||mailbox.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error("MAILBOX_NOT_ALLOWED");
  mailRaw({to:recipient,subject,body});
  if(!/^[A-Za-z0-9_-]{8,100}$/.test(approvalId||""))throw Error("INVALID_APPROVAL_ID");
