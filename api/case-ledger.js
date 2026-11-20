@@ -44,6 +44,12 @@ function createHandler({env=process.env,storeFactory=database}={}){
      if(!q.caseId)return res.status(422).json({error:"CASE_ID_REQUIRED"});
      return res.status(200).json(await store.listOutputs(String(q.caseId)));
     }
+    if(q.view==="saved")return res.status(200).json(await store.listSyntheticReplays({limit:Number(q.limit)||50}));
+    if(q.view==="replay"){
+     if(!q.caseId)return res.status(422).json({error:"CASE_ID_REQUIRED"});
+     const replay=await store.getSyntheticReplay(String(q.caseId));
+     return res.status(replay?200:404).json(replay||{error:"SYNTHETIC_REPLAY_NOT_FOUND"});
+    }
     if(q.view==="dashboard")return res.status(200).json(await store.dashboard());
     if(q.view==="exceptions")return res.status(200).json(await store.exceptions({limit:Number(q.limit)||50}));
     if(q.view==="worklist")return res.status(200).json(await store.worklist({limit:Number(q.limit)||50}));
