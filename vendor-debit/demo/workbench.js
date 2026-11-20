@@ -124,7 +124,7 @@ function caseDetail(c){
 }
 function renderOperations(){
  const sub=state.page==="exceptions"?"Only cases with a recorded exception, active dispute or escalation are shown.":"Operate synthetic vendor debit cases from source intake to AP-ready handover.";
- root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="IMPORT_JSON">+ Import synthetic JSON</button><button class="subtle" data-action="RESET_ALL">Reset session</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
+ root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="IMPORT_EXCEL">+ Import Excel</button><button class="outline" data-action="IMPORT_JSON">Import JSON</button><button class="subtle" data-action="RESET_ALL">Reset session</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
 }
 function renderTwin(){
  const cs=all(),selected=getCase(),events=cs.flatMap(c=>c.events),counts={};
@@ -252,6 +252,12 @@ async function runAgent(c){
  const response=await request("/api/agents",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({agent,input})});
  state.agentResults[c.key]={...response,persona:persona?.name||agent};render();notice(response.mode==="AI_PROPOSAL"?"Agent proposal received. No case action applied.":"AI unavailable. Deterministic no-action fallback.");
 }
+async function importExcel(file){
+ if(!file||file.size>1000000||!/\\.xlsx$/i.test(file.name))throw Error("Select a .xlsx workbook up to 1 MB.");
+ const buffer=await file.arrayBuffer(),bytes=new Uint8Array(buffer);let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ const data=await request("/api/import-excel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({base64:btoa(binary)})});
+ state.batches.CUSTOM=data.batch;state.actions.CUSTOM=[];state.cases.CUSTOM=data.case;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Excel case processed by the canonical workflow. Session-only synthetic intake.");
+}
 async function importJSON(file){
  if(!file||file.size>30000)throw Error("Only synthetic structured JSON files up to 30 KB are allowed.");
  const text=await file.text();let batch;try{batch=JSON.parse(text);}catch{throw Error("Invalid JSON file.");}
@@ -270,6 +276,7 @@ async function handleAction(code){
  if(code==="AGENT"){await runAgent(c);return;}
  if(code==="CLOSE_MODAL"){closeModal();return;}
  if(code==="IMPORT_JSON"){$("#jsonImport").click();return;}
+ if(code==="IMPORT_EXCEL"){$("#excelImport").click();return;}
  if(code==="CALCULATE_LAB"){
   const a=Number($("#apacVolume").value),e=Number($("#emeaVolume").value),r=Number($("#residualPercent").value);
   if(!Number.isSafeInteger(a)||!Number.isSafeInteger(e)||a<0||e<0||a+e<=0||a>1000000||e>1000000||!Number.isFinite(r)||r<1||r>100)throw Error("Enter valid nonzero volumes and residual effort between 1% and 100%.");
@@ -295,6 +302,7 @@ document.addEventListener("change",event=>{
  if(event.target.id==="regionFilter"){state.filter.region=event.target.value;renderQueueList();}
  if(event.target.id==="workFilter"){state.filter.status=event.target.value;renderQueueList();}
  if(event.target.id==="twinSelect"){state.selected=event.target.value;state.eventIndex=null;render();}
+ if(event.target.id==="excelImport"){importExcel(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
  if(event.target.id==="jsonImport"){importJSON(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
 });
 document.addEventListener("submit",event=>{if(event.target.id==="actionForm")submitModal(event).catch(e=>notice(e.message,true));});
