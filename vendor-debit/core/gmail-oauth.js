@@ -98,6 +98,7 @@ async function prepareReply({mailbox,recipient,subject,body,caseId,approvalId},e
  return {approvalId,status:"PENDING_APPROVAL",sent:false};
 }
 async function sendApproved({approvalId,approvalRationale,approver},env=process.env,fetcher=fetch){
+ if(env.GMAIL_OUTBOUND_ENABLED!=="true")throw Error("GMAIL_OUTBOUND_DISABLED");
  if(!/^[A-Za-z0-9_-]{8,100}$/.test(approvalId||"")||!approvalRationale||approvalRationale.length<8||approvalRationale.length>1000||!approver||approver.length>100)throw Error("APPROVAL_REQUIRED");
  const workspace=env.VD_WORKSPACE_ID||"demo";
  const q=await db(env).query("UPDATE vd_gmail_outbox SET status='SENDING',updated_at=now() WHERE workspace_id=$1 AND approval_id=$2 AND status='PENDING_APPROVAL' RETURNING mailbox,recipient,subject,body,case_id",[workspace,approvalId]);
