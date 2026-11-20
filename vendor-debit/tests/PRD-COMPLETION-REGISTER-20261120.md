@@ -100,6 +100,12 @@ Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Nod
 - Vercel production deployment API returned **402 `api-deployments-free-per-day`** on attempt to release the latest implementation. Last observed READY deployment served commit `cf83b415`. Do not claim the later features are accessible in production until a new READY deployment and HTTP readback.
 - **External blockers unchanged:** `GMAIL_ALLOWED_MAILBOX` production variable not configured; Google mailbox owner has not granted consent; zero authorized Gmail connections; zero Gmail-ingested messages; Gmail outbound flag disabled; no live LLM credential or model invocation accepted; no named-user supervisor RBAC; site policy and 200-user load/UAT not validated. UI overhaul deferred. The table remains 51/51 enumerated with no artificial upgrades to VERIFIED.
 
+
+## Final automated register verification — current run
+- Exact source commit `43eeaf8ab863b423558ddccb574c21b1e3b997a5` executed in [GitHub Actions 44738790791](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44738790791): **242 / 242 native Node tests PASS, 0 FAIL**, 11 browser assets copied and verified, synthetic case rehearsals and browser checks PASS.
+- New `prd-register-consistency.test.js` verified **51 unique PRD ID rows**, in exact VD-01 to VD-51 sequence, with source/test pointers and nonempty acceptance boundaries. State totals reconcile with the row set. The register continues to report **11 SYNTHETIC_PASS / 36 PARTIAL / 4 DEFERRED**, not 51 verified completions.
+- No new Gmail consent, live Gmail intake/send, named-user RBAC, fully integrated UI/twin, live LLM inference or 200-user pilot proof was obtained; none is marked PASS. GitHub source CI is green but production Vercel release is blocked by the daily Hobby deployment quota (402).
+
 ## Counts
 - SYNTHETIC_PASS: 11
 - PARTIAL: 36
