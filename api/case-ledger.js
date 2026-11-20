@@ -36,6 +36,10 @@ function createHandler({env=process.env,storeFactory=database}={}){
   try{
    const store=storeFactory(env),body=req.body||{},q=req.query||{};
    if(req.method==="GET"){
+    if(q.view==="dashboard")return res.status(200).json(await store.dashboard());
+    if(q.view==="exceptions")return res.status(200).json(await store.exceptions({limit:Number(q.limit)||50}));
+    if(q.view==="worklist")return res.status(200).json(await store.worklist({limit:Number(q.limit)||50}));
+    if(q.view==="search")return res.status(200).json(await store.search(q.term,{limit:Number(q.limit)||50}));
     if(q.caseId)return res.status(200).json(await store.getCase(String(q.caseId),{cursor:Number(q.cursor)||0,limit:Number(q.limit)||50}));
     return res.status(200).json(await store.listCases({cursor:String(q.cursor||""),limit:Number(q.limit)||50}));
    }
