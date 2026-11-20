@@ -6,9 +6,9 @@ This guide applies to the generic **Vendor Debit Agentic Execution Platform**. I
 - Admin page: `https://agenticexeclab.vercel.app/admin/models.html`
 - Admin authorization: Production `MODEL_ADMIN_TOKEN` (dedicated credential in Vercel). Never place this token, the OpenRouter key or Gmail tokens in GitHub, case records or chat messages.
 - Production model configuration uses the `vd_agent_config` and `vd_agent_config_history` tables. Changes are scoped by `VD_WORKSPACE_ID`, atomically revision-checked and accompanied by an actor/reason.
-- Nine currently configured advisory agents: Intake, Evidence/IMEI, Dispute Investigation, Case Management, Policy Analysis, Exposure Analysis, HITL Briefing, Operations Intelligence, and Correspondence.
+- Thirteen configured advisory agents: Intake, Evidence/IMEI, Debit Preparation, Vendor Response Interpretation, Dispute Investigation, Resolution/Escalation, Case Management, Policy Analysis, Exposure Analysis, HITL Briefing, Quality/Control Monitoring, Operations Intelligence, and Correspondence. All roles are bounded proposal-only agents; independent live-model execution is not claimed.
 - Models may **suggest** findings and next actions; they cannot approve claims, post debit entries, send vendor messages or financially settle AP. Deterministic controls and explicitly authorized humans own workflow transitions.
-- The main operations UI remains unchanged pending owner acceptance. Admin functionality is explicitly exempted from that design freeze.
+- The existing operations UI structure is retained. Pre-deployment usability fixes add AP Outputs, discoverable administration, mobile workspace selection, a human-readable Process Twin inspector and an opt-in synthetic PostgreSQL checkpoint. No wholesale layout redesign or named-user portal is claimed.
 
 ## Governed correction cycle
 1. **Inspect** the Quality and Correction Queue and recent run records. Select the agent and compare model/prompt revisions. A model HTTP success is not an accurate-decision score.
