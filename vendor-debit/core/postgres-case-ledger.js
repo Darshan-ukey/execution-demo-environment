@@ -130,6 +130,36 @@ class PostgresCaseLedger{
   return {...base.rows[0],messages:messages.rows,events:events.rows,tasks:tasks.rows[0]?.state?.tasks||[],nextCursor:messages.rows.length===limit?Number(last.message_seq):null,persistence:"POSTGRES"};
  }
 
+ async persistSyntheticReplay({key,actions=[],expectedRevision=0}={}){
+  if(typeof key!=="string"||key==="CUSTOM"||!Array.isArray(actions)||actions.length>24||
+     !Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("INVALID_REPLAY_REQUEST");
+  const demo=require("../../api/workbench").result(key,actions);
+  if(!demo.synthetic||!demo.nonPersistent||typeof demo.id!=="string"||
+     !/^[A-Za-z0-9_-]{2,200}$/.test(demo.id))throw Error("INVALID_REPLAY_PROJECTION");
+  const w=this.workspace,caseId=demo.id,actor="SYNTHETIC_DEMO_OPERATOR";
+  return this._tx(async client=>{
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:DEMO:"+w+":"+caseId]);
+    const prior=await client.query("SELECT scenario_key,actions,replay_revision,event_count FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[w,caseId]);
+    const prev=prior.rows[0];
+    if(prev&&prev.scenario_key!==key)throw Error("REPLAY_SCENARIO_CONFLICT");
+    const priorActions=prev?.actions||[];
+    if(!Array.isArray(priorActions)||JSON.stringify(actions.slice(0,priorActions.length))!==JSON.stringify(priorActions))throw Error("REPLAY_HISTORY_CONFLICT");
+    if(prev&&JSON.stringify(actions)===JSON.stringify(priorActions))return {caseId,replayRevision:Number(prev.replay_revision),eventCount:Number(prev.event_count),idempotent:true,persistence:"POSTGRES_SYNTHETIC"};
+    if(expectedRevision!==Number(prev?.replay_revision||0))throw Error("STALE_REPLAY_REVISION");
+    const events=demo.events||[],start=Number(prev?.event_count||0);
+    if(events.length<start||events.length>500)throw Error("INVALID_REPLAY_EVENT_SEQUENCE");
+    if(!prev)await client.query("INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,status,first_subject) VALUES($1,$2,$3,$4,'OPEN',$5) ON CONFLICT(workspace_id,case_id) DO NOTHING",[w,caseId,String(demo.vendor).slice(0,120),String(demo.vendor).toUpperCase().replace(/[^A-Z0-9]/g,""),"Synthetic "+key]);
+    for(let i=start;i<events.length;i++){
+      const e=events[i],eventKey="DEMO:"+caseId+":"+(i+1);
+      await client.query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT(workspace_id,event_key) DO NOTHING",[w,caseId,String(e.type||"UNKNOWN").slice(0,80),actor,eventKey,JSON.stringify({source:"DETERMINISTIC_SYNTHETIC_REPLAY",before:e.before||null,after:e.after||null,reason:e.reason||null,evidenceRefs:e.evidenceRefs||[],ruleId:demo.ruleId||null,revision:e.revision||null,mock:true})]);
+    }
+    const nextRevision=Number(prev?.replay_revision||0)+1;
+    await client.query(`INSERT INTO vd_demo_replays(workspace_id,case_id,scenario_key,actions,replay_revision,event_count,snapshot,updated_at)
+      VALUES($1,$2,$3,$4::jsonb,$5,$6,$7::jsonb,now())
+      ON CONFLICT(workspace_id,case_id) DO UPDATE SET actions=EXCLUDED.actions,replay_revision=EXCLUDED.replay_revision,event_count=EXCLUDED.event_count,snapshot=EXCLUDED.snapshot,updated_at=now()`,[w,caseId,key,JSON.stringify(actions),nextRevision,events.length,JSON.stringify({status:demo.status,owner:demo.owner,queue:demo.queue,states:demo.states,money:demo.money,apPacket:demo.apPacket,settlement:"EXTERNAL_UNCONFIRMED",synthetic:true})]);
+    return {caseId,replayRevision:nextRevision,eventCount:events.length,eventsAppended:events.length-start,idempotent:false,persistence:"POSTGRES_SYNTHETIC",externalFinancialWrites:false};
+  });
+ }
  async caseTwin(caseId,{cursor=0,limit=100}={}){
   if(typeof caseId!=="string"||!caseId||caseId.length>250||!Number.isSafeInteger(cursor)||cursor<0||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("INVALID_TWIN_PAGE");
   const w=this.workspace;

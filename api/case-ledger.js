@@ -56,6 +56,9 @@ function createHandler({env=process.env,storeFactory=database}={}){
     for(const m of messages)results.push(await store.ingestMessage(m));
     return res.status(200).json({results,processed:results.length,persistence:"POSTGRES"});
    }
+   if(body.type==="SYNTHETIC_REPLAY"){
+    return res.status(200).json(await store.persistSyntheticReplay({key:body.key,actions:body.actions||[],expectedRevision:body.expectedRevision??0}));
+   }
    if(body.type==="TASK"){
     if(!body.caseId||!body.event)return res.status(422).json({error:"INVALID_TASK_REQUEST"});
     return res.status(200).json(await store.executeTask(body.caseId,body.event));
