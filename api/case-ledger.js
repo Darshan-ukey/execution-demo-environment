@@ -72,7 +72,8 @@ function createHandler({env=process.env,storeFactory=database}={}){
    return res.status(422).json({error:"UNKNOWN_OPERATION"});
   }catch(e){
    const error=String(e.message||"ERROR");
-   if(/^(INVALID|UNKNOWN|CONFLICTING|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_)/.test(error))return res.status(422).json({error});
+   if(/^(STALE_|REVISION_CONFLICT|REPLAY_HISTORY_CONFLICT|REPLAY_SCENARIO_CONFLICT)/.test(error))return res.status(409).json({error});
+   if(/^(INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_)/.test(error))return res.status(422).json({error});
    return res.status(503).json({error:"CASE_LEDGER_UNAVAILABLE"});
   }
  };
