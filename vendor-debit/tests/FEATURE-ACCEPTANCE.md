@@ -1,3 +1,11 @@
+## 2026-11-20 continuous correspondence QA — verified code scope
+- **Run:** [GitHub Actions 44684557308](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44684557308), implementation commit `890a7dd34f54ae9cc24827774169735c11058c6e`. Result **PASS**.
+- **Native:** 200/200 PASS, 0 fail, 0 skipped. Seven headless debit rehearsals PASS.
+- **Browser:** S1–S5, admin/AI, workbench and communications/handoff on desktop/mobile PASS. Browser shared-ledger contract test processed the five-message scenario **plus a sixth email** using an injected in-memory repository, not a real PostgreSQL server.
+- **Scale coverage:** 1,505 unique emails correlated incrementally; 240 separate messages through 12 API requests; no hard case/email lifetime cap. Per-request 20-message transport limit and 260 KB limit are not total-message quotas.
+- **Real DB gate:** SQL migration, concurrent writers, server restart, physical PostgreSQL readback and storage-based multiuser behavior remain **UNVERIFIED**, since `DATABASE_URL` and `DEMO_OPERATOR_TOKEN` are not configured. The default web experience remains request-scoped until connected. Live Gmail remains deferred.
+- **VD-48–VD-51:** PARTIAL, not VERIFIED, pending physical PostgreSQL and canonical debit-state integration. Detailed evidence: [EVIDENCE-UNBOUNDED-LEDGER-20261120.md](vendor-debit/tests/EVIDENCE-UNBOUNDED-LEDGER-20261120.md).
+
 ## Continuous correspondence and unified case ledger — 2026-11-20 (CI / DB validation pending)
 - Owner clarification: **five emails is only the planned demonstration**, never a lifetime cap. Replaced legacy 100-message hard rejection with an incremental indexed correlation engine; multiple request-sized batches are supported without a lifetime message-count quota.
 - Added: `unified-case-ledger.js` (memory-only test/local journal connecting email, case, human task and event); `postgres-case-ledger.js` (transactional, vendor/source locks, indexed reference matching, duplicate keys and paged case history); migration `db/001_unified_case_ledger.sql`; `api/case-ledger.js` (authenticated and disabled until a dedicated database is configured).

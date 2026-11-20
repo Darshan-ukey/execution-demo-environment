@@ -1,3 +1,11 @@
+## 2026-11-20 continuous correspondence QA — verified code scope
+- **Run:** [GitHub Actions 44684557308](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44684557308), implementation commit `890a7dd34f54ae9cc24827774169735c11058c6e`. Result **PASS**.
+- **Native:** 200/200 PASS, 0 fail, 0 skipped. Seven headless debit rehearsals PASS.
+- **Browser:** S1–S5, admin/AI, workbench and communications/handoff on desktop/mobile PASS. Browser shared-ledger contract test processed the five-message scenario **plus a sixth email** using an injected in-memory repository, not a real PostgreSQL server.
+- **Scale coverage:** 1,505 unique emails correlated incrementally; 240 separate messages through 12 API requests; no hard case/email lifetime cap. Per-request 20-message transport limit and 260 KB limit are not total-message quotas.
+- **Real DB gate:** SQL migration, concurrent writers, server restart, physical PostgreSQL readback and storage-based multiuser behavior remain **UNVERIFIED**, since `DATABASE_URL` and `DEMO_OPERATOR_TOKEN` are not configured. The default web experience remains request-scoped until connected. Live Gmail remains deferred.
+- **VD-48–VD-51:** PARTIAL, not VERIFIED, pending physical PostgreSQL and canonical debit-state integration. Detailed evidence: [EVIDENCE-UNBOUNDED-LEDGER-20261120.md](vendor-debit/tests/EVIDENCE-UNBOUNDED-LEDGER-20261120.md).
+
 ## Continuous correspondence and unified case ledger — 2026-11-20 (CI / DB validation pending)
 - Owner clarification: **five emails is only the planned demonstration**, never a lifetime cap. Replaced legacy 100-message hard rejection with an incremental indexed correlation engine; multiple request-sized batches are supported without a lifetime message-count quota.
 - Added: `unified-case-ledger.js` (memory-only test/local journal connecting email, case, human task and event); `postgres-case-ledger.js` (transactional, vendor/source locks, indexed reference matching, duplicate keys and paged case history); migration `db/001_unified_case_ledger.sql`; `api/case-ledger.js` (authenticated and disabled until a dedicated database is configured).
@@ -209,9 +217,9 @@ The following is **requirements-document coverage**, not proof of implementation
 | VD-46 | Generic product UI presentation boundary | YES — PRD §25 | NOT VERIFIED against amended criterion |
 | VD-47 | Traceability and evidence readback | YES — PRD §25 | NOT VERIFIED against amended criterion |
 
-| VD-48 | Continuous incremental email intake, no lifetime cap | YES — PRD §26 | PARTIAL — code added, CI pending; persistent mode unverified |
-| VD-49 | Full-history indexed references, HITL and paging | YES — PRD §26 | PARTIAL — code added, CI pending; real DB validation outstanding |
-| VD-50 | Unified durable email/task/case event ledger | YES — PRD §26 | PARTIAL — memory + opt-in PostgreSQL code; no live DB readback |
-| VD-51 | High-volume and recovery evidence | YES — PRD §26 | PENDING — new native tests plus isolated PostgreSQL gate |
+| VD-48 | Continuous incremental email intake, no lifetime cap | YES — PRD §26 | PARTIAL — 1,505-message and 240-message API tests PASS; mailbox/persistence not verified |
+| VD-49 | Full-history indexed references, HITL and paging | YES — PRD §26 | PARTIAL — indexed correlation/HITL/paging tests PASS in memory; live PostgreSQL not verified |
+| VD-50 | Unified durable email/task/case event ledger | YES — PRD §26 | PARTIAL — email/task journals & mocked PG transactions PASS; canonical debit-state integration outstanding |
+| VD-51 | High-volume and recovery evidence | YES — PRD §26 | PARTIAL — scale tests PASS; concurrency/restart/physical DB validation outstanding |
 
 **Readback protocol:** confirm every VD-24–VD-47 ID in the canonical PRD and this register, then perform code-to-test-to-runtime readback for each before changing implementation status. Existing historical evidence remains valid only for its originally tested scope. UI disclaimers about process hypotheses must be removed when UI work resumes, but simulated financial action labels must remain truthful.
