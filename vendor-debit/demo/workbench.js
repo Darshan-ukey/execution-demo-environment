@@ -111,7 +111,20 @@ function eventRows(c){
 function inspector(c){
  const ev=c.events.length?c.events[state.eventIndex===null?c.events.length-1:Math.max(0,Math.min(state.eventIndex,c.events.length-1))]:null;
  if(!ev)return '<div class="empty-state">No execution events recorded yet.</div>';
- return '<div class="inspector"><div class="inspector-title">Execution twin · Event '+ev.sequence+' of '+c.events.length+'</div><strong>'+esc(ev.type.replace(/_/g," "))+'</strong><div class="inspector-grid"><div><div class="micro" style="color:#9fc2ca;margin:0 0 8px">BEFORE</div><pre>'+esc(JSON.stringify(ev.before,null,2))+'</pre></div><div><div class="micro" style="color:#9fc2ca;margin:0 0 8px">AFTER</div><pre>'+esc(JSON.stringify(ev.after,null,2))+'</pre></div></div><div class="inspector-meta">Actor: '+esc(ev.actor)+' · Revision: '+esc(ev.revision)+' · Sources: '+esc(ev.evidenceRefs?.join(", ")||"None recorded")+(ev.reason?" · Reason: "+esc(ev.reason):"")+'</div></div>';
+ const labels={debit:"Debit status",vendor:"Vendor response",human:"Human approval",ap:"AP handover",settlement:"Settlement"};
+ const before=ev.before||{},after=ev.after||{},keys=Object.keys(labels);
+ const changes=keys.filter(k=>String(before[k]??"—")!==String(after[k]??"—"));
+ const rows=changes.map(k=>'<div class="inspector-change"><span>'+esc(labels[k])+'</span><span>'+esc(String(before[k]??"Not set").replace(/_/g," "))+'</span><b aria-label="Transition">→</b><strong>'+esc(String(after[k]??"Not set").replace(/_/g," "))+'</strong></div>').join("");
+ const summary=rows||'<p class="inspector-no-change">No top-level status changed at this step. Inspect the reason and evidence below for operational detail.</p>';
+ const refs=ev.evidenceRefs?.length?ev.evidenceRefs.map(ref=>'<span class="inspector-ref">'+esc(ref)+'</span>').join(""):'<span>None recorded</span>';
+ return '<section class="inspector" aria-label="Execution event inspector">'+
+ '<div class="inspector-title">Execution event '+ev.sequence+' of '+c.events.length+'</div>'+
+ '<h3>'+esc(ev.type.replace(/_/g," "))+'</h3>'+
+ '<div class="inspector-change-list"><div class="inspector-change-head"><span>Field</span><span>Before</span><span></span><span>After</span></div>'+summary+'</div>'+
+ '<div class="inspector-audit"><div><b>Actor</b><span>'+esc(ev.actor)+'</span></div><div><b>Case revision</b><span>'+esc(ev.revision??"Unknown")+'</span></div><div><b>Source evidence</b><div class="inspector-refs">'+refs+'</div></div>'+
+ (ev.reason?'<div><b>Reason</b><span>'+esc(ev.reason)+'</span></div>':"")+'</div>'+
+ '<details class="inspector-technical"><summary>Show technical before/after snapshots</summary><div class="inspector-grid"><div><div class="micro">BEFORE</div><pre>'+esc(JSON.stringify(ev.before,null,2))+'</pre></div><div><div class="micro">AFTER</div><pre>'+esc(JSON.stringify(ev.after,null,2))+'</pre></div></div></details>'+
+ '</section>';
 }
 function caseAudit(c){return '<div class="tab-content"><div class="panel-headline"><div><h2>Recorded execution, not a scripted animation</h2><div class="muted tiny">Each event includes the actor, case revision, source references and before/after state.</div></div>'+actionButton("Open process twin","SHOW_TWIN","outline")+'</div>'+inspector(c)+'<div>'+eventRows(c)+'</div></div>';}
 function caseAgentConsole(c){
