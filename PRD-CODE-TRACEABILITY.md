@@ -245,3 +245,6 @@ The following is **requirements-document coverage**, not proof of implementation
 | VD-51 | High-volume and recovery evidence | YES — PRD §26 | PARTIAL — scale tests PASS; concurrency/restart/physical DB validation outstanding |
 
 **Readback protocol:** confirm every VD-24–VD-47 ID in the canonical PRD and this register, then perform code-to-test-to-runtime readback for each before changing implementation status. Existing historical evidence remains valid only for its originally tested scope. UI disclaimers about process hypotheses must be removed when UI work resumes, but simulated financial action labels must remain truthful.
+
+## 2026-11-20 PRD v1.2 current acceptance register
+The dated [PRD completion and testing register](vendor-debit/tests/PRD-COMPLETION-REGISTER-20261120.md) supersedes stale implementation-status claims **only for current-status interpretation**, without modifying historical evidence. It enumerates VD-01–VD-51 once, distinguishes synthetic pass from live acceptance, and includes active Gmail and unified-ledger blockers. Earlier run failures and old mapping errors are preserved for audit.

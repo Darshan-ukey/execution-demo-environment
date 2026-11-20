@@ -1,0 +1,80 @@
+# Vendor Debit — PRD Completion & Testing Register
+Canonical PRD: `PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md` v1.2.
+Checkpoint: 2026-11-20. This register distinguishes code, synthetic verification, live service proof and external acceptance.
+
+Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Node/browser suite only; **PARTIAL** = meaningful implementation but one or more specified criteria unverified; **DEFERRED** = intentionally outside this demonstration or owner-frozen; **OPEN** = not implemented. NONE of these statuses asserts enterprise production acceptance.
+
+## Current observed live evidence
+- PostgreSQL production branch `br-crimson-snow-bdxe207i`: migrations 001, 002 and 003 applied; application role successfully read existing Gmail and attachment tables, zero connected Gmail accounts and zero indexed Gmail messages at the checkpoint.
+- Vercel `agenticexeclab.vercel.app` previously returned HTTP 200 for homepage and read-only deep database health. Production deployment of the current code is separately monitored; source CI pass never implies a live redeployment.
+- GitHub Actions [44726334274](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44726334274) PASSED the Gmail attachment/pagination source increment. [44725917302](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44725917302) PASSED the intake-hold source increment. Earlier [44725422338](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44725422338) FAILED a historical fixture missing the required allowlisted mailbox; test fixture corrected with subsequent PASS. Preserve this historical failure.
+- Live Gmail read, consent, vendor response sending, user identity validation and agent-to-financial-output integration **have not passed**. The live send feature requires `GMAIL_OUTBOUND_ENABLED=true` and authorized browser consent; leave disabled until an explicit approved vendor email scenario is accepted.
+- This run adds an allowlisted-mailbox OAuth browser consent route, cookie-based bounded demo session, incremental Gmail pagination, CSV/XLSX reference extraction, attachment hashes/evidence holds and guarded outbox state. It does NOT grant real mailbox access without the owner completing OAuth consent.
+- Test suites cover mocked HTTP/SQL plus existing synthetic browser rehearsals. True integration and operator UAT are separate gates.
+
+## PRD requirement readback (51 / 51)
+| PRD ID | State | Source/test locator | Unclosed acceptance boundary |
+|---|---|---|---|
+| VD-01 | SYNTHETIC_PASS | `api/workbench.js; browser-workbench` | Persistent live projection still separate |
+| VD-02 | SYNTHETIC_PASS | `api/import-excel.js; excel-intake.test.js` | Real source validation and attachments partial |
+| VD-03 | SYNTHETIC_PASS | `core/debit-triggers.js; case-engine.test.js` | 4 executable triggers not all taxonomy families |
+| VD-04 | SYNTHETIC_PASS | `core/domain-rules.js; domain-rules.test.js` | Policies synthetic and not site-confirmed |
+| VD-05 | SYNTHETIC_PASS | `core/workflow-runtime.js; scenarios-e2e.test.js` | Debit issuance MOCK only |
+| VD-06 | PARTIAL | `core/workflow-runtime.js; core/gmail-oauth.js` | Real Gmail send not authorized or accepted |
+| VD-07 | SYNTHETIC_PASS | `core/domain-rules.js; scenarios-e2e.test.js` | IMEI policies synthetic |
+| VD-08 | SYNTHETIC_PASS | `core/workflow-runtime.js; scenarios-e2e.test.js` | Resolution externally simulated |
+| VD-09 | PARTIAL | `core/agent-task-runtime.js; agent-task-runtime.test.js` | No production named reviewer RBAC |
+| VD-10 | SYNTHETIC_PASS | `core/workflow-runtime.js; scenarios-e2e.test.js` | AP output MOCK; no AP reconciliation |
+| VD-11 | PARTIAL | `core/domain-rules.js; assignment-routing.test.js` | Full vendor-country configuration not proven |
+| VD-12 | PARTIAL | `core/domain-rules.js; domain-rules.test.js` | Rule precedence and effective-date production policy unverified |
+| VD-13 | PARTIAL | `core/assignment-routing.js; assignment-routing.test.js` | Role-bound assignments not live |
+| VD-14 | PARTIAL | `core/workflow-runtime.js; workflow-runtime-productivity.test.js` | Canonical durable stage journal not wired to UI |
+| VD-15 | PARTIAL | `core/shared-case-events.js; trace-view.test.js` | Hosted source and model trace not end-to-end |
+| VD-16 | SYNTHETIC_PASS | `core/weighted-productivity.js; workflow-runtime-productivity.test.js` | No actual productivity observations |
+| VD-17 | PARTIAL | `api/agents.js; agent-gateway.test.js` | Live inference and provider budget unavailable |
+| VD-18 | SYNTHETIC_PASS | `api/workbench.js; browser-journeys` | Synthetic replay and reset only |
+| VD-19 | DEFERRED | `vendor-debit/core/weighted-productivity.js` | P1 vendor performance not live |
+| VD-20 | DEFERRED | `api/model-admin.js` | P1 governed business-rule editing not closed |
+| VD-21 | PARTIAL | `api/case-ledger.js; agent-task-runtime.test.js` | Synthetic persona vs production RBAC |
+| VD-22 | PARTIAL | `api/model-admin.js; agent-gateway.test.js` | Live model fallback unverified |
+| VD-23 | PARTIAL | `api/case-ledger.js; core/postgres-case-ledger.js` | ERP/vendor/AP real integrations intentionally deferred |
+| VD-24 | PARTIAL | `api/model-admin.js; model-admin.test.js` | Admin state live consistency and credentials unverified |
+| VD-25 | PARTIAL | `core/workflow-runtime.js; scenarios-e2e.test.js` | All dispute families not live |
+| VD-26 | PARTIAL | `core/communication-index.js; core/postgres-case-ledger.js` | Real Gmail readback blocked on consent |
+| VD-27 | PARTIAL | `api/import-excel.js; api/gmail-oauth.js` | Gmail authorized mailbox not connected |
+| VD-28 | SYNTHETIC_PASS | `core/agent-contracts.js; agent-contracts.test.js` | Runtime tools not all agentic actions |
+| VD-29 | PARTIAL | `core/agent-personas.js; agent-workflow.test.js` | Not nine independently executing live agents |
+| VD-30 | PARTIAL | `core/agent-task-runtime.js; agent-task-runtime.test.js` | Durable cross-agent auto-execution not shown |
+| VD-31 | PARTIAL | `core/agent-task-runtime.js; agent-task-runtime.test.js` | Live human identity and resume pending |
+| VD-32 | PARTIAL | `core/postgres-case-ledger.js; postgres-ledger-contract.test.js` | Multi-task durable case graph not proven |
+| VD-33 | PARTIAL | `core/postgres-case-ledger.js; db/001_unified_case_ledger.sql` | Workflow debit events are still stateless demo |
+| VD-34 | PARTIAL | `core/agent-contracts.js; agent-contracts.test.js` | Role separation and durable retries incomplete |
+| VD-35 | PARTIAL | `core/process-conformance.js; process-conformance-taxonomy.test.js` | Live journal drift monitoring not verified |
+| VD-36 | PARTIAL | `api/agent-tasks.js; agent-tasks-api.test.js` | Real named-person worklist/SLAs not complete |
+| VD-37 | PARTIAL | `core/communication-index.js; core/postgres-case-ledger.js` | Unified search across trade and task graph not implemented |
+| VD-38 | PARTIAL | `api/workbench.js; browser-workbench` | Dashboard based on synthetic run projection |
+| VD-39 | PARTIAL | `core/shared-case-events.js; browser-workbench` | Persistent cross-channel twin not live |
+| VD-40 | PARTIAL | `api/workbench.js; browser-workbench` | Supervisor live case inspection not complete |
+| VD-41 | PARTIAL | `core/weighted-productivity.js; browser-workbench` | Durable event-based KPIs not unified |
+| VD-42 | PARTIAL | `api/workbench.js; scenarios-e2e.test.js` | Full versioned output registry not persistent |
+| VD-43 | DEFERRED | `api/excel-template.js; api/workbench.js` | P1 reports and scheduled exports deferred |
+| VD-44 | PARTIAL | `vendor-debit/scripts/rehearse.cjs; scenarios-e2e.test.js` | Ten integrated E2E scenarios not all live |
+| VD-45 | PARTIAL | `vendor-debit/tests/*.test.js; GitHub Actions` | Live security and concurrency negative tests pending |
+| VD-46 | DEFERRED | `vendor-debit/demo/workbench.html` | UI redesign frozen by owner |
+| VD-47 | PARTIAL | `PRD-CODE-TRACEABILITY.md; test registry` | Full live acceptance and owner sign-off pending |
+| VD-48 | PARTIAL | `core/communication-index.js; unbounded-communications-ledger.test.js` | Gmail paging added; live mailbox test pending |
+| VD-49 | PARTIAL | `core/postgres-case-ledger.js; db/001_unified_case_ledger.sql` | Case correlation under live concurrency unverified |
+| VD-50 | PARTIAL | `core/postgres-case-ledger.js; db/003_gmail_attachment_intake.sql` | Debit stage and agent logs not fully in same ledger |
+| VD-51 | PARTIAL | `unbounded-communications-ledger.test.js; Neon schema` | 1505 mock email cases tested; live soak/restart pending |
+
+## Workstreams and next measurable gates
+1. **Gmail authorization, owner action**: Set `GMAIL_ALLOWED_MAILBOX` to the exact dummy Gmail address as a production-only Vercel variable and redeploy. Owner visits `https://agenticexeclab.vercel.app/api/gmail-oauth/connect`, completes Google consent, then use session-authenticated inbox sync. Do not paste credentials into chat.
+2. **Gmail live acceptance**: Check successful OAuth callback and refresh, live inbox intake, attachment metadata, strong-reference correlation across two messages, duplicate idempotency, intake hold, activity journal and controlled outbox. Verify on deployed commit, no live posting/settlement.
+3. **Execution convergence**: Connect debit action events and agent/HITL tasks to the same canonical PostgreSQL journal; align work queue, case, twin, financial values and AP output readbacks. Current demo workbench is intentionally session-scoped.
+4. **Security and readiness**: Separate roles and protected send approval, reliable audit after sending, live provider execution and fallback, real concurrency/restart and permissions. These gates are NOT met by CI mocks.
+5. **Site validation and demonstration**: Confirm unknown Ingram rules/ownership, owner acceptance and non-production data only. No unsupported 200-user scale, OEM policies or 52% measured benefit claims.
+
+## Counts
+- SYNTHETIC_PASS: 11
+- PARTIAL: 36
+- DEFERRED: 4

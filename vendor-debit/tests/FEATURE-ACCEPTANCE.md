@@ -252,3 +252,11 @@ All tests are specified; do not mark PASS until the corresponding run has been i
 - **Business gate:** reference assumptions distinguished from Ingram-confirmed facts
 
 No feature may be marked VERIFIED solely because its implementation file exists.
+
+## 2026-11-20 backend/Gmail integration test checkpoint
+- Canonical crosswalk: [PRD-COMPLETION-REGISTER-20261120.md](PRD-COMPLETION-REGISTER-20261120.md) covers 51/51 current requirement IDs and states each unclosed acceptance criterion.
+- PASS: Neon production migrations 001, 002 and 003; restricted role `vd_demo_runtime` reads the Gmail and attachment tables. No real Gmail connection or captured email yet.
+- PASS source CI at [44725917302](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44725917302) and [44726334274](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44726334274); latest Gmail outbox changes await independent CI readback before being marked verified.
+- OPEN: public OAuth connect requires an explicit allowlisted demo Gmail address in Vercel production env; owner must authorize via Google once. Full inbox-to-case-to-HITL-to-Gmail response is not yet accepted.
+- OPEN: dedicated supervisor authorization, persistent debit/agent journal convergence, cross-view live consistency, concurrency and owner UAT; do not classify as passed by synthetic tests.
+- Evidence discipline: the historical Vercel limit and failed earlier CI tests remain recorded; do not replace with only latest green numbers.
