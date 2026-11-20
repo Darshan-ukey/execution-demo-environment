@@ -4,6 +4,7 @@ const fs=require("node:fs"),path=require("node:path"),assert=require("node:asser
 const api=require("../../api/workbench"),agent=require("../../api/agents"),excel=require("../../api/import-excel"),template=require("../../api/excel-template");
 const evidence=path.resolve("vendor-debit/tests/browser-evidence");fs.mkdirSync(evidence,{recursive:true});
 const sharedReplays=new Map();
+let agentApiCalls=0,lastAgentAuth="";
 process.env.AI_ENABLED="false";
 process.env.DEMO_OPERATOR_TOKEN="SYNTHETIC_BROWSER_TEST_ONLY";
 const allowed=new Map([["/",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.html",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.css",path.resolve("vendor-debit/demo/workbench.css")],["/vendor-debit/demo/workbench.js",path.resolve("vendor-debit/demo/workbench.js")]]);
@@ -33,7 +34,7 @@ const server=http.createServer((req,res)=>{
     }
     return reply(422,{error:"UNKNOWN_OPERATION"});
    }
-   if(pathname==="/api/agents"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({mode:"DETERMINISTIC_FALLBACK",reason:"SYNTHETIC_BROWSER_AI_DISABLED",proposal:{summary:"Human review required",findings:[],nextActions:["Review source evidence"]},appliedActions:[],requiresHumanReview:true}));}await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
+   if(pathname==="/api/agents"){agentApiCalls++;lastAgentAuth=req.headers.authorization||"";res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({mode:"DETERMINISTIC_FALLBACK",reason:"SYNTHETIC_BROWSER_AI_DISABLED",proposal:{summary:"Human review required",findings:[],nextActions:["Review source evidence"]},appliedActions:[],requiresHumanReview:true}));}await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
  });
 });
 async function screenshot(page,name){
@@ -89,6 +90,7 @@ async function action(page,code,reason){
   assert.match(await page.locator(".agent-result").innerText(),/applied actions: 0/);
   await screenshot(page,"workbench-agent-console");
   await page.locator('#caseDetail [data-tab="overview"]').click();
+  assert.equal(agentApiCalls,0,"Disconnected synthetic workspace must not call the external model gateway");
   outcomes.push({scenario:"NAMED_CASE_MANAGER_ADVISORY_FALLBACK",status:"PASS"});
   // S1: straight-through processing and manual synthetic vendor response only.
   await action(page,"ACCEPT");await activeStatus(page,"AP handed over");
@@ -116,6 +118,15 @@ async function action(page,code,reason){
   await activeStatus(page,"AP handed over");
   assert.equal(sharedReplays.get("S1-DOC")?.replayRevision,1);
   outcomes.push({scenario:"SYNTHETIC_PERSISTENCE_SAVE_RESET_RESTORE",status:"PASS"});
+  await page.locator('#caseDetail [data-tab="agent"]').click();
+  await page.locator("#agentPersonaSelect").selectOption("vendor_response");
+  await page.locator('[data-action="RUN_SELECTED_AGENT"]').click();
+  await page.waitForFunction(()=>document.querySelector(".agent-result")?.textContent.includes("DETERMINISTIC_FALLBACK"));
+  assert.equal(agentApiCalls,1,"Connected user should invoke protected agent route once");
+  assert.equal(lastAgentAuth,"Bearer SYNTHETIC_BROWSER_TEST_ONLY");
+  await page.locator('#caseDetail [data-tab="overview"]').click();
+  outcomes.push({scenario:"AUTHORIZED_MODEL_GATEWAY_CONNECTED_OPERATOR",status:"PASS"});
+
 
 
   // S2: real stage-specific supervisor pause -> rejection -> dispute -> correction -> revalidation -> acceptance.
