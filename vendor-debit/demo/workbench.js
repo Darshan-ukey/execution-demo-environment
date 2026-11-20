@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"command",tab:"overview",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58}};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58}};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -51,7 +51,7 @@ function statusStory(c){
  if(c.status==="ESCALATION_REJECTED")return {title:"Escalation rejected. Case remains held.",body:"The reviewer rejected the exception. Do not issue or resubmit a debit without an approved control disposition.",detail:c.reviewRationale||"Approval not granted",attention:true};
  if(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE")return {title:"Partial acceptance sent to AP-ready handover.",body:"Only the accepted portion is recorded as accepted. The remaining exposure is still open and financial settlement remains unconfirmed.",detail:"Operational handover complete · Residual value open",attention:false};
  if(c.status==="AP_HANDED_OVER")return {title:"Operational handover complete.",body:"Vendor acceptance and mock AP handover are recorded. The downstream AP team would consume the evidence package; settlement is not part of this demo.",detail:"AP package prepared · Not posted",attention:false};
- if(c.status==="INTAKE_HOLD")return {title:"Intake validation stopped this record.",body:"The source set is incomplete or invalid. Upload a corrected synthetic structured JSON record to continue.",detail:c.details||"Intake blocked",attention:true};
+ if(c.status==="INTAKE_HOLD")return {title:"Intake validation stopped this record.",body:"The source set is incomplete or invalid. Upload a corrected synthetic JSON or Excel record to continue.",detail:c.details||"Intake blocked",attention:true};
  return {title:"Case progressing through validation.",body:"The deterministic engine is assessing the synthetic transaction.",detail:"Under validation",attention:false};
 }
 function stageRail(c,large=false){
@@ -114,13 +114,20 @@ function inspector(c){
  return '<div class="inspector"><div class="inspector-title">Execution twin · Event '+ev.sequence+' of '+c.events.length+'</div><strong>'+esc(ev.type.replace(/_/g," "))+'</strong><div class="inspector-grid"><div><div class="micro" style="color:#9fc2ca;margin:0 0 8px">BEFORE</div><pre>'+esc(JSON.stringify(ev.before,null,2))+'</pre></div><div><div class="micro" style="color:#9fc2ca;margin:0 0 8px">AFTER</div><pre>'+esc(JSON.stringify(ev.after,null,2))+'</pre></div></div><div class="inspector-meta">Actor: '+esc(ev.actor)+' · Revision: '+esc(ev.revision)+' · Sources: '+esc(ev.evidenceRefs?.join(", ")||"None recorded")+(ev.reason?" · Reason: "+esc(ev.reason):"")+'</div></div>';
 }
 function caseAudit(c){return '<div class="tab-content"><div class="panel-headline"><div><h2>Recorded execution, not a scripted animation</h2><div class="muted tiny">Each event includes the actor, case revision, source references and before/after state.</div></div>'+actionButton("Open process twin","SHOW_TWIN","outline")+'</div>'+inspector(c)+'<div>'+eventRows(c)+'</div></div>';}
+function caseAgentConsole(c){
+ const eligible=state.personas.filter(p=>p.id!=="operations_intelligence"),prior=state.agentResults[c.key];
+ return '<div class="tab-content"><div class="panel-headline"><div><h2>Case agent orchestration</h2><p class="muted tiny">On-demand investigation only · no autonomous debit issuance, approval or settlement</p></div><span class="status-chip wait">Advisory mode</span></div>'+
+ '<div class="agent-console-layout"><div><label class="micro" for="agentPersonaSelect">SELECT SPECIALIST</label><select id="agentPersonaSelect" class="agent-select">'+eligible.map(p=>'<option value="'+esc(p.id)+'" '+(c.advisory?.[0]?.key===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select><p class="muted tiny">The specialist receives synthetic case state and source references, not direct control of workflow transitions.</p><button class="primary" data-action="RUN_SELECTED_AGENT">Request analysis</button></div>'+
+ '<div class="agent-result"><div class="micro">MOST RECENT RESULT</div>'+(prior?'<strong>'+esc(prior.persona||"Advisory response")+'</strong><p>'+esc(prior.proposal?.summary||prior.reason||"No proposal")+'</p><p class="tiny muted">Execution mode: '+esc(prior.mode||"NOT_REPORTED")+' · applied actions: 0</p><h3>Findings</h3><ul>'+((prior.proposal?.findings||[]).map(x=>'<li>'+esc(x)+'</li>').join("")||'<li>None returned</li>')+'</ul><h3>Suggested next actions</h3><ul>'+((prior.proposal?.nextActions||[]).map(x=>'<li>'+esc(x)+'</li>').join("")||'<li>None returned</li>')+'</ul>':'<p>No agent request has been made for this case. This is not an active worker trace.</p>')+'</div></div>'+
+ '<div class="command-bottom-note">Source of truth: deterministic case state and event journal. Agent proposals do not change the case or create financial events.</div></div>';
+}
 function caseDetail(c){
  if(!c)return '<div class="card empty-state">Select a case to inspect its executed process.</div>';
  return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+actionButton("Reset case","RESET_CASE","subtle")+ (state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
  ["Total debit",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Case owner",c.owner]
  ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
- ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"]
- ].map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.tab===k?"true":"false")+'" class="tab-button '+(state.tab===k?"active":"")+'" data-tab="'+k+'">'+label+'</button>').join("")+'</div>'+ (state.tab==="documents"?caseDocuments(c):state.tab==="audit"?caseAudit(c):caseOverview(c))+'</section>';
+ ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"],["agent","Agent analysis"]
+ ].map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.tab===k?"true":"false")+'" class="tab-button '+(state.tab===k?"active":"")+'" data-tab="'+k+'">'+label+'</button>').join("")+'</div>'+ (state.tab==="documents"?caseDocuments(c):state.tab==="audit"?caseAudit(c):state.tab==="agent"?caseAgentConsole(c):caseOverview(c))+'</section>';
 }
 function renderOperations(){
  const sub=state.page==="exceptions"?"Only cases with a recorded exception, active dispute or escalation are shown.":"Operate synthetic vendor debit cases from source intake to AP-ready handover.";
@@ -257,9 +264,9 @@ function downloadAP(c){
  if(!c.apPacket){notice("AP-ready output not available.",true);return;}
  const blob=new Blob([JSON.stringify(c.apPacket,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="synthetic-ap-"+c.id.replace(/[^\w-]/g,"-")+".json";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);notice("Synthetic AP package exported. No financial posting.");
 }
-async function runAgent(c){
+async function runAgent(c,overrideAgent){
  if(c.key==="CUSTOM"){notice("Custom uploaded records are not sent to external models in this demo.",true);return;}
- const selected=c.advisory[0],agent=selected?.key||(c.status==="AWAIT_VENDOR"?"communication":null);
+ const selected=c.advisory[0],agent=overrideAgent||selected?.key||(c.status==="AWAIT_VENDOR"?"communication":null);
  if(!agent){notice("No agent action scheduled for this process step.");return;}
  const persona=state.personas.find(p=>p.id===agent);
  const input=JSON.stringify({synthetic:true,caseId:c.id,region:c.region,vendor:c.vendor,claimType:c.type,ruleId:c.ruleId,state:c.states,sourceRefs:c.documents.filter(d=>d.present).map(d=>d.ref),blocker:c.blocker,task:selected?.reason||"DRAFT_UNSENT_FOLLOW_UP"});
@@ -289,6 +296,7 @@ async function handleAction(code){
  if(code==="EXPORT_AP"){downloadAP(c);return;}
  if(code==="SHOW_TWIN"){state.page="twin";state.eventIndex=null;render();return;}
  if(code==="AGENT"){await runAgent(c);return;}
+ if(code==="RUN_SELECTED_AGENT"){const selected=$("#agentPersonaSelect");if(!selected)throw Error("Select a specialist.");await runAgent(c,selected.value);state.tab="agent";render();return;}
  if(code==="CLOSE_MODAL"){closeModal();return;}
  if(code==="IMPORT_JSON"){$("#jsonImport").click();return;}
  if(code==="IMPORT_EXCEL"){$("#excelImport").click();return;}
