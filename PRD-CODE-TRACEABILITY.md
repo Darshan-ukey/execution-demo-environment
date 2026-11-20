@@ -1,3 +1,12 @@
+## Neon integration attempt — 2026-11-20 (infrastructure provisioning blocked)
+- Target from owner: Neon org `org-jolly-hill-66037329`, project `mute-term-50687766`, branch `production`, service set `postgres,auth,ai-gateway,object-storage,functions,realtime`.
+- Direct CLI attempt: `npm i -g neon@latest` failed `EAI_AGAIN` / `getaddrinfo` resolving registry.npmjs.org. `npx neon@latest --version` fallback timed out. This execution container also could not resolve github.com. Therefore `neon init -y ...`, `neon deploy`, env pull and service provisioning were **NOT executed**; no browser sign-in occurred.
+- Neon-specific plugin found but **not yet connected**. GitHub integration by itself does not grant this runtime access to Neon's organization or connection strings. No secrets were obtained, displayed or committed.
+- Prepared `neon.ts` declaring Auth, AI Gateway, private object-storage bucket, Neon health function and Realtime, plus existing Postgres; added `neon/functions/health.ts`, backend-only Neon service adapters and secured readiness/AI/storage endpoints.
+- Added `npm run build` to validate JS syntax, static HTML and Neon TypeScript configuration; added native contract tests with mocked drivers/transports for six service adapters. **Not equivalent to actual six-service end-to-end tests**. Live DB migration, Auth sign-in, AI inference, private bucket round-trip, function invocation, Realtime subscription and Vercel env injection remain blocked.
+- `npm run build` and browser tests will be independently checked in GitHub Actions after this commit. Record exact run and test status in a follow-up evidence checkpoint; do not claim success before readback.
+- No manual Vercel preview deployment or Neon deployment was issued. Existing GitHub `main` integration may automatically redeploy on commit.
+
 ## 2026-11-20 continuous correspondence QA — verified code scope
 - **Run:** [GitHub Actions 44684557308](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44684557308), implementation commit `890a7dd34f54ae9cc24827774169735c11058c6e`. Result **PASS**.
 - **Native:** 200/200 PASS, 0 fail, 0 skipped. Seven headless debit rehearsals PASS.

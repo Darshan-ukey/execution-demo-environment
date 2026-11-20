@@ -1,0 +1,11 @@
+# Neon CLI linkage, credentials, local settings
+.neon/
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+coverage/
+vendor-debit/tests/browser-evidence/
+*.log
+.DS_Store

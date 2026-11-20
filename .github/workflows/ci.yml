@@ -14,6 +14,8 @@ jobs:
           node-version: '22'
       - name: Install runtime dependencies
         run: npm install --no-audit --no-fund
+      - name: Build static Node app and Neon TypeScript policy
+        run: npm run build
       - name: Run Node test suite
         run: npm test
       - name: Rehearse seven headless synthetic cases
