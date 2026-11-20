@@ -117,6 +117,43 @@ class PostgresCaseLedger{
   const last=messages.rows.at(-1);
   return {...base.rows[0],messages:messages.rows,events:events.rows,tasks:tasks.rows[0]?.state?.tasks||[],nextCursor:messages.rows.length===limit?Number(last.message_seq):null,persistence:"POSTGRES"};
  }
+
+ async dashboard(){
+  const w=this.workspace;
+  const [counts,messages,tasks]=await Promise.all([
+   this.pool.query("SELECT status,count(*)::int AS count FROM vd_cases WHERE workspace_id=$1 GROUP BY status ORDER BY status",[w]),
+   this.pool.query("SELECT count(*)::int AS count FROM vd_messages WHERE workspace_id=$1",[w]),
+   this.pool.query("SELECT count(*)::int AS count FROM vd_task_snapshots WHERE workspace_id=$1",[w])
+  ]);
+  const statuses=Object.fromEntries(counts.rows.map(r=>[r.status,Number(r.count)]));
+  return {source:"LIVE_POSTGRES_CORRESPONDENCE_LEDGER",workspace:w,cases:Object.values(statuses).reduce((a,b)=>a+b,0),statuses,messages:Number(messages.rows[0]?.count||0),caseTaskSnapshots:Number(tasks.rows[0]?.count||0),financialPositionsProjected:false};
+ }
+ async exceptions({limit=50}={}){
+  if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error("INVALID_PAGE");
+  const q=await this.pool.query("SELECT case_id,vendor,status,message_count,updated_at FROM vd_cases WHERE workspace_id=$1 AND status IN ('INTAKE_HOLD','HITL_CORRELATION') ORDER BY updated_at ASC,case_id LIMIT $2",[this.workspace,limit]);
+  return {cases:q.rows,source:"LIVE_POSTGRES_CORRESPONDENCE_LEDGER",financialPositionsProjected:false};
+ }
+ async worklist({limit=50}={}){
+  if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error("INVALID_PAGE");
+  const q=await this.pool.query("SELECT case_id,state,updated_at FROM vd_task_snapshots WHERE workspace_id=$1 ORDER BY updated_at DESC LIMIT $2",[this.workspace,limit]);
+  const tasks=[];
+  for(const row of q.rows)for(const task of row.state?.tasks||[]){
+   if(task.state!=="COMPLETED")tasks.push({caseId:row.case_id,taskId:task.id,owner:task.owner,agentId:task.agentId,state:task.state,inputRefs:task.inputRefs,updatedAt:row.updated_at});
+  }
+  return {tasks,source:"LIVE_POSTGRES_TASK_SNAPSHOTS",actualUserRBAC:false};
+ }
+ async search(text,{limit=50}={}){
+  const term=String(text||"").trim();
+  if(term.length<2||term.length>100||!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error("INVALID_SEARCH");
+  const q=await this.pool.query(
+   "SELECT c.case_id,c.vendor,c.status,c.message_count,c.updated_at FROM vd_cases c WHERE c.workspace_id=$1 AND "+
+   "(position(lower($2) in lower(c.case_id))>0 OR position(lower($2) in lower(c.vendor))>0 OR "+
+   "EXISTS(SELECT 1 FROM vd_case_refs r WHERE r.workspace_id=c.workspace_id AND r.case_id=c.case_id AND position(lower($2) in lower(r.ref_value))>0) OR "+
+   "EXISTS(SELECT 1 FROM vd_messages m WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND position(lower($2) in lower(m.subject))>0)) "+
+   "ORDER BY c.updated_at DESC,c.case_id LIMIT $3",[this.workspace,term,limit]);
+  return {cases:q.rows,source:"LIVE_POSTGRES_CORRESPONDENCE_LEDGER"};
+ }
+
  async listCases({cursor="",limit=50}={}){
   if(typeof cursor!=="string"||cursor.length>50||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("INVALID_PAGE");
   const rows=await this.pool.query("SELECT case_id,vendor,status,message_count,updated_at FROM vd_cases WHERE workspace_id=$1 AND case_id>$2 ORDER BY case_id LIMIT $3",[this.workspace,cursor,limit]);
