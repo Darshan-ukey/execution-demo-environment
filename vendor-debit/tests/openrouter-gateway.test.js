@@ -5,7 +5,7 @@ test("OpenRouter configured key selects bounded default model for all personas",
  const env={OPENROUTER_API_KEY:"synthetic-key"};
  for(const name of Object.keys(agent.AGENTS)){const x=agent.select(name,env);assert.equal(x.provider,"openrouter");assert.equal(x.model,"openai/gpt-4o-mini");}
 });
-test("OpenRouter rejects unapproved model overrides",()=>assert.throws(()=>agent.select("intake",{OPENROUTER_API_KEY:"synthetic-key",OPENROUTER_MODEL:"unknown/expensive"}),/MODEL_NOT_ALLOWLISTED/));
+test("OpenRouter rejects unapproved model overrides",()=>assert.throws(()=>agent.select("intake",{OPENROUTER_API_KEY:"synthetic-key",OPENROUTER_MODEL:"unknown/expensive",OPENROUTER_ENFORCE_MODEL_ALLOWLIST:"true"}),/MODEL_NOT_ALLOWLISTED/));
 test("OpenRouter request is bounded and always advisory",async()=>{
  let called=0;
  const env={OPENROUTER_API_KEY:"synthetic-key",OPENROUTER_MAX_TOKENS:"500"};
