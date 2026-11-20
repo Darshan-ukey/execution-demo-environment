@@ -1,3 +1,11 @@
+## Continuous correspondence and unified case ledger — 2026-11-20 (CI / DB validation pending)
+- Owner clarification: **five emails is only the planned demonstration**, never a lifetime cap. Replaced legacy 100-message hard rejection with an incremental indexed correlation engine; multiple request-sized batches are supported without a lifetime message-count quota.
+- Added: `unified-case-ledger.js` (memory-only test/local journal connecting email, case, human task and event); `postgres-case-ledger.js` (transactional, vendor/source locks, indexed reference matching, duplicate keys and paged case history); migration `db/001_unified_case_ledger.sql`; `api/case-ledger.js` (authenticated and disabled until a dedicated database is configured).
+- Communications UI retains the request-scoped demo and offers **Connect shared ledger** if the server has a configured datastore and demo operator credential. **Do not confuse a five-email replay with a production mailbox ingestion limit.**
+- New tests: >1,500 unique emails, 240 across 12 API requests, reference reuse from later emails, ambiguous correlation/HITL, duplicate delivery, pagination, authorization fail-closed and mock PostgreSQL transaction/rollback; actual isolated PostgreSQL integration remains **NOT VERIFIED**.
+- No Gmail connector, production user RBAC, verified multi-worker concurrency, schema migration deployment or real financial posting. Per-request/body/page limits are not lifetime quotas.
+- **Implementation state: PENDING CI**; after test run, record exact commit/test counts before marking the new requirements VERIFIED or PARTIAL.
+
 ## 2026-11-20 final CI checkpoint — versioned agent contracts
 - Exact executable commit: `44880cabaca396d78f75000c817e19e71d83d490` — **PASS**, [GitHub Actions run 44677353728](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44677353728).
 - Native Node suite: **188 passed, 0 failed, 0 skipped**. Seven headless scenario rehearsals PASS. Chromium S1–S5, Admin/AI/routing, process-first workspace, communications and agent handoffs (desktop/mobile) PASS. No manual Vercel preview deployment performed.
@@ -176,13 +184,13 @@ The following is **requirements-document coverage**, not proof of implementation
 
 | Requirement | Scope | PRD documented | Code/test acceptance |
 |---|---|---|---|
-| VD-24 | Vendor-confirmed debit STP | YES — PRD §25 | NOT VERIFIED against amended criterion |
-| VD-25 | Dispute families | YES — PRD §25 | NOT VERIFIED against amended criterion |
-| VD-26 | Multi-message case correlation | YES — PRD §25 | NOT VERIFIED against amended criterion |
-| VD-27 | Excel/JSON/manual/email channel contract | YES — PRD §25 | NOT VERIFIED against amended criterion |
-| VD-28 | Versioned agent contracts | YES — PRD §25 | NOT VERIFIED against amended criterion |
-| VD-29 | Named specialist agent coverage | YES — PRD §25 | NOT VERIFIED against amended criterion |
-| VD-30 | Agent-to-agent task handoff | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-24 | Vendor-confirmed debit STP | YES — PRD §25 | PARTIAL — incremental correlation indexes and HITL task; PostgreSQL runtime not connected |
+| VD-25 | Dispute families | YES — PRD §25 | PARTIAL — incremental API contract; Gmail remains unconnected |
+| VD-26 | Multi-message case correlation | YES — PRD §25 | PARTIAL — bounded agent task replay; durable handoffs not proven |
+| VD-27 | Excel/JSON/manual/email channel contract | YES — PRD §25 | PARTIAL — HITL task resume with evidence; no production identity |
+| VD-28 | Versioned agent contracts | YES — PRD §25 | PARTIAL — memory event journal and PostgreSQL adapter; live DB test outstanding |
+| VD-29 | Named specialist agent coverage | YES — PRD §25 | PARTIAL — conformance tests, not runtime-wide drift prevention |
+| VD-30 | Agent-to-agent task handoff | YES — PRD §25 | PARTIAL — process stage projection, durable live twin not verified |
 | VD-31 | Human intervention and agent resumption | YES — PRD §25 | NOT VERIFIED against amended criterion |
 | VD-32 | Case/task hierarchy | YES — PRD §25 | NOT VERIFIED against amended criterion |
 | VD-33 | Execution journal and replay | YES — PRD §25 | NOT VERIFIED against amended criterion |
@@ -200,5 +208,10 @@ The following is **requirements-document coverage**, not proof of implementation
 | VD-45 | Negative/failure safety tests | YES — PRD §25 | NOT VERIFIED against amended criterion |
 | VD-46 | Generic product UI presentation boundary | YES — PRD §25 | NOT VERIFIED against amended criterion |
 | VD-47 | Traceability and evidence readback | YES — PRD §25 | NOT VERIFIED against amended criterion |
+
+| VD-48 | Continuous incremental email intake, no lifetime cap | YES — PRD §26 | PARTIAL — code added, CI pending; persistent mode unverified |
+| VD-49 | Full-history indexed references, HITL and paging | YES — PRD §26 | PARTIAL — code added, CI pending; real DB validation outstanding |
+| VD-50 | Unified durable email/task/case event ledger | YES — PRD §26 | PARTIAL — memory + opt-in PostgreSQL code; no live DB readback |
+| VD-51 | High-volume and recovery evidence | YES — PRD §26 | PENDING — new native tests plus isolated PostgreSQL gate |
 
 **Readback protocol:** confirm every VD-24–VD-47 ID in the canonical PRD and this register, then perform code-to-test-to-runtime readback for each before changing implementation status. Existing historical evidence remains valid only for its originally tested scope. UI disclaimers about process hypotheses must be removed when UI work resumes, but simulated financial action labels must remain truthful.

@@ -1,3 +1,11 @@
+## Continuous correspondence and unified case ledger — 2026-11-20 (CI / DB validation pending)
+- Owner clarification: **five emails is only the planned demonstration**, never a lifetime cap. Replaced legacy 100-message hard rejection with an incremental indexed correlation engine; multiple request-sized batches are supported without a lifetime message-count quota.
+- Added: `unified-case-ledger.js` (memory-only test/local journal connecting email, case, human task and event); `postgres-case-ledger.js` (transactional, vendor/source locks, indexed reference matching, duplicate keys and paged case history); migration `db/001_unified_case_ledger.sql`; `api/case-ledger.js` (authenticated and disabled until a dedicated database is configured).
+- Communications UI retains the request-scoped demo and offers **Connect shared ledger** if the server has a configured datastore and demo operator credential. **Do not confuse a five-email replay with a production mailbox ingestion limit.**
+- New tests: >1,500 unique emails, 240 across 12 API requests, reference reuse from later emails, ambiguous correlation/HITL, duplicate delivery, pagination, authorization fail-closed and mock PostgreSQL transaction/rollback; actual isolated PostgreSQL integration remains **NOT VERIFIED**.
+- No Gmail connector, production user RBAC, verified multi-worker concurrency, schema migration deployment or real financial posting. Per-request/body/page limits are not lifetime quotas.
+- **Implementation state: PENDING CI**; after test run, record exact commit/test counts before marking the new requirements VERIFIED or PARTIAL.
+
 ## 2026-11-20 final CI checkpoint — versioned agent contracts
 - Exact executable commit: `44880cabaca396d78f75000c817e19e71d83d490` — **PASS**, [GitHub Actions run 44677353728](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44677353728).
 - Native Node suite: **188 passed, 0 failed, 0 skipped**. Seven headless scenario rehearsals PASS. Chromium S1–S5, Admin/AI/routing, process-first workspace, communications and agent handoffs (desktop/mobile) PASS. No manual Vercel preview deployment performed.

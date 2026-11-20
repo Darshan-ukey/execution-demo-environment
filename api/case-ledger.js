@@ -1,0 +1,53 @@
+"use strict";
+/** Authenticated demo API for shared PostgreSQL case/email/task ledger.
+ * Fails closed until a dedicated DATABASE_URL and DEMO_OPERATOR_TOKEN exist. */
+const crypto=require("node:crypto");
+const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
+let pool;
+function database(env=process.env){
+ if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CONFIGURED");
+ if(!pool){const {Pool}=require("pg");pool=new Pool({connectionString:env.DATABASE_URL,max:3,connectionTimeoutMillis:5000,idleTimeoutMillis:10000});}
+ return new PostgresCaseLedger(pool,{workspaceId:env.VD_WORKSPACE_ID||"demo"});
+}
+function authorized(req,secret){
+ const candidate=req.headers?.["x-demo-operator-token"]||"";
+ if(typeof candidate!=="string"||!secret||typeof secret!=="string")return false;
+ const a=Buffer.from(candidate),b=Buffer.from(secret);
+ return a.length===b.length&&crypto.timingSafeEqual(a,b);
+}
+function createHandler({env=process.env,storeFactory=database}={}){
+ return async function handler(req,res){
+  res.setHeader("Cache-Control","no-store");
+  res.setHeader("X-Content-Type-Options","nosniff");
+  if(!env.DATABASE_URL||!env.DEMO_OPERATOR_TOKEN)return res.status(503).json({error:"PERSISTENCE_NOT_CONFIGURED",persistence:"DISABLED"});
+  if(req.method==="GET"&&(req.query?.health==="1"||req.url?.includes("health=1")))return res.status(200).json({available:true,persistence:"POSTGRES",authenticated:false});
+  if(!authorized(req,env.DEMO_OPERATOR_TOKEN))return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
+  try{
+   const store=storeFactory(env),body=req.body||{},q=req.query||{};
+   if(req.method==="GET"){
+    if(q.caseId)return res.status(200).json(await store.getCase(String(q.caseId),{cursor:Number(q.cursor)||0,limit:Number(q.limit)||50}));
+    return res.status(200).json(await store.listCases({cursor:String(q.cursor||""),limit:Number(q.limit)||50}));
+   }
+   if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
+   if(JSON.stringify(body).length>260000)return res.status(413).json({error:"REQUEST_TOO_LARGE",hint:"Send subsequent messages in separate batches"});
+   if(body.type==="INGEST"){
+    const messages=body.message?[body.message]:body.messages;
+    if(!Array.isArray(messages)||!messages.length||messages.length>20)return res.status(422).json({error:"INVALID_REQUEST_BATCH",hint:"Batch limit is per request, not a lifetime email cap"});
+    const results=[];
+    for(const m of messages)results.push(await store.ingestMessage(m));
+    return res.status(200).json({results,processed:results.length,persistence:"POSTGRES"});
+   }
+   if(body.type==="TASK"){
+    if(!body.caseId||!body.event)return res.status(422).json({error:"INVALID_TASK_REQUEST"});
+    return res.status(200).json(await store.executeTask(body.caseId,body.event));
+   }
+   return res.status(422).json({error:"UNKNOWN_OPERATION"});
+  }catch(e){
+   const error=String(e.message||"ERROR");
+   if(/^(INVALID|UNKNOWN|CONFLICTING|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_)/.test(error))return res.status(422).json({error});
+   return res.status(503).json({error:"CASE_LEDGER_UNAVAILABLE"});
+  }
+ };
+}
+module.exports=createHandler();
+Object.assign(module.exports,{createHandler,authorized});

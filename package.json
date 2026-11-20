@@ -1,7 +1,7 @@
 {
   "name": "execution-demo-environment",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "scripts": {
     "test": "node --test vendor-debit/tests/*.test.js",
     "rehearse": "node vendor-debit/scripts/rehearse.cjs"
@@ -10,6 +10,7 @@
     "node": "22.x"
   },
   "dependencies": {
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "pg": "8.23.1"
   }
 }

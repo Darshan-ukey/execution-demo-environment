@@ -1,5 +1,5 @@
 # Product Requirements — Vendor Debit Agentic Execution Platform (Ingram Demonstration Configuration)
-Version: 1.1 | 2026-11-19 | Status: MVP PRODUCT REQUIREMENTS BASELINE — NOT IMPLEMENTED
+Version: 1.2 | 2026-11-20 | Status: ACTIVE MVP IMPLEMENTATION — FUNCTIONAL COVERAGE PARTIAL
 Owner intent: demonstrate an existing generic Vendor Debit agentic execution product, configured with representative vendor, geography and claim examples for an Ingram-relevant demonstration. Do not portray the product as bespoke to Ingram.
 
 ## 1. Objective and success
@@ -269,3 +269,14 @@ Each persona defines task mandate, required inputs, deliverable, handoff, escala
 - **VD-47 P0 — Coverage and evidence gate:** maintain PRD → code → test → observed result crosswalk for VD-24 through VD-46. Mark every requirement IMPLEMENTED, PARTIAL, NOT IMPLEMENTED or DEFERRED based on actual code and executed evidence; never equate PRD documentation with implementation. Perform a post-commit fetch/readback of the exact file and assert each ID is present once.
 
 **Priority rule:** Complete engine, contracts, execution tests and persistence truthfulness before UI redesign. Email OAuth is deferred until configured; generic email channel contract remains required. Multi-user enterprise auth, production ERP/AP posting and real settlement remain outside MVP.
+
+
+## 26. Continuous vendor correspondence — owner clarification 2026-11-20
+**No fixed email-count cap:** The five incoming emails planned for the demonstration constitute an acceptance scenario only. The product shall support continuing inbound messages for the lifetime of a case, across arbitrarily many threads and vendor follow-ups. No hard upper bound of five, 100 or any other total message count may be introduced at the product/case/workspace level. Each request and retrieval page may have bounded size for safety and performance, with iterative ingestion and cursor pagination; actual storage/retention capacity remains subject to infrastructure.
+
+- **VD-48 P0 — Unlimited-lifetime incremental message intake:** Process each new email independently without resubmitting the historical message set. Accept consecutive batches across time; preserve case ID, source/channel identifier, message-id, content hash, timestamp, thread-id, business references and links to other correspondence. Log duplicate delivery without duplicating work or claims.
+- **VD-49 P0 — Persistent indexed case memory:** Index strong business references across *all* prior messages and cases. Maintain one canonical case record with versioned message/task/event history, indexed retrieval, cursor paging and safe concurrency; support reopenings. Same subject alone does not prove case identity. Ambiguous matches require a human task; approval alone cannot fabricate evidence or merge cases.
+- **VD-50 P0 — Unified durable execution ledger:** Keep email intake, agent/human task execution, case-stage changes and financial-output **preparation** under the same canonical case ID and chronological event history; ensure transactional idempotency, recovery, traceability, owner/audit metadata and per-workspace isolation. No ERP/AP posting or real financial settlement.
+- **VD-51 P0 — Scalability and lifecycle proof:** Verify beyond the five-email sample (including >1,500 unique messages, cross-thread reference reuse, 240 messages across incremental requests, duplicate retries, conflict escalation, pagination, concurrency and restart). Confirm true PostgreSQL persistence only against an isolated provisioned database; local memory and fake SQL tests do not establish production persistence.
+
+**Required distinction:** The database adapter and migration can be code-complete before the external PostgreSQL service is provisioned, but the acceptance state remains **PARTIAL** until real database readback and browser-to-API-to-ledger-to-task integration are exercised. The five-email example is not the volume maximum.

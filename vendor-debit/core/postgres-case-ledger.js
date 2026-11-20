@@ -1,0 +1,116 @@
+"use strict";
+/** Transactional PostgreSQL implementation of the unified Vendor Debit case ledger.
+ * Requires an isolated database with db/001_unified_case_ledger.sql applied. */
+const crypto=require("node:crypto");
+const {message,decide}=require("./communication-index");
+const taskRuntime=require("./agent-task-runtime");
+const LIMIT_CANDIDATES=100; // safety bound on an ambiguous match query; never a total-email limit
+class PostgresCaseLedger{
+ constructor(pool,{workspaceId="demo"}={}){
+  if(!pool||typeof pool.connect!=="function")throw Error("POSTGRES_POOL_REQUIRED");
+  if(!/^[A-Za-z0-9_-]{2,40}$/.test(workspaceId))throw Error("INVALID_WORKSPACE_ID");
+  this.pool=pool;this.workspace=workspaceId;
+ }
+ async _tx(fn){
+  const c=await this.pool.connect();
+  try{await c.query("BEGIN");const result=await fn(c);await c.query("COMMIT");return result;}
+  catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}
+  finally{c.release();}
+ }
+ async _event(c,caseId,type,actor,eventKey,payload){
+  await c.query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT(workspace_id,event_key) DO NOTHING",
+   [this.workspace,caseId,type,actor,eventKey,JSON.stringify(payload)]);
+ }
+ async ingestMessage(raw){
+  const m=message(raw),workspace=this.workspace,messageKey=m.source+":"+m.id;
+  return this._tx(async c=>{
+   // Ordered locks serialize delivery idempotency and vendor reference matching.
+   await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:MSG:"+workspace+":"+messageKey]);
+   await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:VENDOR:"+workspace+":"+m.vendorKey]);
+   const prior=await c.query("SELECT case_id,content_hash FROM vd_messages WHERE workspace_id=$1 AND source=$2 AND message_id=$3",[workspace,m.source,m.id]);
+   if(prior.rows.length){
+    if(prior.rows[0].content_hash!==m.hash)throw Error("CONFLICTING_MESSAGE_ID");
+    return {caseId:prior.rows[0].case_id,messageId:m.id,source:m.source,decision:"DUPLICATE_DELIVERY",persistence:"POSTGRES"};
+   }
+   const pairs=JSON.stringify(Object.entries(m.refs).map(([type,value])=>({type,value})));
+   const found=await c.query(`SELECT c.case_id,c.vendor,c.vendor_key,c.first_subject
+      FROM vd_cases c WHERE c.workspace_id=$1 AND c.vendor_key=$2
+       AND (EXISTS(SELECT 1 FROM vd_case_refs r
+            JOIN jsonb_to_recordset($3::jsonb) AS f(type text,value text)
+             ON f.type=r.ref_type AND f.value=r.ref_value
+            WHERE r.workspace_id=c.workspace_id AND r.case_id=c.case_id)
+          OR ($4::text IS NOT NULL AND EXISTS(
+             SELECT 1 FROM vd_messages x WHERE x.workspace_id=c.workspace_id
+              AND x.case_id=c.case_id AND x.thread_id=$4)))
+      ORDER BY c.case_id LIMIT 101`,[workspace,m.vendorKey,pairs,m.threadId]);
+   const candidates=found.rows.map(r=>({id:r.case_id,vendor:r.vendor,vendorKey:r.vendor_key,subject:r.first_subject||"",refSets:new Map(),threadIds:new Set()}));
+   const ids=candidates.map(x=>x.id);
+   if(ids.length){
+    const rr=await c.query("SELECT case_id,ref_type,ref_value FROM vd_case_refs WHERE workspace_id=$1 AND case_id=ANY($2::text[])",[workspace,ids]);
+    const tt=await c.query("SELECT DISTINCT case_id,thread_id FROM vd_messages WHERE workspace_id=$1 AND case_id=ANY($2::text[]) AND thread_id IS NOT NULL",[workspace,ids]);
+    const map=new Map(candidates.map(g=>[g.id,g]));
+    for(const r of rr.rows){const g=map.get(r.case_id);if(!g.refSets.has(r.ref_type))g.refSets.set(r.ref_type,new Set());g.refSets.get(r.ref_type).add(r.ref_value);}
+    for(const t of tt.rows)map.get(t.case_id).threadIds.add(t.thread_id);
+   }
+   const recommendation=found.rows.length>LIMIT_CANDIDATES
+    ?{decision:"HUMAN_REVIEW",candidate:null,score:0,reasons:["TOO_MANY_CANDIDATES"],relatedCases:ids}
+    :decide(m,candidates);
+   const caseId=recommendation.candidate?.id||"VD-"+crypto.randomUUID();
+   if(!recommendation.candidate){
+    await c.query("INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,status,first_subject) VALUES($1,$2,$3,$4,$5,$6)",
+     [workspace,caseId,m.vendor,m.vendorKey,recommendation.decision==="HUMAN_REVIEW"?"HITL_CORRELATION":"OPEN",m.subject]);
+    await this._event(c,caseId,"CASE_CREATED","CORRELATION_ENGINE",caseId+":CREATE",{decision:recommendation.decision});
+   }
+   await c.query(`INSERT INTO vd_messages(workspace_id,source,message_id,case_id,content_hash,vendor_key,subject,body,summary,refs,thread_id,sent_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12)`,
+    [workspace,m.source,m.id,caseId,m.hash,m.vendorKey,m.subject,m.body,m.summary,JSON.stringify(m.refs),m.threadId,m.sentAt]);
+   for(const [type,value] of Object.entries(m.refs)){
+    await c.query("INSERT INTO vd_case_refs(workspace_id,case_id,vendor_key,ref_type,ref_value) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+     [workspace,caseId,m.vendorKey,type,value]);
+   }
+   const upd=await c.query("UPDATE vd_cases SET message_count=message_count+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2 RETURNING message_count,status",[workspace,caseId]);
+   await this._event(c,caseId,"EMAIL_INDEXED","CORRELATION_ENGINE",workspace+":"+messageKey+":INDEXED",{messageId:m.id,source:m.source,decision:recommendation.decision,referenceTypes:Object.keys(m.refs),reasons:recommendation.reasons});
+   if(recommendation.decision==="HUMAN_REVIEW"){
+    const id=caseId+":CORRELATION";
+    let task=taskRuntime.dispatch(taskRuntime.create(caseId),{type:"PROPOSE",key:id+":PROPOSE",taskId:id,agentId:"case_management",actor:"ORCHESTRATOR",inputRefs:[m.id],handoffTo:"HUMAN"});
+    task=taskRuntime.dispatch(task,{type:"ESCALATE",key:id+":ESCALATE",taskId:id,actor:"case_management",reason:"AMBIGUOUS_CASE_CORRELATION"});
+    await c.query("INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,$4)",[workspace,caseId,JSON.stringify(task),task.version]);
+    await this._event(c,caseId,"HITL_CORRELATION_OPENED","CASE_MANAGEMENT",id+":OPEN",{taskId:id,relatedCases:recommendation.relatedCases||[]});
+   }
+   return {caseId,messageId:m.id,source:m.source,decision:recommendation.decision,score:recommendation.score,reasons:recommendation.reasons,caseStatus:upd.rows[0].status,messageCount:Number(upd.rows[0].message_count),persistence:"POSTGRES"};
+  });
+ }
+ async executeTask(caseId,event){
+  return this._tx(async c=>{
+   const workspace=this.workspace;
+   const v=await c.query("SELECT case_id FROM vd_cases WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[workspace,caseId]);
+   if(!v.rows.length)throw Error("UNKNOWN_CASE");
+   const q=await c.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[workspace,caseId]);
+   const prior=q.rows.length?q.rows[0].state:taskRuntime.create(caseId);
+   const next=taskRuntime.dispatch(prior,event);
+   if(next!==prior){
+    await c.query(`INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version,updated_at) VALUES($1,$2,$3::jsonb,$4,now())
+      ON CONFLICT(workspace_id,case_id) DO UPDATE SET state=EXCLUDED.state,version=EXCLUDED.version,updated_at=now()`,[workspace,caseId,JSON.stringify(next),next.version]);
+    await this._event(c,caseId,"TASK_"+event.type,event.actor,workspace+":"+caseId+":TASK:"+event.key,{taskId:event.taskId,reason:event.reason||null,rationale:event.rationale||null});
+   }
+   return {...taskRuntime.inspection(next),persistence:"POSTGRES"};
+  });
+ }
+ async getCase(caseId,{cursor=0,limit=50}={}){
+  if(!Number.isSafeInteger(cursor)||cursor<0||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("INVALID_PAGE");
+  const w=this.workspace;
+  const base=await this.pool.query("SELECT case_id,vendor,status,message_count,created_at,updated_at FROM vd_cases WHERE workspace_id=$1 AND case_id=$2",[w,caseId]);
+  if(!base.rows.length)return null;
+  const messages=await this.pool.query("SELECT message_seq,source,message_id,subject,summary,refs,thread_id,sent_at,indexed_at FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND message_seq>$3 ORDER BY message_seq LIMIT $4",[w,caseId,cursor,limit]);
+  const events=await this.pool.query("SELECT event_id,type,actor,payload,created_at FROM vd_events WHERE workspace_id=$1 AND case_id=$2 ORDER BY event_id DESC LIMIT $3",[w,caseId,limit]);
+  const tasks=await this.pool.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[w,caseId]);
+  const last=messages.rows.at(-1);
+  return {...base.rows[0],messages:messages.rows,events:events.rows,tasks:tasks.rows[0]?.state?.tasks||[],nextCursor:messages.rows.length===limit?Number(last.message_seq):null,persistence:"POSTGRES"};
+ }
+ async listCases({cursor="",limit=50}={}){
+  if(typeof cursor!=="string"||cursor.length>50||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("INVALID_PAGE");
+  const rows=await this.pool.query("SELECT case_id,vendor,status,message_count,updated_at FROM vd_cases WHERE workspace_id=$1 AND case_id>$2 ORDER BY case_id LIMIT $3",[this.workspace,cursor,limit]);
+  return {cases:rows.rows,nextCursor:rows.rows.length===limit?rows.rows.at(-1).case_id:null,persistence:"POSTGRES"};
+ }
+}
+module.exports={PostgresCaseLedger};
