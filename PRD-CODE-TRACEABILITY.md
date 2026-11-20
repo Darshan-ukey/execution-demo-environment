@@ -138,3 +138,36 @@ The original PRD v1.1 matrix below is a **historical baseline assessment**, not 
 | Pending | latest | All automated and interactive acceptance | NOT VERIFIED | Attach CI URL, browser/version, tester, timestamps and artifacts |
 
 **Change discipline:** Preserve F01–F11 and T01–T42 as historical test IDs in `vendor-debit/tests/FEATURE-ACCEPTANCE.md`; map new tests to VD IDs, not a parallel independent product backlog.
+
+
+## PRD amendment 2026-11-20 — VD-24–VD-47 coverage register
+The following is **requirements-document coverage**, not proof of implementation. Existing code and test evidence must be reassessed against each new criterion. No new feature is marked implemented by this documentation change.
+
+| Requirement | Scope | PRD documented | Code/test acceptance |
+|---|---|---|---|
+| VD-24 | Vendor-confirmed debit STP | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-25 | Dispute families | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-26 | Multi-message case correlation | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-27 | Excel/JSON/manual/email channel contract | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-28 | Versioned agent contracts | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-29 | Named specialist agent coverage | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-30 | Agent-to-agent task handoff | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-31 | Human intervention and agent resumption | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-32 | Case/task hierarchy | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-33 | Execution journal and replay | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-34 | Server-side action/decision controls | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-35 | Drift and conformance | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-36 | Human worklist | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-37 | Unified search | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-38 | Exception command center | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-39 | Event-driven digital twin | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-40 | Admin STP and HITL inspection | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-41 | Operational KPI dashboards | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-42 | Versioned output registry | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-43 | Templates and reports | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-44 | Ten end-to-end acceptance scenarios | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-45 | Negative/failure safety tests | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-46 | Generic product UI presentation boundary | YES — PRD §25 | NOT VERIFIED against amended criterion |
+| VD-47 | Traceability and evidence readback | YES — PRD §25 | NOT VERIFIED against amended criterion |
+
+**Readback protocol:** confirm every VD-24–VD-47 ID in the canonical PRD and this register, then perform code-to-test-to-runtime readback for each before changing implementation status. Existing historical evidence remains valid only for its originally tested scope. UI disclaimers about process hypotheses must be removed when UI work resumes, but simulated financial action labels must remain truthful.
