@@ -19,6 +19,9 @@ function createHandler({env=process.env,service=gmail}={}){
   }
   if(!authorized(req,env.DEMO_OPERATOR_TOKEN))return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
   try{
+   if(route==="status"&&req.method==="GET")return res.status(200).json(await service.status(env));
+   if(route==="prepare"&&req.method==="POST")return res.status(200).json(await service.prepareReply(req.body||{},env));
+   if(route==="send"&&req.method==="POST")return res.status(200).json(await service.sendApproved(req.body||{},env));
    if(route==="start"&&req.method==="POST")return res.status(200).json({authorizationUrl:await service.start(env)});
    if(route==="sync"&&req.method==="POST"){
     const mailbox=String(req.body?.mailbox||"");

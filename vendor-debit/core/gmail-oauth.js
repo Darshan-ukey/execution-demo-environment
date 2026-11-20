@@ -67,6 +67,58 @@ function extractBody(payload){
  return "";
 }
 function headers(payload){const h={};for(const x of payload?.headers||[])h[String(x.name).toLowerCase()]=x.value;return h;}
+
+function references(subject,body){
+ const input=(subject+"\n"+body).slice(0,12000),refs={};
+ const patterns=[
+  ["purchaseOrder",/\b(?:PO|purchase[ -]?order)\s*(?:number|no\.?|#|ref(?:erence)?)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,35})\b/i],
+  ["invoice",/\b(?:invoice|inv)\s*(?:number|no\.?|#|ref(?:erence)?)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,35})\b/i],
+  ["debitRef",/\b(?:debit(?:\s+memo)?|claim)\s*(?:number|no\.?|#|ref(?:erence)?)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,35})\b/i],
+  ["rma",/\bRMA\s*(?:number|no\.?|#)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,35})\b/i]
+ ];
+ for(const [key,pattern] of patterns){const m=input.match(pattern);if(m)refs[key]=m[1];}
+ return refs;
+}
+async function status(env=process.env){
+ const q=await db(env).query("SELECT mailbox,connected_at,updated_at FROM vd_gmail_connections WHERE workspace_id=$1 ORDER BY connected_at DESC LIMIT 10",[env.VD_WORKSPACE_ID||"demo"]);
+ return {connected:q.rows.length>0,mailboxes:q.rows,tokenValuesExposed:false};
+}
+function mailRaw({to,subject,body}){
+ if(!/^\S+@\S+\.\S+$/.test(to)||/[\r\n]/.test(to)||to.length>254)throw Error("INVALID_RECIPIENT");
+ if(!subject||subject.length>300||/[\r\n]/.test(subject)||!body||body.length>12000)throw Error("INVALID_OUTBOUND_CONTENT");
+ return Buffer.from("To: "+to+"\r\nSubject: "+subject+"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"+body).toString("base64url");
+}
+async function prepareReply({mailbox,recipient,subject,body,caseId,approvalId},env=process.env){
+ if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(mailbox||"")||!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(recipient||""))throw Error("INVALID_MAILBOX");
+ mailRaw({to:recipient,subject,body});
+ if(!/^[A-Za-z0-9_-]{8,100}$/.test(approvalId||""))throw Error("INVALID_APPROVAL_ID");
+ const workspace=env.VD_WORKSPACE_ID||"demo";
+ const q=await db(env).query("INSERT INTO vd_gmail_outbox(workspace_id,approval_id,mailbox,recipient,subject,body,case_id) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(workspace_id,approval_id) DO NOTHING RETURNING approval_id,status",[workspace,approvalId,mailbox.toLowerCase(),recipient,subject,body,caseId||null]);
+ if(!q.rowCount)throw Error("DUPLICATE_APPROVAL_ID");
+ return {approvalId,status:"PENDING_APPROVAL",sent:false};
+}
+async function sendApproved({approvalId,approvalRationale,approver},env=process.env,fetcher=fetch){
+ if(!/^[A-Za-z0-9_-]{8,100}$/.test(approvalId||"")||!approvalRationale||approvalRationale.length<8||approvalRationale.length>1000||!approver||approver.length>100)throw Error("APPROVAL_REQUIRED");
+ const workspace=env.VD_WORKSPACE_ID||"demo";
+ const q=await db(env).query("UPDATE vd_gmail_outbox SET status='SENDING',updated_at=now() WHERE workspace_id=$1 AND approval_id=$2 AND status='PENDING_APPROVAL' RETURNING mailbox,recipient,subject,body,case_id",[workspace,approvalId]);
+ if(!q.rowCount)throw Error("APPROVAL_NOT_PENDING");
+ const row=q.rows[0];
+ // Once SENDING is recorded, an uncertain network outcome must never be retried automatically.
+ try{
+  const token=await access(row.mailbox,env,fetcher);
+  const raw=mailRaw({to:row.recipient,subject:row.subject,body:row.body});
+  const response=await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({raw}),signal:AbortSignal.timeout(12000)});
+  if(!response.ok)throw Error("GMAIL_SEND_FAILED");
+  const data=await response.json();
+  if(!data.id)throw Error("GMAIL_SEND_RESULT_INVALID");
+  await db(env).query("UPDATE vd_gmail_outbox SET status='SENT',gmail_message_id=$3,updated_at=now() WHERE workspace_id=$1 AND approval_id=$2",[workspace,approvalId,data.id]);
+  return {approvalId,status:"SENT",gmailMessageId:data.id,approvedBy:approver};
+ }catch{
+  await db(env).query("UPDATE vd_gmail_outbox SET status='FAILED',updated_at=now() WHERE workspace_id=$1 AND approval_id=$2",[workspace,approvalId]);
+  throw Error("SEND_OUTCOME_UNCERTAIN_NO_AUTO_RETRY");
+ }
+}
+
 async function sync(mailbox,{max=10}={},env=process.env,fetcher=fetch){
  const token=await access(mailbox,env,fetcher);
  const page=await gmailGet("messages?"+new URLSearchParams({maxResults:String(Math.min(Math.max(Number(max)||10,1),20)),q:"in:inbox"}),token,fetcher);
@@ -80,9 +132,9 @@ async function sync(mailbox,{max=10}={},env=process.env,fetcher=fetch){
   const vendor=from.slice(0,120);
   const subject=String(h.subject||"Vendor correspondence").slice(0,300);
   if(!body){results.push({messageId:m.id,status:"SKIPPED_NO_PLAIN_TEXT"});continue;}
-  const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),refs:{}};
+  const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),refs:references(subject,body)};
   try{results.push(await store.ingestMessage(raw));}catch{results.push({messageId:m.id,status:"REVIEW_REQUIRED"});}
  }
  return {processed:results.length,results,mailbox,mode:"INBOUND_ONLY",sent:0};
 }
-module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash};
+module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw};

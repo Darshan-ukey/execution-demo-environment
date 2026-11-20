@@ -2,6 +2,18 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/api/gmail-oauth/status",
+      "destination": "/api/gmail-oauth?action=status"
+    },
+    {
+      "source": "/api/gmail-oauth/prepare",
+      "destination": "/api/gmail-oauth?action=prepare"
+    },
+    {
+      "source": "/api/gmail-oauth/send",
+      "destination": "/api/gmail-oauth?action=send"
+    },
+    {
       "source": "/api/gmail-oauth/callback",
       "destination": "/api/gmail-oauth?action=callback"
     },
