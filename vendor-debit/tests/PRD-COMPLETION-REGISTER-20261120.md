@@ -1,5 +1,6 @@
 # Vendor Debit — PRD Completion & Testing Register
 Canonical PRD: `PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md` v1.2.
+Admin governance runbook: [AGENT-GOVERNANCE-OPERATIONS.md](../AGENT-GOVERNANCE-OPERATIONS.md).
 Checkpoint: 2026-11-20. This register distinguishes code, synthetic verification, live service proof and external acceptance.
 
 Status semantics: **SYNTHETIC_PASS** = implemented and verified in synthetic Node/browser suite only; **PARTIAL** = meaningful implementation but one or more specified criteria unverified; **DEFERRED** = intentionally outside this demonstration or owner-frozen; **OPEN** = not implemented. NONE of these statuses asserts enterprise production acceptance.
