@@ -82,10 +82,22 @@ class PostgresCaseLedger{
    if(recommendation.decision==="HUMAN_REVIEW"||(gmailIntake&&!recommendation.candidate)){
     const intakeHold=gmailIntake&&recommendation.decision!=="HUMAN_REVIEW";
     const id=caseId+(intakeHold?":INTAKE":":CORRELATION");
-    let task=taskRuntime.dispatch(taskRuntime.create(caseId),{type:"PROPOSE",key:id+":PROPOSE",taskId:id,agentId:"case_management",actor:"ORCHESTRATOR",inputRefs:[m.id],handoffTo:"HUMAN"});
-    task=taskRuntime.dispatch(task,{type:"ESCALATE",key:id+":ESCALATE",taskId:id,actor:"case_management",reason:intakeHold?"UNVERIFIED_TRADE_EVIDENCE":"AMBIGUOUS_CASE_CORRELATION"});
+    let task=taskRuntime.create(caseId);
+    if(intakeHold){
+     const intakeId=caseId+":CLASSIFY",evidenceId=caseId+":EVIDENCE";
+     const text=(m.subject+" "+m.body).toUpperCase();
+     const candidate=/IMEI|SERIAL/.test(text)?"IMEI_DISPUTE":/SHORT|MISSING QUANTITY/.test(text)?"SHORTAGE":/PRICE|PRICING/.test(text)?"PRICE_VARIANCE":/RETURN|RMA/.test(text)?"RETURN":"UNKNOWN";
+     task=taskRuntime.dispatch(task,{type:"PROPOSE",key:intakeId+":PROPOSE",taskId:intakeId,agentId:"intake",actor:"ORCHESTRATOR",inputRefs:[m.id],handoffTo:"evidence"});
+     task=taskRuntime.dispatch(task,{type:"COMPLETE",key:intakeId+":COMPLETE",taskId:intakeId,agentId:"intake",actor:"intake",output:{candidateClaimType:candidate,source:"UNTRUSTED_GMAIL",decisionAuthority:"NONE",verifiedTradeEvidence:false,modelUsed:false}});
+     await this._event(c,caseId,"INTAKE_CLASSIFICATION_PROPOSED","DETERMINISTIC_INTAKE",intakeId+":PROJECTION",{candidateClaimType:candidate,sourceMessageId:m.id,verifiedTradeEvidence:false,modelUsed:false});
+     task=taskRuntime.dispatch(task,{type:"PROPOSE",key:evidenceId+":PROPOSE",taskId:evidenceId,agentId:"evidence",actor:"ORCHESTRATOR",inputRefs:[m.id],handoffTo:"HUMAN"});
+     task=taskRuntime.dispatch(task,{type:"ESCALATE",key:evidenceId+":ESCALATE",taskId:evidenceId,actor:"evidence",reason:"NO_VERIFIED_TRADE_DOCUMENTS"});
+    }else{
+     task=taskRuntime.dispatch(task,{type:"PROPOSE",key:id+":PROPOSE",taskId:id,agentId:"case_management",actor:"ORCHESTRATOR",inputRefs:[m.id],handoffTo:"HUMAN"});
+     task=taskRuntime.dispatch(task,{type:"ESCALATE",key:id+":ESCALATE",taskId:id,actor:"case_management",reason:"AMBIGUOUS_CASE_CORRELATION"});
+    }
     await c.query("INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,$4)",[workspace,caseId,JSON.stringify(task),task.version]);
-    await this._event(c,caseId,intakeHold?"INTAKE_EVIDENCE_REQUIRED":"HITL_CORRELATION_OPENED","CASE_MANAGEMENT",id+":OPEN",{taskId:id,reason:intakeHold?"UNVERIFIED_TRADE_EVIDENCE":"AMBIGUOUS_CASE_CORRELATION",relatedCases:recommendation.relatedCases||[]});
+    await this._event(c,caseId,intakeHold?"INTAKE_EVIDENCE_REQUIRED":"HITL_CORRELATION_OPENED","CASE_MANAGEMENT",id+":OPEN",{taskId:intakeHold?caseId+":EVIDENCE":id,reason:intakeHold?"UNVERIFIED_TRADE_EVIDENCE":"AMBIGUOUS_CASE_CORRELATION",relatedCases:recommendation.relatedCases||[]});
    }
    return {caseId,messageId:m.id,source:m.source,decision:recommendation.decision,score:recommendation.score,reasons:recommendation.reasons,caseStatus:upd.rows[0].status,messageCount:Number(upd.rows[0].message_count),persistence:"POSTGRES"};
   });
