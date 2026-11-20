@@ -1,3 +1,8 @@
+## Execution and regression checkpoint — 2026-11-20
+- Commit `84a8b78f273ce26e21fbca16cabe5b01d260fa89`: **PASS** in GitHub Actions [run 44676229247](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44676229247). Native tests, seven headless rehearsals, legacy S1–S5 Chromium, admin AI Chromium, workbench mobile Chromium, and new communications/task handoff desktop/mobile Chromium passed.
+- New next increment: seven case-family product taxonomy, canonical case event conformance inspection and regression tests. Code staged; **NOT YET VERIFIED**. Taxonomy metadata is not evidence that all seven families are executable debit routes.
+- Still outstanding: durable shared case/email/task persistence, Gmail OAuth ingestion, seven-family execution depth, agent contracts enforced across canonical case workflow, production authorization, direct vendor responses and ERP/AP integrations, and Figma-to-implementation visual fidelity.
+
 ## Implementation increment — 2026-11-20 (pending CI readback)
 - Added deterministic channel-neutral communication correlation and duplicate message suppression; request-scoped only, **not Gmail-connected** and not durable.
 - Added bounded agent task state runtime with agent identification, explicit review, resume, idempotent events and tests; **not yet wired to canonical case engine**.

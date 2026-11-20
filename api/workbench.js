@@ -6,6 +6,8 @@ const workflow=require("../vendor-debit/core/workflow-runtime");
 const ops=require("../vendor-debit/core/demo-orchestrator");
 const advisory=require("../vendor-debit/core/agent-workflow");
 const {manifest}=require("../vendor-debit/core/agent-personas");
+const {inspect:inspectConformance}=require("../vendor-debit/core/process-conformance");
+const {catalog:caseCatalog}=require("../vendor-debit/core/case-taxonomy");
 const {inspect:inspectEvidence}=require("../vendor-debit/core/evidence-matrix");
 const {project}=require("../vendor-debit/core/weighted-productivity");
 const MAX_ACTIONS=24;
@@ -109,7 +111,7 @@ function view(runtime,key){
  const money=record?{claimMinor:record.amount,currency:record.currency,acceptedMinor:record.balances.accepted,openMinor:record.balances.open,rejectedMinor:record.balances.rejected}:{claimMinor:runtime.intake?.trigger?.amountMinor||0,currency:source?.currency||"USD",acceptedMinor:0,openMinor:runtime.intake?.trigger?.amountMinor||0,rejectedMinor:0};
  const events=record?.events.map(e=>({sequence:e.sequence,type:e.type,actor:e.actor,reason:e.reason,evidenceRefs:e.evidenceRefs,before:e.before,after:e.after,revision:e.revision,mock:e.mock}))||[];
  const tasks=runtime.tasks||[];
- return {key,id:caseInfo.id,country:caseInfo.country,region:["SG","IN","HK","AU","JP"].includes(caseInfo.country)?"APAC":"EMEA",vendor:caseInfo.vendor,type:caseInfo.type,agreement:caseInfo.agreement||null,date:caseInfo.date,baselineMinutes:s?.case?.baselineMinutes||source?.baselineMinutes||40,status:runtime.status,details:runtime.detail,owner:s?.assignment?.owner||"Unassigned",queue:s?.assignment?.queue||"Pending routing",ruleId:s?.resolution?.rule?.id||null,ruleStatus:s?.resolution?.status||"NOT_EVALUATED",blocker:s?.blocker||runtime.detail||null,revision:s?.revision||0,disputeCycles:s?.disputeCycles||0,states:record?.state||null,quantities: s?{ordered:s.case.ordered,invoiced:s.case.invoicedQuantity,received:s.case.received,returned:s.case.returnQuantity??null}:null,trigger:s?.trigger||runtime.intake?.trigger||null,money,documents,identifiers:s?.case.identifiers||null,tasks,hasHumanTask:tasks.some(t=>t.requiresApproval),stages:stages(runtime),events,advisory:advisory.plan(runtime),availableActions:nextActions(runtime),apPacket:s&&s.record.state.ap==="HANDED_OVER"?ops.packet(s):null,reviewRationale:s?.reviewRationale||null,settlement:"EXTERNAL_UNCONFIRMED",synthetic:true,nonPersistent:true,source:"EXECUTED_FROM_CANONICAL_ENGINE"};
+ return {key,id:caseInfo.id,country:caseInfo.country,region:["SG","IN","HK","AU","JP"].includes(caseInfo.country)?"APAC":"EMEA",vendor:caseInfo.vendor,type:caseInfo.type,agreement:caseInfo.agreement||null,date:caseInfo.date,baselineMinutes:s?.case?.baselineMinutes||source?.baselineMinutes||40,status:runtime.status,details:runtime.detail,owner:s?.assignment?.owner||"Unassigned",queue:s?.assignment?.queue||"Pending routing",ruleId:s?.resolution?.rule?.id||null,ruleStatus:s?.resolution?.status||"NOT_EVALUATED",blocker:s?.blocker||runtime.detail||null,revision:s?.revision||0,disputeCycles:s?.disputeCycles||0,states:record?.state||null,quantities: s?{ordered:s.case.ordered,invoiced:s.case.invoicedQuantity,received:s.case.received,returned:s.case.returnQuantity??null}:null,trigger:s?.trigger||runtime.intake?.trigger||null,money,documents,identifiers:s?.case.identifiers||null,tasks,hasHumanTask:tasks.some(t=>t.requiresApproval),stages:stages(runtime),events,advisory:advisory.plan(runtime),availableActions:nextActions(runtime),apPacket:s&&s.record.state.ap==="HANDED_OVER"?ops.packet(s):null,reviewRationale:s?.reviewRationale||null,settlement:"EXTERNAL_UNCONFIRMED",synthetic:true,nonPersistent:true,source:"EXECUTED_FROM_CANONICAL_ENGINE",conformance:inspectConformance(events)};
 }
 function fixtureForView(runtime){return runtime.intake?.case?{country:runtime.intake.case.country,vendor:runtime.intake.case.vendor,claimType:runtime.intake.case.type,documents:[]}:null;}
 function result(key,actions,batch){
@@ -126,7 +128,7 @@ function result(key,actions,batch){
 }
 function overview(){
  const cases=Object.keys(seed.cases).map(key=>result(key,[]));
- return {source:seed.source,asOf:seed.asOf,cases,personas:manifest(),stageDefinitions:PATH,modelPolicy:"READ_ONLY_ASSISTANCE",synthetic:true,nonPersistent:true};
+ return {source:seed.source,asOf:seed.asOf,cases,personas:manifest(),caseFamilies:caseCatalog(),stageDefinitions:PATH,modelPolicy:"READ_ONLY_ASSISTANCE",synthetic:true,nonPersistent:true};
 }
 function httpError(err){const msg=String(err.message||"UNKNOWN_ERROR");const known=/^(INVALID|UNKNOWN|ACTION_|UNSUPPORTED|NO_|CORRECTION_|VENDOR_|AGREEMENT_|CONFIRMATION_|REASSIGN|NOT_|Unresolved|Correction|Invalid|Revalidation|Mock|Human|Cannot|ISSUE)/.test(msg);return {status:known?422:500,error:known?msg:"DEMO_WORKFLOW_ERROR"};}
 function handler(req,res){
