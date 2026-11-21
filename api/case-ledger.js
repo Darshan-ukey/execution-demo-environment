@@ -66,6 +66,7 @@ function createHandler({env=process.env,storeFactory=database}={}){
    if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
    if(JSON.stringify(body).length>260000)return res.status(413).json({error:"REQUEST_TOO_LARGE",hint:"Send subsequent messages in separate batches"});
    if(body.type==="AUTHORIZE_POSTING"){
+    if(!env.VD_FINANCE_REVIEWER_TOKEN||env.VD_FINANCE_REVIEWER_TOKEN===env.DEMO_OPERATOR_TOKEN)return res.status(503).json({error:"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED"});
     if(!tokenEquals(req.headers?.["x-demo-finance-token"],env.VD_FINANCE_REVIEWER_TOKEN))return res.status(403).json({error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
     return res.status(200).json(await store.authorizeMockPosting({caseId:body.caseId,expectedRevision:body.expectedRevision,reason:body.reason,reviewer:env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"}));
    }
