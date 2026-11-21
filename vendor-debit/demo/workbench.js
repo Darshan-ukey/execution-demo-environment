@@ -353,6 +353,7 @@ async function loadLinkedCaseData(c,kind,more=false){
   else cache[c.id]={...response,loading:false};
  }catch(e){cache[c.id]={...previous,loading:false,error:e.message};}
  if(state.page==="case360"&&getCase()?.id===c.id)renderCase360();
+ if(state.page==="outputs"&&kind==="posting")renderOutputs();
 }
 
 async function loadRemoteCase(caseId){
@@ -438,6 +439,7 @@ function renderTwin(){
 }
 function renderOutputs(){
  const cases=all().filter(c=>c.states?.ap==="HANDED_OVER"&&c.apPacket);
+ if(state.ledgerToken)for(const item of cases){if(!Object.prototype.hasOwnProperty.call(state.linkedPosting,item.id)){state.linkedPosting[item.id]={loading:true};loadLinkedCaseData(item,"posting");}}
  const rows=cases.map(c=>'<tr><td><button class="text-link" data-case="'+esc(c.key)+'">'+esc(c.id)+'</button><small class="table-muted">'+esc(c.vendor+' · '+c.region+'/'+c.country)+'</small></td><td>'+esc(c.apPacket?.claimRef||c.apPacket?.debitRef||"Synthetic output")+'</td><td>'+esc(money(c.money.acceptedMinor,c.money.currency))+'</td><td>'+chip(c.status)+'</td><td><span class="status-chip '+(state.linkedPosting[c.id]?.status==="MOCK_POSTED"?"success":"wait")+'">'+(state.linkedPosting[c.id]?.status==="MOCK_POSTED"?"Mock posted · no external ERP":"Prepared · not posted")+'</span></td><td><button class="outline" data-export-case="'+esc(c.key)+'">Download AP package</button></td></tr>').join("");
  root.innerHTML=heading("AP-ready outputs","Versioned demonstration outputs. AP is a consumer; vendor debit does not post or reconcile the ledger.",'<button class="outline" data-nav="operations">Open cases</button>')+stats()+
  '<section class="card wide-panel"><div class="panel-headline"><div><h2>Output register</h2><p class="muted tiny">Only simulated cases that reached the AP handover gate are listed.</p></div><span class="status-chip wait">'+cases.length+' prepared</span></div>'+
