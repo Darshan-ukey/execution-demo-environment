@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteCase:null};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -35,6 +35,8 @@ async function loadSharedCases(){
   state.actions[item.key]=replay.actions;state.cases[item.key]=refreshed;state.savedRevisions[item.key]=Number(replay.replayRevision);state.savedCases[item.key]=replay;
   delete state.linkedMessages[refreshed.id];delete state.linkedOutputs[refreshed.id];delete state.linkedPosting[refreshed.id];
  }
+ try{const list=await request("/api/case-ledger?limit=50",{headers:ledgerHeaders()});state.remoteCases=Array.isArray(list.cases)?list.cases:[];}
+ catch{state.remoteCases=[];}
  return entries.length;
 }
 async function connectSharedLedger(){
@@ -352,8 +354,25 @@ async function loadLinkedCaseData(c,kind,more=false){
  }catch(e){cache[c.id]={...previous,loading:false,error:e.message};}
  if(state.page==="case360"&&getCase()?.id===c.id)renderCase360();
 }
+
+async function loadRemoteCase(caseId){
+ if(!state.ledgerToken)throw Error("Connect shared case ledger first.");
+ if(!/^[A-Za-z0-9_-]{2,200}$/.test(caseId))throw Error("Invalid case ID.");
+ const [c,twin,outputs]=await Promise.all([
+  request("/api/case-ledger?caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()}),
+  request("/api/case-ledger?view=twin&caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()}),
+  request("/api/case-ledger?view=outputs&caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()})
+ ]);
+ if(!c||!twin?.case)throw Error("Case not found in the shared ledger.");
+ state.remoteCase={...c,twin,outputs};state.page="case360";render();
+}
+function remoteCase360(){
+ const r=state.remoteCase;if(!r)return "";
+ const events=r.twin?.events||r.events||[],messages=r.messages||[],files=r.twin?.attachments||[],output=r.outputs?.outputs||[];
+ return '<section class="card detail-card remote-360"><div class="case-header"><div class="micro">PERSISTENT POSTGRES CASE · SOURCE EVENT JOURNAL</div><h2>'+esc(r.case_id||r.twin?.case?.case_id)+'</h2><p>'+esc(r.vendor||"Vendor not classified")+' · '+esc(r.status||"Unknown status")+'</p><p class="muted tiny">This is a persistent communication/task record. Financial amount is not inferred from the email index.</p><button class="outline mini" data-action="CLOSE_REMOTE_CASE">Back to synthetic case explorer</button></div><div class="case360-towers"><section><h3>Incoming correspondence</h3><p>'+messages.length+' indexed message(s) in current page</p></section><section><h3>Task state</h3><p>'+esc(r.twin?.taskSnapshot?.stage||r.tasks?.length+" task entries")+'</p></section><section><h3>Finance boundary</h3><p>Unconfirmed external settlement</p><span class="status-chip warning">Not projected</span></section></div><div class="case360-section"><h3>Case timeline</h3><ol class="case360-timeline">'+events.map((e,i)=>'<li><span class="case360-seq">'+esc(e.eventId||e.event_id||i+1)+'</span><div><strong>'+esc(e.type||"Event")+'</strong><p>'+esc(e.actor||"Unknown actor")+' · '+esc(e.at||e.created_at||"No time")+'</p></div></li>').join("")+'</ol><h3>Vendor messages</h3><div class="case-thread">'+messages.map(m=>'<article class="thread-message"><strong>'+esc(m.subject||"Untitled message")+'</strong><p>'+esc(m.summary||"No stored summary")+'</p><small>'+esc(m.message_id||"")+" · "+esc(m.thread_id||"")+'</small></article>').join("")+'</div><h3>Attachments</h3><div class="case-thread">'+files.map(a=>'<p>'+esc(a.filename||"Attachment")+' · '+esc(a.inspection_status||"Unverified")+'</p>').join("")+'</div><h3>Versioned outputs / mail</h3><div class="case-thread">'+output.map(o=>'<article class="thread-message"><strong>'+esc(o.subject||o.kind||"Output")+'</strong><span class="status-chip warning">'+esc(o.status||"UNKNOWN")+'</span><p>'+esc(o.body||"No stored body")+'</p></article>').join("")+'</div><p class="muted tiny">Live PostgreSQL view is read-only until a fully authorized workflow task is projected. Do not assume a debit amount or real posting from email evidence.</p></div></section>';
+}
 function renderCase360(){
- root.innerHTML=heading("Case 360°","One case ID · both operating workflows · evidence, decisions and full recorded lifecycle",'<button class="outline" data-action="OPEN_DEBIT">Debit Operations</button><button class="outline" data-action="OPEN_DISPUTE">Dispute Resolution</button>')+'<div class="queue-shell">'+inbox()+case360Body(getCase())+'</div>';
+ root.innerHTML=heading("Case 360°","One case ID · both operating workflows · evidence, decisions and full recorded lifecycle",'<button class="outline" data-action="OPEN_DEBIT">Debit Operations</button><button class="outline" data-action="OPEN_DISPUTE">Dispute Resolution</button>')+(state.ledgerToken?'<section class="remote-explorer"><h3>Persisted case records</h3><div class="remote-case-buttons">'+state.remoteCases.filter(x=>!state.order.some(k=>state.cases[k]?.id===x.case_id)).slice(0,12).map(x=>'<button class="outline mini" data-remote-case="'+esc(x.case_id)+'">'+esc(x.case_id+" · "+x.vendor)+'</button>').join("")+'</div></section>':"")+(state.remoteCase?remoteCase360():'<div class="queue-shell">'+inbox()+case360Body(getCase())+'</div>');
  const current=getCase();
  if(current&&state.ledgerToken&&state.case360Tab==="communication"&&!Object.prototype.hasOwnProperty.call(state.linkedMessages,current.id)){
   state.linkedMessages[current.id]={loading:true};loadLinkedCaseData(current,"communication");
@@ -585,6 +604,7 @@ async function handleAction(code){
  if(code==="COMMIT_MOCK_POSTING"){await postingDecision("commit");return;}
  if(code==="REFRESH_POSTING"){const cc=getCase();delete state.linkedPosting[cc.id];await loadLinkedCaseData(cc,"posting");return;}
   if(code==="LOAD_MORE_MESSAGES"){const c=getCase();if(c&&state.ledgerToken)await loadLinkedCaseData(c,"communication",true);return;}
+  if(code==="CLOSE_REMOTE_CASE"){state.remoteCase=null;state.page="case360";render();return;}
   if(code==="OPEN_CASE360"){state.page="case360";state.case360Tab="timeline";render();return;}
   if(code==="OPEN_DEBIT"){state.page="operations";state.tab="overview";render();return;}
   if(code==="OPEN_DISPUTE"){state.page="disputes";state.tab="overview";render();return;}
@@ -621,8 +641,9 @@ document.addEventListener("click",event=>{
  if(event.target.closest("#collapseNav")){const collapsed=document.body.classList.toggle("nav-collapsed");const toggle=document.getElementById("collapseNav");toggle.setAttribute("aria-expanded",String(!collapsed));toggle.setAttribute("aria-label",collapsed?"Expand left navigation":"Collapse left navigation");return;}
   const nav=event.target.closest("[data-nav]");if(nav){state.page=nav.dataset.nav;state.eventIndex=null;state.forecast=null;render();return;}
  const out=event.target.closest("[data-export-case]");if(out){const item=state.cases[out.dataset.exportCase];if(item)downloadAP(item);return;}
- const row=event.target.closest("[data-case]");if(row){state.selected=row.dataset.case;if(["command","outputs"].includes(state.page))state.page="operations";state.tab="overview";state.eventIndex=null;render();return;}
+ const row=event.target.closest("[data-case]");if(row){state.remoteCase=null;state.selected=row.dataset.case;if(["command","outputs"].includes(state.page))state.page="operations";state.tab="overview";state.eventIndex=null;render();return;}
  const em=event.target.closest("[data-email-action]");if(em){emailAction(em.dataset.emailAction,em.dataset.emailId).catch(err=>notice(err.message,true));return;}
+  const remote=event.target.closest("[data-remote-case]");if(remote){loadRemoteCase(remote.dataset.remoteCase).catch(e=>notice(e.message,true));return;}
   const c360tab=event.target.closest("[data-case360-tab]");if(c360tab){state.case360Tab=c360tab.dataset.case360Tab;state.eventIndex=null;render();return;}
   const tab=event.target.closest("[data-tab]");if(tab){state.tab=tab.dataset.tab;state.eventIndex=null;render();return;}
  const e=event.target.closest("[data-event]");if(e){state.eventIndex=Number(e.dataset.event);render();return;}
