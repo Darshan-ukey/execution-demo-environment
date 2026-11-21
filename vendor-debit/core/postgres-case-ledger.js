@@ -2,6 +2,7 @@
 /** Transactional PostgreSQL implementation of the unified Vendor Debit case ledger.
  * Requires an isolated database with db/001_unified_case_ledger.sql applied. */
 const crypto=require("node:crypto");
+const {postingPacket,approvalReason}=require("./posting-review");
 const {message,decide}=require("./communication-index");
 const taskRuntime=require("./agent-task-runtime");
 const LIMIT_CANDIDATES=100; // safety bound on an ambiguous match query; never a total-email limit
@@ -196,6 +197,66 @@ class PostgresCaseLedger{
     nextCursor:entries.length===limit?entries.at(-1).eventId:null,
     financialPositionProjected:false,fullProcessTwin:false,
     source:"LIVE_POSTGRES_CASE_EVENT_JOURNAL"};
+ }
+
+ /** Serial, durable, revision-bound human authorization; never connects to an ERP. */
+ async mockPostingStatus(caseId){
+  if(!/^[A-Za-z0-9_-]{2,200}$/.test(String(caseId||"")))throw Error("INVALID_CASE_ID");
+  const w=this.workspace;
+  const q=await this.pool.query("SELECT replay_revision,snapshot FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2",[w,caseId]);
+  if(!q.rows.length)return {caseId,status:"NOT_PERSISTED",mock:true,externalPosting:false};
+  const revision=Number(q.rows[0].replay_revision);
+  let packet;try{packet=postingPacket(caseId,revision,q.rows[0].snapshot);}catch{return {caseId,replayRevision:revision,status:"NOT_ELIGIBLE",mock:true,externalPosting:false};}
+  const authKey="MOCK_AUTH:"+caseId+":"+revision,postKey="MOCK_COMMIT:"+caseId+":"+revision;
+  const events=await this.pool.query("SELECT type,event_key,actor,payload,created_at FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_key=ANY($3::text[]) ORDER BY event_id",[w,caseId,[authKey,postKey]]);
+  const authorized=events.rows.find(e=>e.event_key===authKey&&e.payload?.packetDigest===packet.digest);
+  const confirmed=events.rows.find(e=>e.event_key===postKey&&e.payload?.packetDigest===packet.digest);
+  return {caseId,replayRevision:revision,packet,status:confirmed?"MOCK_POSTED":authorized?"AUTHORIZED":"AWAITING_HUMAN",authorization:authorized?{actor:authorized.actor,at:authorized.created_at,rationale:authorized.payload.reason}:null,mock:true,externalPosting:false};
+ }
+ async authorizeMockPosting({caseId,expectedRevision,reason,reviewer}={}){
+  if(typeof reviewer!=="string"||!/^[\w .@-]{4,90}$/.test(reviewer))throw Error("POSTING_REVIEWER_INVALID");
+  const rationale=approvalReason(reason),w=this.workspace;
+  return this._tx(async db=>{
+   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:POSTING:"+w+":"+caseId]);
+   const q=await db.query("SELECT replay_revision,snapshot FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[w,caseId]);
+   if(!q.rows.length)throw Error("POSTING_CASE_NOT_PERSISTED");
+   const current=Number(q.rows[0].replay_revision);
+   if(current!==expectedRevision)throw Error("STALE_POSTING_REVISION");
+   const packet=postingPacket(caseId,current,q.rows[0].snapshot);
+   const key="MOCK_AUTH:"+caseId+":"+current,postKey="MOCK_COMMIT:"+caseId+":"+current;
+   const posted=await db.query("SELECT 1 FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_key=$3",[w,caseId,postKey]);
+   if(posted.rowCount)throw Error("POSTING_ALREADY_CONFIRMED");
+   const payload={packetDigest:packet.digest,packet,reason:rationale,mock:true,externalFinancialWrite:false,reviewedBy:reviewer};
+   const existing=await db.query("SELECT payload,actor FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_key=$3",[w,caseId,key]);
+   if(existing.rowCount){
+    if(existing.rows[0].payload?.packetDigest!==packet.digest)throw Error("POSTING_AUTHORIZATION_CONFLICT");
+    return {caseId,replayRevision:current,status:"AUTHORIZED",idempotent:true,reviewedBy:existing.rows[0].actor,packet};
+   }
+   await db.query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'MOCK_POSTING_AUTHORIZED',$3,$4,$5::jsonb)",[w,caseId,reviewer,key,JSON.stringify(payload)]);
+   return {caseId,replayRevision:current,status:"AUTHORIZED",idempotent:false,reviewedBy:reviewer,packet};
+  });
+ }
+ async commitMockPosting({caseId,expectedRevision,actor="Synthetic Authorized Operator"}={}){
+  const w=this.workspace;
+  return this._tx(async db=>{
+   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:POSTING:"+w+":"+caseId]);
+   const q=await db.query("SELECT replay_revision,snapshot FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[w,caseId]);
+   if(!q.rows.length)throw Error("POSTING_CASE_NOT_PERSISTED");
+   const current=Number(q.rows[0].replay_revision);
+   if(current!==expectedRevision)throw Error("STALE_POSTING_REVISION");
+   const packet=postingPacket(caseId,current,q.rows[0].snapshot);
+   const authKey="MOCK_AUTH:"+caseId+":"+current,postKey="MOCK_COMMIT:"+caseId+":"+current;
+   const events=await db.query("SELECT event_key,actor,payload FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_key=ANY($3::text[])",[w,caseId,[authKey,postKey]]);
+   const auth=events.rows.find(e=>e.event_key===authKey&&e.payload?.packetDigest===packet.digest);
+   if(!auth)throw Error("HUMAN_POSTING_AUTHORIZATION_REQUIRED");
+   const prior=events.rows.find(e=>e.event_key===postKey);
+   if(prior){
+    if(prior.payload?.packetDigest!==packet.digest)throw Error("POSTING_PAYLOAD_CONFLICT");
+    return {caseId,replayRevision:current,status:"MOCK_POSTED",idempotent:true,externalPosting:false,packet};
+   }
+   await db.query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'MOCK_POSTING_CONFIRMED',$3,$4,$5::jsonb)",[w,caseId,actor,postKey,JSON.stringify({packetDigest:packet.digest,packet,authorizationKey:authKey,approvedBy:auth.actor,mock:true,externalFinancialWrite:false})]);
+   return {caseId,replayRevision:current,status:"MOCK_POSTED",idempotent:false,externalPosting:false,packet};
+  });
  }
  async listOutputs(caseId){
   if(typeof caseId!=="string"||!/^[A-Za-z0-9_-]{2,48}$/.test(caseId))throw Error("INVALID_CASE_ID");
