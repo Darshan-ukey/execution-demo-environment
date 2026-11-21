@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,roleLocked:false,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:""};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,roleLocked:false,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteWorklist:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:""};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -35,8 +35,11 @@ async function loadSharedCases(){
   state.actions[item.key]=replay.actions;state.cases[item.key]=refreshed;state.savedRevisions[item.key]=Number(replay.replayRevision);state.savedCases[item.key]=replay;
   delete state.linkedMessages[refreshed.id];delete state.linkedOutputs[refreshed.id];delete state.linkedPosting[refreshed.id];
  }
- try{const list=await request("/api/case-ledger?limit=50",{headers:ledgerHeaders()});state.remoteCases=Array.isArray(list.cases)?list.cases:[];}
- catch{state.remoteCases=[];}
+ try{
+  const [list,work]=await Promise.all([request("/api/case-ledger?limit=50",{headers:ledgerHeaders()}),request("/api/case-ledger?view=worklist&limit=50",{headers:ledgerHeaders()})]);
+  state.remoteCases=Array.isArray(list.cases)?list.cases:[];
+  state.remoteWorklist=Array.isArray(work.tasks)?work.tasks:[];
+ }catch{state.remoteCases=[];state.remoteWorklist=[];}
  return entries.length;
 }
 async function connectSharedLedger(){
@@ -109,9 +112,15 @@ function stats(){
 }
 function heading(title,sub,actions=""){return '<header class="section-heading"><div><h1>'+esc(title)+'</h1><p>'+esc(sub)+'</p></div><div class="section-actions">'+actions+"</div></header>";}
 function caseRow(c){const sel=c.key===state.selected;return '<button type="button" class="case-row '+(sel?"selected":"")+'" data-case="'+esc(c.key)+'" aria-pressed="'+(sel?"true":"false")+'"><span class="case-row-top"><span class="case-row-id">'+esc(c.id)+'</span>'+chip(c.status)+'</span><span class="case-row-title">'+esc(c.vendor)+'</span><span class="case-row-meta">'+esc(c.region+" / "+c.country+"  ·  "+c.type.replace(/_/g," "))+'</span><span class="case-row-foot"><span class="case-row-value money">'+esc(money(c.money.openMinor,c.money.currency))+'</span><span class="case-row-meta">'+esc(c.owner)+'</span></span></button>';}
+function sharedWorklist(){
+ if(!state.ledgerToken)return "";
+ const tasks=state.remoteWorklist||[];
+ if(!tasks.length)return '<div class="shared-worklist"><h3>Shared assigned tasks</h3><p class="muted tiny">No persisted open task snapshots in the connected workspace.</p></div>';
+ return '<div class="shared-worklist"><h3>Shared assigned tasks <span class="counter">'+tasks.length+'</span></h3><p class="muted tiny">Recorded PostgreSQL task ownership, not inferred from synthetic cases.</p>'+tasks.slice(0,20).map(t=>'<button class="shared-task-row" data-remote-case="'+esc(t.caseId||"")+'"><strong>'+esc(t.caseId||"Unknown case")+'</strong><span>'+esc((t.state||"UNSPECIFIED").replace(/_/g," "))+' · '+esc(t.owner||"Unassigned")+'</span><small>'+esc(t.taskId||"No task ID")+' · '+esc(t.agentId||"Human task")+'</small></button>').join("")+'</div>';
+}
 function inbox(){
  const cs=all().filter(caseFiltered),f=state.filter;
- return '<aside class="card inbox" aria-label="Case work queue"><div class="card-head"><h2>Case work queue</h2><span id="queueCount" class="counter">'+cs.length+' cases</span></div><div class="inbox-filters"><label class="searchbox"><span class="sr-only">Search cases</span><input id="caseSearch" type="search" placeholder="Search case or vendor…" value="'+esc(f.query)+'" aria-label="Search cases"></label><div class="filter-row"><select id="regionFilter" aria-label="Filter by region"><option value="ALL">All regions</option><option value="APAC" '+(f.region==="APAC"?"selected":"")+'>APAC</option><option value="EMEA" '+(f.region==="EMEA"?"selected":"")+'>EMEA</option></select><select id="workFilter" aria-label="Filter by exception"><option value="ALL">All work</option><option value="EXCEPTION" '+(f.status==="EXCEPTION"?"selected":"")+'>Needs action</option></select></div></div><div id="caseList" class="inbox-list">'+(cs.length?cs.map(caseRow).join(""):'<div class="empty-state">No cases match these filters.</div>')+'</div></aside>';
+ return '<aside class="card inbox" aria-label="Case work queue"><div class="card-head"><h2>Case work queue</h2><span id="queueCount" class="counter">'+cs.length+' cases</span></div><div class="inbox-filters"><label class="searchbox"><span class="sr-only">Search cases</span><input id="caseSearch" type="search" placeholder="Search case or vendor…" value="'+esc(f.query)+'" aria-label="Search cases"></label><div class="filter-row"><select id="regionFilter" aria-label="Filter by region"><option value="ALL">All regions</option><option value="APAC" '+(f.region==="APAC"?"selected":"")+'>APAC</option><option value="EMEA" '+(f.region==="EMEA"?"selected":"")+'>EMEA</option></select><select id="workFilter" aria-label="Filter by exception"><option value="ALL">All work</option><option value="EXCEPTION" '+(f.status==="EXCEPTION"?"selected":"")+'>Needs action</option></select></div></div><div id="caseList" class="inbox-list">'+(cs.length?cs.map(caseRow).join(""):'<div class="empty-state">No cases match these filters.</div>')+'</div>'+sharedWorklist()+'</aside>';
 }
 function statusStory(c){
  if(c.status==="AWAIT_VENDOR")return {title:"Debit submitted. Awaiting vendor response.",body:"Source checks and mock debit issuance are complete. The synthetic runtime recorded routine mock debit preparation; a vendor outcome is a separate simulated external event. Human authorization before a future mock posting remains a distinct required control.",detail:"Automated processing complete · External response pending",attention:false};
@@ -704,6 +713,19 @@ document.addEventListener("change",event=>{
  if(event.target.id==="jsonImport"){importJSON(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
 });
 document.addEventListener("submit",event=>{if(event.target.id==="caseEmailForm"){event.preventDefault();caseEmailDraft(event.target).catch(e=>notice(e.message,true));return;}if(event.target.id==="agentFeedbackForm"){event.preventDefault();submitAgentFeedback(event.target).catch(e=>notice(e.message,true));return;}if(event.target.id==="actionForm")submitModal(event).catch(e=>notice(e.message,true));});
-document.addEventListener("keydown",event=>{if(event.key==="Escape")closeModal();if(event.key==="Enter"&&event.target.id==="globalCaseSearch"){event.preventDefault();const query=event.target.value.trim().toLowerCase();if(!query)return;const matches=all().filter(c=>[c.id,c.key,c.vendor,c.country,c.owner,c.type,c.agreement,...(c.documents||[]).map(d=>d.ref),...(c.identifiers?Object.values(c.identifiers):[])].some(v=>String(v||"").toLowerCase().includes(query)));if(!matches.length){notice("No case found for that reference.",true);return;}state.selected=matches[0].key;state.page="case360";state.case360Tab="timeline";render();notice(matches.length>1?matches.length+" matching cases; showing the first match.":"Case found in Case 360°.");}});
+document.addEventListener("keydown",event=>{
+ if(event.key==="Escape")closeModal();
+ if(event.key!=="Enter"||event.target.id!=="globalCaseSearch")return;
+ event.preventDefault();
+ const query=event.target.value.trim().toLowerCase();if(!query)return;
+ const local=all().filter(c=>[c.id,c.key,c.vendor,c.country,c.owner,c.type,c.agreement,...(c.documents||[]).map(d=>d.ref),...(c.identifiers?Object.values(c.identifiers):[])].some(v=>String(v||"").toLowerCase().includes(query)));
+ if(local.length){
+  state.remoteCase=null;state.selected=local[0].key;state.page="case360";state.case360Tab="timeline";render();notice(local.length>1?local.length+" matching cases; showing the first match.":"Case found in Case 360°.");return;
+ }
+ if(!state.ledgerToken){notice("No local match. Connect the shared ledger to search across vendor emails, tasks and source references.",true);return;}
+ request("/api/case-ledger?view=search&term="+encodeURIComponent(query)+"&limit=15",{headers:ledgerHeaders()})
+ .then(res=>{const hits=Array.isArray(res.cases)?res.cases:[];if(!hits.length){notice("No matching persisted case found.",true);return;}return loadRemoteCase(hits[0].case_id).then(()=>notice(hits.length+" persisted matching case(s); showing the first."));})
+ .catch(err=>notice("Shared search unavailable: "+err.message,true));
+});
 boot();
 })();
