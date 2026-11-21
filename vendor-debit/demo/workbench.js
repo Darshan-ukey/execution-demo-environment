@@ -65,6 +65,27 @@ function isDisputeCase(c){return !!(c&&(Number(c.disputeCycles)>0||/DISPUTE|REJE
 function hasException(c){return !!(c.tasks&&c.tasks.length)||(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE"&&c.money.openMinor>0)||["ESCALATION_REJECTED","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status);}
 function caseFiltered(c){const f=state.filter;if(state.page==="exceptions"&&!hasException(c))return false;if(state.page==="disputes"&&!isDisputeCase(c))return false;if(f.region!=="ALL"&&c.region!==f.region)return false;if(f.status!=="ALL"&&((f.status==="EXCEPTION")!==hasException(c)))return false;const q=f.query.toLowerCase();return !q||[c.id,c.vendor,c.country,c.type,c.owner].some(x=>String(x||"").toLowerCase().includes(q));}
 function getCase(){return state.cases[state.selected]||all()[0];}
+const ROLE_MENU={
+ operator:["operations","disputes","case360","exceptions","outputs"],
+ specialist:["disputes","operations","case360","exceptions","outputs"],
+ supervisor:["command","operations","disputes","case360","exceptions","twin","outputs","agents"],
+ manager:["manager","command","case360","twin","productivity","outputs"],
+ admin:["platform","case360","twin","agents","command"]
+};
+function roleLanding(role){return ({operator:"operations",specialist:"disputes",supervisor:"command",manager:"manager",admin:"platform"})[role]||"operations";}
+function updateRoleNav(){
+ const allowed=ROLE_MENU[state.role]||ROLE_MENU.operator;
+ document.querySelectorAll(".main-nav [data-nav]").forEach(el=>{el.hidden=!allowed.includes(el.dataset.nav);el.setAttribute("aria-hidden",String(el.hidden));});
+ const model=document.querySelector('.main-nav a[href="/admin/models.html"]');
+ if(model)model.hidden=state.role!=="admin";
+ const agentJournal=document.querySelector('.main-nav a[href="/vendor-debit/demo/agent-workforce.html"]');
+ if(agentJournal)agentJournal.hidden=!["admin","supervisor"].includes(state.role);
+ const email=document.querySelector('.main-nav a[href="/vendor-debit/demo/communications.html"]');
+ if(email)email.hidden=!["admin","supervisor"].includes(state.role);
+ const mobile=document.getElementById("mobileNav");
+ if(mobile)for(const option of mobile.options){option.disabled=!option.value.startsWith("/")&&!allowed.includes(option.value);}
+ if(!allowed.includes(state.page)){state.page=roleLanding(state.role);state.tab="overview";}
+}
 function setHeading(){const names={command:"Operations command center",operations:"Debit Operations",disputes:"Dispute Resolution",case360:"Case 360°",exceptions:"Exception work",twin:"Process digital twin",outputs:"AP outputs",productivity:"Productivity lab",manager:"Manager insights",platform:"Platform health",agents:"Multi-agent directory"};$("#viewHeading").textContent=names[state.page];const mobile=document.getElementById("mobileNav");if(mobile&&[...mobile.options].some(o=>o.value===state.page))mobile.value=state.page;document.querySelectorAll("[data-nav]").forEach(el=>{el.classList.toggle("active",el.dataset.nav===state.page);el.setAttribute("aria-current",el.dataset.nav===state.page?"page":"false");});$("#sideExceptionCount").textContent=all().filter(hasException).length;}
 function stats(){
  const cs=all(),open=cs.reduce((n,c)=>n+c.money.openMinor,0),exception=cs.filter(hasException).length,handed=cs.filter(c=>c.states?.ap==="HANDED_OVER").length;
@@ -217,11 +238,12 @@ function postingReviewPanel(c){
  const d=state.linkedPosting[c.id]||{},status=d.status||"NOT_CHECKED";
  const labels={NOT_CHECKED:"Awaiting review status",NOT_PERSISTED:"Save case first",NOT_ELIGIBLE:"Not ready for posting",AWAITING_HUMAN:"Human authorization required",AUTHORIZED:"Authorized, awaiting final click",MOCK_POSTED:"Mock posting confirmed"};
  const checks=[["Canonical case",c.id+" · "+c.vendor],["Accepted debit",money(c.money.acceptedMinor,c.money.currency)],["Outstanding exposure",money(c.money.openMinor,c.money.currency)],["Agreement & rule",(c.agreement||"Not supplied")+" / "+(c.ruleId||"Not identified")],["Posting destination","MOCK ERP ONLY (no external write)"]];
- const controls=!state.ledgerToken?'<button class="outline mini" data-action="CONNECT_SHARED_LEDGER">Connect ledger</button>':!c.apPacket?'<p class="muted tiny">AP-ready package required before any mock posting.</p>':d.loading?'<p class="muted tiny">Checking server-side posting control…</p>':d.error?'<p class="muted tiny">'+esc(d.error)+'</p><button class="outline mini" data-action="REFRESH_POSTING">Retry</button>':status==="NOT_PERSISTED"?'<button class="primary mini" data-action="SAVE_FOR_POSTING">Save prepared case</button>':status==="AWAITING_HUMAN"?'<button class="primary mini" data-action="AUTHORIZE_POSTING">Review & authorize</button>':status==="AUTHORIZED"?'<button class="primary mini" data-action="COMMIT_MOCK_POSTING">Confirm & mock post</button>':status==="MOCK_POSTED"?'<span class="status-chip success">MOCK POSTED · No ERP transaction</span>':'<button class="outline mini" data-action="REFRESH_POSTING">Refresh posting status</button>';
+ const controls=!["operator","specialist","supervisor"].includes(state.role)?'<p class="muted tiny">Read-only process oversight; financial authorization requires an operational reviewer.</p>':!state.ledgerToken?'<button class="outline mini" data-action="CONNECT_SHARED_LEDGER">Connect ledger</button>':!c.apPacket?'<p class="muted tiny">AP-ready package required before any mock posting.</p>':d.loading?'<p class="muted tiny">Checking server-side posting control…</p>':d.error?'<p class="muted tiny">'+esc(d.error)+'</p><button class="outline mini" data-action="REFRESH_POSTING">Retry</button>':status==="NOT_PERSISTED"?'<button class="primary mini" data-action="SAVE_FOR_POSTING">Save prepared case</button>':status==="AWAITING_HUMAN"?'<button class="primary mini" data-action="AUTHORIZE_POSTING">Review & authorize</button>':status==="AUTHORIZED"?'<button class="primary mini" data-action="COMMIT_MOCK_POSTING">Confirm & mock post</button>':status==="MOCK_POSTED"?'<span class="status-chip success">MOCK POSTED · No ERP transaction</span>':'<button class="outline mini" data-action="REFRESH_POSTING">Refresh posting status</button>';
  return '<div class="posting-review"><div class="panel-headline"><div><h3>Human financial verification</h3><p class="muted tiny">Upstream preparation may be straight-through. A separate authorized human review controls the mock posting.</p></div><span class="status-chip '+(status==="MOCK_POSTED"?"success":"warning")+'">'+esc(labels[status]||status)+'</span></div><div class="posting-checklist">'+checks.map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join("")+'</div>'+(d.packet?'<p class="muted tiny">Bound to case revision '+esc(d.packet.replayRevision)+' · digest '+esc(d.packet.digest.slice(0,16))+'…</p>':'')+(d.authorization?'<p class="muted tiny">Authorized by '+esc(d.authorization.actor)+' — '+esc(d.authorization.rationale)+'</p>':'')+'<div class="section-actions">'+controls+'</div><p class="muted tiny">Posting invalidates on material changes and duplicate confirmation is idempotent. Neither an ERP nor AP settlement is connected.</p></div>';
 }
 async function postingDecision(mode){
  const c=getCase();if(!c||!state.ledgerToken)throw Error("Connect shared demo ledger first.");
+ if(!["operator","specialist","supervisor"].includes(state.role))throw Error("This demo role cannot authorize or submit mock postings.");
  if(!c.apPacket)throw Error("AP-ready output required.");
  if(!state.savedRevisions[c.key])await saveSharedCase(c);
  const data={type:mode==="authorize"?"AUTHORIZE_POSTING":"COMMIT_MOCK_POSTING",caseId:c.id,expectedRevision:Number(state.savedRevisions[c.key])},headers=ledgerHeaders();
@@ -417,6 +439,7 @@ async function refreshForecast(){
  state.forecastBusy=true;try{const result=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"FORECAST",segments:segments()})});state.forecast=result;if(state.page==="productivity")renderLab();}catch(e){notice(e.message,true);const container=$("#labResults");if(container)container.textContent="Forecast unavailable: "+e.message;}finally{state.forecastBusy=false;}
 }
 function render(){
+ updateRoleNav();
  if(state.page==="disputes"&&!isDisputeCase(getCase())){const first=all().find(isDisputeCase);if(first)state.selected=first.key;}
   if(state.page==="exceptions"&&!hasException(getCase()||{})){const first=all().find(hasException);if(first)state.selected=first.key;}
  if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the synthetic workflow API.</p></div>';return;}
@@ -581,7 +604,7 @@ document.addEventListener("click",event=>{
 });
 document.addEventListener("input",event=>{if(event.target.id==="caseSearch"){state.filter.query=event.target.value;renderQueueList();}});
 document.addEventListener("change",event=>{
- if(event.target.id==="demoRole"){state.role=event.target.value;if(state.role==="manager")state.page="manager";else if(state.role==="admin")state.page="platform";else if(state.role==="specialist")state.page="disputes";render();}
+ if(event.target.id==="demoRole"){state.role=event.target.value;state.page=roleLanding(state.role);render();}
  if(event.target.id==="regionFilter"){state.filter.region=event.target.value;renderQueueList();}
  if(event.target.id==="workFilter"){state.filter.status=event.target.value;renderQueueList();}
  if(event.target.id==="mobileNav"){const value=event.target.value;if(value.startsWith("/")){location.assign(value);return;}state.page=value;state.eventIndex=null;render();}
