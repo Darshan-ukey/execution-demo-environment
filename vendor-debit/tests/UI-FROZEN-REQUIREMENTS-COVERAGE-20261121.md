@@ -63,3 +63,19 @@ This addendum supersedes the **OPEN critical at source** statement above, which 
 | §27.4 global search | **PARTIAL**: in-session vendor/case/document/IMEI search and persistent case explorer. | Full unified cross-email/task/agent search drill-down needs production identity and comprehensive UI browse flow. |
 
 **Implementation claim discipline:** Source-level features are not equivalent to feature acceptance, operational SSO, Google consent, physical database readback, accessibility certification or true financial-posting integration. The source branch is not merged, and production deployment remains unchanged. New code has no path to a real ERP or payment API.
+
+## Final verified increment-2 regression — 2026-11-21
+
+**Tested source commit:** `8572449cfd78c174c49ca14241c34d1151f97c91` (all code changes through posting-status reconciliation).
+**Result:** [GitHub Actions run 44855579113](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44855579113) **SUCCESS; zero failed CI steps**.
+
+- Build PASS: 40 server/client JS modules and 3 HTML entries validated; Neon TypeScript policy config/function checked.
+- Node PASS: **289/289**, zero failures, including mock posting authorization/idempotency, review evidence/revision negative paths.
+- Seven synthetic deterministic lifecycle rehearsals PASS.
+- Main workbench Playwright: **22/22 Chromium scenarios PASS**, including in-case email draft/approval/mock send, finance denial-before-review and authorized mock post, cross-tower case history, rule/SOP context, agent correction feedback, role navigation and 390px mobile rendering.
+- Original five S1–S5 Chromium, original Admin/AI/routing journeys, and separate desktop/mobile communications/agent-handoff Chromium PASS.
+- Screenshot and results artifact: [14687616246](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44855579113/artifacts/14687616246); visual inspection of `workbench-human-controlled-posting.png`, `workbench-case360-cross-tower.png`, `workbench-dispute-specific.png` and `workbench-responsive-mobile.png`. No observed horizontal overflow in 390px tested view.
+
+**Acceptance boundary:** This verifies the synthetic code paths in CI and the UI render, **not** target-environment database migrations, real Gmail send/receipt, named-user SSO or granular production RBAC, concurrency at 200 users, independent human 30-second UAT or the unavailable full V4 55-A5 content import. The dedicated *mock ERP confirmation event* is human-gated; historical synthetic `ISSUE_MOCK_DEBIT` fixture events remain preparation/issuance simulations with no external financial effect and are not to be mistaken for a real posting or as named-user financial approval. Keep these gaps OPEN and do not mark all frozen requirements verified.
+
+**Release state:** Draft PR #16 on feature branch, unmerged. No production deployment performed.
