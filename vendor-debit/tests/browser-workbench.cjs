@@ -3,7 +3,7 @@ const {chromium}=require("playwright"),http=require("node:http");
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const api=require("../../api/workbench"),agent=require("../../api/agents"),excel=require("../../api/import-excel"),template=require("../../api/excel-template");
 const evidence=path.resolve("vendor-debit/tests/browser-evidence");fs.mkdirSync(evidence,{recursive:true});
-const sharedReplays=new Map(),postingByCase=new Map(),draftsById=new Map();
+const sharedReplays=new Map(),postingByCase=new Map(),draftsById=new Map(),qualityFeedback=[];
 let agentApiCalls=0,lastAgentAuth="";
 process.env.AI_ENABLED="false";
 process.env.DEMO_OPERATOR_TOKEN="SYNTHETIC_BROWSER_TEST_ONLY";
@@ -22,6 +22,7 @@ const server=http.createServer((req,res)=>{
    if(pathname==="/api/case-ledger"){
     const reply=(status,v)=>{res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));};
     if(req.headers["x-demo-operator-token"]!=="SYNTHETIC_BROWSER_TEST_ONLY")return reply(401,{error:"DEMO_ACCESS_REQUIRED"});
+    if(req.method==="GET"&&url.searchParams.get("view")==="agent-feedback")return reply(200,{source:"BROWSER_TEST_FIXTURE",items:qualityFeedback.map(x=>({agent_id:x.agentId,category:x.category,count:1})),qualityScoreCalculated:false});
     if(req.method==="GET"&&url.searchParams.get("view")==="saved")return reply(200,{items:[...sharedReplays.values()].map(v=>({caseId:v.caseId,key:v.key,replayRevision:v.replayRevision,synthetic:true}))});
     if(req.method==="GET"&&url.searchParams.get("view")==="outputs")return reply(200,{caseId:url.searchParams.get("caseId"),outputs:[{id:"SYNTHETIC-OUTPUT-1",kind:"VENDOR_COMMUNICATION",subject:"Vendor resolution draft",status:"PENDING_APPROVAL",createdAt:"2026-11-21",approvedBy:null},...[...draftsById.values()].filter(d=>d.caseId===url.searchParams.get("caseId")).map(d=>({id:d.approvalId,kind:"VENDOR_COMMUNICATION",...d}))]});
     if(req.method==="GET"&&url.searchParams.get("view")==="posting"){const caseId=url.searchParams.get("caseId"),saved=sharedReplays.get(caseId),p=postingByCase.get(caseId);return reply(200,saved?{caseId,replayRevision:saved.replayRevision,packet:{replayRevision:saved.replayRevision,digest:"synthetic-test-digest",caseId},status:p&&p.replayRevision===saved.replayRevision?p.status:"AWAITING_HUMAN",authorization:p&&p.status!=="AWAITING_HUMAN"?{actor:"Demo Finance Reviewer",rationale:"Verified amount and evidence"}:null}:{caseId,status:"NOT_PERSISTED"});}
@@ -35,6 +36,7 @@ const server=http.createServer((req,res)=>{
       const next={caseId:proj.id,key:body.key,actions:body.actions||[],replayRevision:Number(prev?.replayRevision||0)+1};
       sharedReplays.set(proj.id,next);return reply(200,{caseId:proj.id,replayRevision:next.replayRevision,idempotent:false});
     }
+    if(req.method==="POST"&&body.type==="AGENT_FEEDBACK"){qualityFeedback.push(body);return reply(200,{caseId:body.caseId,recorded:true,idempotent:false});}
     if(req.method==="POST"&&body.type==="AUTHORIZE_POSTING"){
       if(req.headers["x-demo-finance-token"]!=="SYNTHETIC_BROWSER_TEST_ONLY")return reply(403,{error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
       const saved=sharedReplays.get(body.caseId);if(!saved||saved.replayRevision!==body.expectedRevision)return reply(409,{error:"STALE_POSTING_REVISION"});
@@ -157,6 +159,13 @@ async function action(page,code,reason){
   await page.waitForFunction(()=>document.querySelector(".agent-result")?.textContent.includes("DETERMINISTIC_FALLBACK"));
   assert.equal(agentApiCalls,1,"Connected user should invoke protected agent route once");
   assert.equal(lastAgentAuth,"Bearer SYNTHETIC_BROWSER_TEST_ONLY");
+   await page.locator('#agentFeedbackForm select[name="category"]').selectOption("MODEL_ERROR");
+   await page.locator('#agentFeedbackForm textarea[name="reason"]').fill("AI misinterpreted an IMEI reference in the synthetic evidence.");
+   await page.locator("#agentFeedbackForm button[type=submit]").click();
+   await page.waitForFunction(()=>document.querySelector("#toast")?.textContent.includes("Human feedback recorded"));
+   assert.equal(qualityFeedback.length,1);
+   outcomes.push({scenario:"AUDITABLE_AGENT_FEEDBACK_CLASSIFIED_FOR_ADMIN_DIAGNOSIS",status:"PASS"});
+
   await page.locator('#caseDetail [data-tab="overview"]').click();
   outcomes.push({scenario:"AUTHORIZED_MODEL_GATEWAY_CONNECTED_OPERATOR",status:"PASS"});
 
@@ -191,6 +200,9 @@ async function action(page,code,reason){
   assert.match(await page.locator("#case360Detail").innerText(),/RESUBMIT MOCK/);
   await page.locator('#case360Detail [data-case360-tab="evidence"]').click();
   assert.match(await page.locator("#case360Detail").innerText(),/Identifier comparison/);
+  await page.locator('#case360Detail [data-case360-tab="knowledge"]').click();
+  assert.match(await page.locator("#case360Detail").innerText(),/DE-BETA-1/);
+  assert.match(await page.locator("#case360Detail").innerText(),/Required evidence under this rule/);
   await page.locator('#case360Detail [data-case360-tab="communication"]').click();
   await page.waitForFunction(()=>document.querySelector("#case360Detail")?.textContent.includes("Synthetic vendor clarification"));
   assert.match(await page.locator("#case360Detail").innerText(),/Case communication history/);
