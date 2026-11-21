@@ -229,6 +229,34 @@ async function postingDecision(mode){
  notice(response.idempotent?"Already recorded; no duplicate transaction.":mode==="authorize"?"Human approval recorded. Confirmation remains separate.":"MOCK ERP posting confirmed in case ledger; no actual financial action.");
 }
 
+
+async function refreshCaseEmail(c){
+ delete state.linkedOutputs[c.id];await loadLinkedCaseData(c,"outputs");
+}
+async function caseEmailDraft(form){
+ const c=getCase();if(!c||!state.ledgerToken)throw Error("Connect case ledger first.");
+ if(c.key!=="CUSTOM"&&!state.savedRevisions[c.key])await saveSharedCase(c);
+ const d=new FormData(form),mailbox=String(d.get("mailbox")||"").trim(),recipient=String(d.get("recipient")||"").trim(),subject=String(d.get("subject")||"").trim(),body=String(d.get("body")||"").trim();
+ if(!subject||body.length<10)throw Error("Provide subject and substantive message.");
+ const approvalId="EMAIL"+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,9).toUpperCase();
+ await request("/api/gmail-oauth?action=prepare",{method:"POST",headers:ledgerHeaders(),body:JSON.stringify({mailbox,recipient,subject,body,caseId:c.id,approvalId})});
+ await refreshCaseEmail(c);notice("Draft saved to this case for human approval; not sent.");
+}
+async function emailAction(mode,id){
+ const c=getCase();if(!c||!state.ledgerToken)throw Error("Connect case ledger first.");
+ if(mode==="connect"){window.open("/api/gmail-oauth?action=connect","_blank","noopener,noreferrer");return;}
+ if(!/^[A-Za-z0-9_-]{8,100}$/.test(id||""))throw Error("Invalid draft ID.");
+ if(mode==="approve"){
+  const rationale=window.prompt("Human review rationale for this email (at least 8 characters):");if(!rationale)return;
+  await request("/api/gmail-oauth?action=approve",{method:"POST",headers:ledgerHeaders(),body:JSON.stringify({approvalId:id,rationale})});
+  await refreshCaseEmail(c);notice("Email approval recorded. No email has been sent.");
+ }else if(mode==="send"){
+  if(!window.confirm("Send this approved email through the connected Gmail mailbox?"))return;
+  await request("/api/gmail-oauth?action=send",{method:"POST",headers:ledgerHeaders(),body:JSON.stringify({approvalId:id,approvalRationale:"Human confirmed sending the approved case email"})});
+  await refreshCaseEmail(c);notice("Provider-confirmed sent email recorded on case.");
+ }
+}
+
 function case360Body(c){
  if(!c)return '<div class="card empty-state">Choose a case to inspect its complete lifecycle.</div>';
  const tabs=[["timeline","Lifecycle"],["evidence","Evidence"],["communication","Communications"],["outputs","Posting & outputs"],["audit","Audit & replay"]];
@@ -237,12 +265,14 @@ function case360Body(c){
  if(state.case360Tab==="timeline")body='<section class="case360-section"><div class="panel-headline"><div><h2>Recorded end-to-end case lifecycle</h2><p class="muted tiny">Chronological events across debit, dispute, human controls and handover — not estimated or simulated animation</p></div></div>'+caseTimeline(c)+'</section>';
  else if(state.case360Tab==="evidence")body=caseDocuments(c);
  else if(state.case360Tab==="communication"){
-  const linked=state.linkedMessages[c.id],messages=Array.isArray(linked?.messages)?linked.messages:[];
+  const linked=state.linkedMessages[c.id],messages=Array.isArray(linked?.messages)?linked.messages:[],output=state.linkedOutputs[c.id],drafts=(output?.outputs||[]).filter(x=>x.kind==="VENDOR_COMMUNICATION");
   const journal=(c.events||[]).filter(e=>/VENDOR|EMAIL|COMMUNICAT|RESPONSE|DISPUTE/.test(e.type||""));
-  const rows=messages.map(m=>'<article class="thread-message"><div><strong>'+esc(m.subject||"Untitled vendor communication")+'</strong><span class="status-chip muted">'+esc(m.source||"Indexed source")+'</span></div><p>'+esc(m.summary||"Body not included in the secure case index")+'</p><small>'+esc(m.message_id||"Message ID unavailable")+' · '+esc(m.thread_id||"No thread ID")+' · '+esc(m.sent_at||m.indexed_at||"Time unrecorded")+'</small></article>').join("");
+  const incoming=messages.map(m=>'<article class="thread-message"><div><strong>'+esc(m.subject||"Untitled communication")+'</strong><span class="status-chip muted">INBOUND · '+esc(m.source||"Indexed")+'</span></div><p>'+esc(m.summary||"Source body not retained in the secure message index")+'</p><small>'+esc(m.message_id||"No message ID")+' · '+esc(m.thread_id||"No thread ID")+' · '+esc(m.sent_at||m.indexed_at||"Time not recorded")+'</small></article>').join("");
+  const draftRows=drafts.map(x=>'<article class="thread-message"><div><strong>'+esc(x.subject||"Untitled outbound email")+'</strong><span class="status-chip '+(x.status==="SENT"?"success":"warning")+'">'+esc(x.status||"DRAFT")+'</span></div><div class="detail-pair"><span>To</span><strong>'+esc(x.recipient||"Unspecified")+'</strong></div><p class="email-body">'+esc(x.body||"No body stored")+'</p><small>'+esc(x.approvedBy?"Human reviewer: "+x.approvedBy:"Awaiting human approval")+(x.gmailMessageId?" · Provider ID: "+esc(x.gmailMessageId):" · Not confirmed sent")+'</small><div class="section-actions">'+(x.status==="PENDING_APPROVAL"?'<button class="primary mini" data-email-action="approve" data-email-id="'+esc(x.id)+'">Review & approve draft</button>':x.status==="APPROVED"?'<button class="primary mini" data-email-action="send" data-email-id="'+esc(x.id)+'">Send approved email</button>':"")+'</div></article>').join("");
+  const status=!state.ledgerToken?'<p class="muted tiny">Connect shared case ledger to view indexed mail and human-approved drafts.</p><button class="outline mini" data-action="CONNECT_SHARED_LEDGER">Connect case ledger</button>':linked?.loading||output?.loading?'<p class="muted tiny">Loading case-linked correspondence…</p>':linked?.error||output?.error?'<p class="muted tiny">Correspondence ledger: '+esc(linked?.error||output?.error)+'</p>':'<span class="status-chip muted">'+messages.length+' inbound indexed · '+drafts.length+' outbound draft/sent</span>';
+  const composer=state.ledgerToken?'<details class="email-compose"><summary>Compose vendor email in this case</summary><form id="caseEmailForm"><div class="email-fields"><label>Connected sending mailbox<input name="mailbox" type="email" required placeholder="demo-inbox@example.com" maxlength="254"></label><label>Vendor recipient<input name="recipient" type="email" required maxlength="254" placeholder="vendor@example.com"></label></div><label>Subject<input name="subject" required maxlength="300" value="Vendor debit '+esc(c.id)+' — clarification"></label><label>Draft message<textarea name="body" required minlength="10" maxlength="12000" rows="6" placeholder="Summarize evidence, discrepancies and requested vendor action."></textarea></label><button type="submit" class="primary mini">Save draft for human approval</button><p class="muted tiny">Draft is saved on this case, not sent. Human approval and explicit provider-confirmed send are separate steps. Attachments are read-only for the current MVP.</p></form></details>':'';
   const legacy=journal.map(e=>'<div class="event-item"><strong>'+esc(e.type.replace(/_/g," "))+'</strong><span>'+esc(e.actor||"Unrecorded")+' · '+esc(e.reason||"Vendor case event")+'</span></div>').join("");
-  const status=!state.ledgerToken?'<p class="muted tiny">Connect shared ledger to read indexed case mail and draft states without leaving the case.</p><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect case ledger</button>':linked?.loading?'<p class="muted tiny">Loading case-linked messages…</p>':linked?.error?'<p class="muted tiny">Case correspondence unavailable: '+esc(linked.error)+'</p>':messages.length?'<span class="status-chip muted">'+messages.length+' indexed message(s) in this page</span>':'<p class="muted tiny">No indexed email available for this case. The synthetic vendor events below are separate from actual sent/received messages.</p>';
-  body='<section class="case360-section"><h2>Case communication history</h2><p class="muted tiny">Salesforce-style case thread: actual indexed messages remain distinct from synthetic vendor workflow events.</p>'+status+'<div class="case-thread">'+rows+'</div>'+(linked?.nextCursor!==null&&linked?.nextCursor!==undefined?'<button class="outline mini" data-action="LOAD_MORE_MESSAGES">Load more messages</button>':"")+'<h3>Recorded vendor events</h3><div class="communication-events">'+(legacy||'<p class="muted tiny">No vendor events recorded.</p>')+'</div><p class="muted tiny">Full compose, edit and send from this same case is a separate open acceptance item. No provider mail is simulated as sent.</p></section>';
+  body='<section class="case360-section"><h2>Case communication history</h2><p class="muted tiny">One chronological case record, with indexed incoming email, original drafts, approved outbound messages and vendor events.</p>'+status+composer+'<h3>Outbound correspondence</h3><div class="case-thread">'+(draftRows||'<p class="muted tiny">No outbound drafts have been recorded for this case.</p>')+'</div><h3>Incoming vendor messages</h3><div class="case-thread">'+(incoming||'<p class="muted tiny">No inbound indexed email available for this case.</p>')+'</div>'+(linked?.nextCursor!==null&&linked?.nextCursor!==undefined?'<button class="outline mini" data-action="LOAD_MORE_MESSAGES">Load more messages</button>':"")+'<h3>Recorded synthetic vendor events</h3><div class="communication-events">'+(legacy||'<p class="muted tiny">No vendor workflow events recorded.</p>')+'</div><button type="button" class="outline mini" data-email-action="connect">Connect Gmail OAuth (initial setup)</button><p class="muted tiny">Gmail setup/consent requires the supported Google OAuth flow. No send is recorded without a provider confirmation.</p></section>';
  }
  else if(state.case360Tab==="outputs"){
   const linked=state.linkedOutputs[c.id],outputs=Array.isArray(linked?.outputs)?linked.outputs:[];
@@ -274,7 +304,7 @@ function renderCase360(){
   state.linkedMessages[current.id]={loading:true};loadLinkedCaseData(current,"communication");
  }
  if(current&&state.ledgerToken&&state.case360Tab==="outputs"&&!Object.prototype.hasOwnProperty.call(state.linkedPosting,current.id)){state.linkedPosting[current.id]={loading:true};loadLinkedCaseData(current,"posting");}
- if(current&&state.ledgerToken&&state.case360Tab==="outputs"&&!Object.prototype.hasOwnProperty.call(state.linkedOutputs,current.id)){
+ if(current&&state.ledgerToken&&["outputs","communication"].includes(state.case360Tab)&&!Object.prototype.hasOwnProperty.call(state.linkedOutputs,current.id)){
   state.linkedOutputs[current.id]={loading:true};loadLinkedCaseData(current,"outputs");
  }
 }
@@ -528,7 +558,8 @@ document.addEventListener("click",event=>{
   const nav=event.target.closest("[data-nav]");if(nav){state.page=nav.dataset.nav;state.eventIndex=null;state.forecast=null;render();return;}
  const out=event.target.closest("[data-export-case]");if(out){const item=state.cases[out.dataset.exportCase];if(item)downloadAP(item);return;}
  const row=event.target.closest("[data-case]");if(row){state.selected=row.dataset.case;if(["command","outputs"].includes(state.page))state.page="operations";state.tab="overview";state.eventIndex=null;render();return;}
- const c360tab=event.target.closest("[data-case360-tab]");if(c360tab){state.case360Tab=c360tab.dataset.case360Tab;state.eventIndex=null;render();return;}
+ const em=event.target.closest("[data-email-action]");if(em){emailAction(em.dataset.emailAction,em.dataset.emailId).catch(err=>notice(err.message,true));return;}
+  const c360tab=event.target.closest("[data-case360-tab]");if(c360tab){state.case360Tab=c360tab.dataset.case360Tab;state.eventIndex=null;render();return;}
   const tab=event.target.closest("[data-tab]");if(tab){state.tab=tab.dataset.tab;state.eventIndex=null;render();return;}
  const e=event.target.closest("[data-event]");if(e){state.eventIndex=Number(e.dataset.event);render();return;}
  const btn=event.target.closest("[data-action]");if(btn){handleAction(btn.dataset.action).catch(err=>notice(err.message,true));return;}
@@ -544,7 +575,7 @@ document.addEventListener("change",event=>{
  if(event.target.id==="excelImport"){importExcel(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
  if(event.target.id==="jsonImport"){importJSON(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
 });
-document.addEventListener("submit",event=>{if(event.target.id==="actionForm")submitModal(event).catch(e=>notice(e.message,true));});
+document.addEventListener("submit",event=>{if(event.target.id==="caseEmailForm"){event.preventDefault();caseEmailDraft(event.target).catch(e=>notice(e.message,true));return;}if(event.target.id==="actionForm")submitModal(event).catch(e=>notice(e.message,true));});
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closeModal();if(event.key==="Enter"&&event.target.id==="globalCaseSearch"){event.preventDefault();const query=event.target.value.trim().toLowerCase();if(!query)return;const matches=all().filter(c=>[c.id,c.key,c.vendor,c.country,c.owner,c.type,c.agreement,...(c.documents||[]).map(d=>d.ref),...(c.identifiers?Object.values(c.identifiers):[])].some(v=>String(v||"").toLowerCase().includes(query)));if(!matches.length){notice("No case found for that reference.",true);return;}state.selected=matches[0].key;state.page="case360";state.case360Tab="timeline";render();notice(matches.length>1?matches.length+" matching cases; showing the first match.":"Case found in Case 360°.");}});
 boot();
 })();
