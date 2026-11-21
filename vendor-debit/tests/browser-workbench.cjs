@@ -23,6 +23,8 @@ const server=http.createServer((req,res)=>{
     const reply=(status,v)=>{res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));};
     if(req.headers["x-demo-operator-token"]!=="SYNTHETIC_BROWSER_TEST_ONLY")return reply(401,{error:"DEMO_ACCESS_REQUIRED"});
     if(req.method==="GET"&&url.searchParams.get("view")==="saved")return reply(200,{items:[...sharedReplays.values()].map(v=>({caseId:v.caseId,key:v.key,replayRevision:v.replayRevision,synthetic:true}))});
+    if(req.method==="GET"&&url.searchParams.get("view")==="outputs")return reply(200,{caseId:url.searchParams.get("caseId"),outputs:[{id:"SYNTHETIC-OUTPUT-1",kind:"VENDOR_COMMUNICATION",subject:"Vendor resolution draft",status:"PENDING_APPROVAL",createdAt:"2026-11-21",approvedBy:null}]});
+    if(req.method==="GET"&&url.searchParams.has("caseId")&&!url.searchParams.has("view"))return reply(200,{case_id:url.searchParams.get("caseId"),messages:[{message_id:"SYNTHETIC-MESSAGE-1",source:"BROWSER_TEST_FIXTURE",subject:"Synthetic vendor clarification",summary:"Identifier evidence requested; email is indexed to this case.",thread_id:"SYNTHETIC-THREAD-1",indexed_at:"2026-11-21"}],nextCursor:null});
     if(req.method==="GET"&&url.searchParams.get("view")==="replay"){const hit=sharedReplays.get(url.searchParams.get("caseId"));return reply(hit?200:404,hit||{error:"NOT_FOUND"});}
     if(req.method==="POST"&&body.type==="SYNTHETIC_REPLAY"){
       const proj=api.result(body.key,body.actions||[]),prev=sharedReplays.get(proj.id);
@@ -159,9 +161,13 @@ async function action(page,code,reason){
   await page.locator('#case360Detail [data-case360-tab="evidence"]').click();
   assert.match(await page.locator("#case360Detail").innerText(),/Identifier comparison/);
   await page.locator('#case360Detail [data-case360-tab="communication"]').click();
-  assert.match(await page.locator("#case360Detail").innerText(),/Communications associated with this case/);
+  await page.waitForFunction(()=>document.querySelector("#case360Detail")?.textContent.includes("Synthetic vendor clarification"));
+  assert.match(await page.locator("#case360Detail").innerText(),/Case communication history/);
+  assert.match(await page.locator("#case360Detail").innerText(),/Synthetic vendor clarification/);
   await page.locator('#case360Detail [data-case360-tab="outputs"]').click();
   assert.match(await page.locator("#case360Detail").innerText(),/ERP posting not confirmed/);
+  await page.waitForFunction(()=>document.querySelector("#case360Detail")?.textContent.includes("Vendor resolution draft"));
+  assert.match(await page.locator("#case360Detail").innerText(),/PENDING_APPROVAL/);
   await page.locator('#case360Detail [data-case360-tab="audit"]').click();
   assert.match(await page.locator("#case360Detail .inspector").innerText(),/Actor/);
   await page.locator('#case360Detail [data-case360-tab="timeline"]').click();
