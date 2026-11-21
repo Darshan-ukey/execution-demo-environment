@@ -126,7 +126,7 @@ function contextPanel(c){
 }
 function caseOverview(c){
  const story=statusStory(c);
- return caseHandoff(c)+'<div class="workspace-columns"><article class="focus-panel"><div class="panel-kicker">CURRENT EXECUTION STEP</div><h3 class="focus-title">'+esc(story.title)+'</h3><p>'+esc(story.body)+'</p><div class="focus-bar '+(story.attention?"attention":"")+'"><strong>'+esc(story.attention?"Exception detected":"Process status")+'</strong><span>'+esc(story.detail)+'</span></div>'+actionControls(c)+'<div class="flow-automated">◎ &nbsp; Nonfinancial preparation can be straight-through. Human authorization of financial posting is a mandatory MVP gate.</div></article>'+contextPanel(c)+'</div>';
+ return '<div class="workspace-columns"><article class="focus-panel"><div class="panel-kicker">CURRENT EXECUTION STEP</div><h3 class="focus-title">'+esc(story.title)+'</h3><p>'+esc(story.body)+'</p><div class="focus-bar '+(story.attention?"attention":"")+'"><strong>'+esc(story.attention?"Exception detected":"Process status")+'</strong><span>'+esc(story.detail)+'</span></div>'+actionControls(c)+'<div class="flow-automated">◎ &nbsp; Nonfinancial preparation can be straight-through. Human authorization of financial posting is a mandatory MVP gate.</div></article>'+contextPanel(c)+'</div>';
 }
 function caseDocuments(c){
  let rows=c.documents.map(d=>{
@@ -170,7 +170,7 @@ function caseDetail(c){
  if(!c)return '<div class="card empty-state">Select a case to inspect its executed process.</div>';
  return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+actionButton("Case 360°","OPEN_CASE360","outline")+actionButton("Reset case","RESET_CASE","subtle")+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
  ["Total debit",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Case owner",c.owner]
- ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
+ ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+caseHandoff(c)+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
  ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"],["agent","Agent analysis"]
  ].map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.tab===k?"true":"false")+'" class="tab-button '+(state.tab===k?"active":"")+'" data-tab="'+k+'">'+label+'</button>').join("")+'</div>'+ (state.tab==="documents"?caseDocuments(c):state.tab==="audit"?caseAudit(c):state.tab==="agent"?caseAgentConsole(c):caseOverview(c))+'</section>';
 }
