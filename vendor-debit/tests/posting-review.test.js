@@ -23,3 +23,24 @@ test("meaningful human rationale and separate reviewer secret required",()=>{
  for(const candidate of ["","mock-secre","MOCK-secret",null])assert.equal(tokenEquals(candidate,"mock-secret"),false);
  assert.equal(tokenEquals("anything",undefined),false);
 });
+
+test("case-ledger API fails closed on missing/reused finance secret, independently of browser role",async()=>{
+ const {createHandler}=require("../../api/case-ledger");
+ const req={method:"POST",headers:{"x-demo-operator-token":"operator-only","x-demo-finance-token":"operator-only"},body:{type:"AUTHORIZE_POSTING",caseId:"S1-DOC",expectedRevision:1,reason:"Reviewed amounts, agreement and invoices"}};
+ const invoke=async (env,headers=req.headers)=>{
+  let called=false,code=200,body;
+  const fake={authorizeMockPosting:async()=>{called=true;return {status:"AUTHORIZED",mock:true};}};
+  const handler=createHandler({env,storeFactory:()=>fake});
+  await handler({...req,headers},{setHeader(){},status(value){code=value;return this;},json(data){body=data;return data;}});
+  return {called,code,body};
+ };
+ const base={DATABASE_URL:"not-used-synthetic",DEMO_OPERATOR_TOKEN:"operator-only"};
+ for(const cfg of [base,{...base,VD_FINANCE_REVIEWER_TOKEN:"operator-only"}]){
+  const result=await invoke(cfg);
+  assert.equal(result.code,503);assert.equal(result.called,false);assert.equal(result.body.error,"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED");
+ }
+ const good={...base,VD_FINANCE_REVIEWER_TOKEN:"separate-finance-only"};
+ assert.equal((await invoke(good)).code,403);
+ const allowed=await invoke(good,{"x-demo-operator-token":"operator-only","x-demo-finance-token":"separate-finance-only"});
+ assert.equal(allowed.code,200);assert.equal(allowed.called,true);
+});
