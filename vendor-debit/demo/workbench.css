@@ -251,3 +251,11 @@ body{background:var(--vd-bg)}
 .thread-message small{color:#64748b;font-size:10px;overflow-wrap:anywhere}
 .case360-section .communication-events{margin:12px 0 18px}
 .case360-section>h3{margin:20px 0 12px;color:#0f172a}
+
+/* Screenshot review: five UAT questions must be readable at normal desktop zoom. */
+.handoff-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.handoff-answer{padding:13px 14px}
+.handoff-answer:last-child{grid-column:1/-1}
+.handoff-answer small{font-size:11px;line-height:1.45;color:#334155}
+.handoff-answer p{font-size:12px;line-height:1.55;color:#0f172a}
+@media(max-width:1120px){.handoff-grid{grid-template-columns:1fr}.handoff-answer:last-child{grid-column:auto}}
