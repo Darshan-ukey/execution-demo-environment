@@ -280,3 +280,10 @@ body{background:var(--vd-bg)}
 
 /* Role-gated navigation visibility; demo personas are not production identity. */
 .main-nav [hidden]{display:none!important}
+
+/* Source-native process knowledge; never conflates historical reference with a live task. */
+.sop-stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;list-style:none;padding:0;margin:15px 0}
+.sop-stages>li{border:1px solid #e2e8f0;border-radius:9px;padding:13px;background:#fff}
+.sop-stages strong{font-size:12px;color:#0f172a;display:block;margin:7px 0 4px}
+.sop-stages p{font-size:11px;color:#475569;margin-bottom:8px}
+@media(max-width:720px){.sop-stages{grid-template-columns:1fr}}
