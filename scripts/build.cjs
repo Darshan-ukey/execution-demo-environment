@@ -35,6 +35,21 @@ for(const folder of ["vendor-debit/demo","admin"]){
   }
  }
 }
+// Publish only the owner-supplied V4 read-only reference (not a live executable policy).
+const v4Path=path.resolve("vendor-debit/knowledge/v4-process-reference.json");
+if(!fs.existsSync(v4Path))throw Error("V4_REFERENCE_MISSING");
+const v4=JSON.parse(fs.readFileSync(v4Path,"utf8"));
+if(v4.metadata?.referenceOnly!==true||v4.metadata?.notExecutable!==true||
+ !Array.isArray(v4.stages)||v4.stages.length!==9||
+ !Array.isArray(v4.tasks)||v4.tasks.length!==55||
+ !Array.isArray(v4.rules)||v4.rules.length!==36||
+ !Array.isArray(v4.exceptions)||v4.exceptions.length!==24||
+ new Set(v4.tasks.map(t=>t.id)).size!==55||
+ v4.tasks.some(t=>!v4.stages.some(s=>s.id===t.stage)))throw Error("V4_REFERENCE_INTEGRITY_FAILED");
+// Fail closed: never publish complete process knowledge to an unauthenticated static path.
+const publicKnowledgePath=path.join(output,"vendor-debit/knowledge/v4-process-reference.json");
+if(fs.existsSync(publicKnowledgePath))fs.rmSync(publicKnowledgePath,{force:true});
+console.log("V4 REFERENCE PASS: 9 stages, 55 work definitions, 36 rules, 24 exceptions; authenticated API only");
 if(staticAssetCount<11)throw Error("STATIC_ASSET_COPY_INCOMPLETE:"+staticAssetCount);
 for(const file of ["vendor-debit/demo/workbench.html","vendor-debit/demo/workbench.js","vendor-debit/demo/workbench.css","vendor-debit/demo/communications.html","vendor-debit/demo/agent-workforce.html"]){
  if(!fs.existsSync(path.join(output,file)))throw Error("MISSING_STATIC_ASSET:"+file);

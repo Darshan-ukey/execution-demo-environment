@@ -1,7 +1,7 @@
 "use strict";
 const crypto=require("node:crypto");
 const gmail=require("../vendor-debit/core/gmail-oauth");
-const {authorized}=require("./case-ledger");
+const access=require("../vendor-debit/core/demo-role-access");
 
 function makeSession(mailbox,env){
  const key=gmail.config(env).key;
@@ -18,7 +18,8 @@ function sessionMailbox(req,env){
  }catch{return null;}
 }
 function sameOrigin(req,env){
- return String(req.headers?.origin||"")===new URL(env.GMAIL_OAUTH_REDIRECT_URI).origin;
+ try{return String(req.headers?.origin||"")===new URL(env.GMAIL_OAUTH_REDIRECT_URI).origin;}
+ catch{return false;} // Fail closed when OAuth origin has not yet been configured.
 }
 
 function createHandler({env=process.env,service=gmail}={}){
@@ -45,14 +46,16 @@ function createHandler({env=process.env,service=gmail}={}){
     return res.status(200).send("<!doctype html><title>Gmail connected</title><p>Gmail connected successfully. You may close this tab.</p>");
    }catch{return res.status(400).json({error:"GMAIL_OAUTH_CALLBACK_FAILED"});}
   }
-  const operator=authorized(req,env.DEMO_OPERATOR_TOKEN);
+  const principal=access.principal(req,env);
+  const operator=!!principal&&access.permitted(principal,"ingest");
+  const viewer=!!principal&&access.permitted(principal,"read");
   const mailboxSession=sessionMailbox(req,env);
-  if(!operator&&!mailboxSession)return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
+  if(!viewer&&!mailboxSession)return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
   if(!operator&&req.method==="POST"&&!sameOrigin(req,env))return res.status(403).json({error:"SAME_ORIGIN_REQUIRED"});
   try{
    if(route==="status"&&req.method==="GET"){
     const data=await service.status(env);
-    if(!operator)return res.status(200).json({connected:data.mailboxes.some(x=>x.mailbox===mailboxSession),mailbox:mailboxSession});
+    if(!viewer)return res.status(200).json({connected:data.mailboxes.some(x=>x.mailbox===mailboxSession),mailbox:mailboxSession});
     return res.status(200).json(data);
    }
    if(route==="prepare"&&req.method==="POST"){
@@ -61,7 +64,7 @@ function createHandler({env=process.env,service=gmail}={}){
    }
    if(route==="approve"&&req.method==="POST"){
     if(!operator)return res.status(403).json({error:"OPERATOR_REQUIRED"});
-    return res.status(200).json(await service.approveReply(req.body||{},env));
+    return res.status(200).json(await service.approveReply({...req.body,reviewer:env.VD_EMAIL_REVIEWER_LABEL||"Authorized Demo Operator"},env));
    }
    if(route==="outbox"&&req.method==="GET"){
     if(!mailboxSession)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});

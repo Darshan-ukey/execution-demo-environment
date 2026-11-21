@@ -41,6 +41,8 @@ jobs:
             echo 'Potential credential in client bundle'; exit 1
           fi
 
+      - name: Test 200 concurrent synthetic HTTP clients (not a live load certification)
+        run: node vendor-debit/scripts/load-200.cjs
       - name: Install Playwright Chromium
         run: |
           npm install --no-save playwright@1.56.1

@@ -16,18 +16,23 @@
         <span class="brand-symbol"><span></span><span></span><span></span></span>
         <span class="brand-name"><strong>execution<span class="accent">lab</span></strong><small>PROCESS RUNTIME SANDBOX</small></span>
       </a>
+      <button type="button" class="nav-collapse" id="collapseNav" aria-expanded="true" aria-label="Collapse left navigation" title="Collapse navigation">‹</button>
       <div class="sidebar-label">WORKSPACE</div>
       <nav class="main-nav" aria-label="Workspaces">
-        <button class="nav-link" data-nav="command"><span class="nav-icon">◫</span>Command center <span class="nav-shortcut">00</span></button>
-        <button class="nav-link active" data-nav="operations"><span class="nav-icon">▦</span>Operations <span class="nav-shortcut">01</span></button>
-        <button class="nav-link" data-nav="exceptions"><span class="nav-icon">◇</span>Exception work <span id="sideExceptionCount" class="sidebar-count">–</span></button>
-        <button class="nav-link" data-nav="twin"><span class="nav-icon">⌁</span>Process twin <span class="nav-shortcut">03</span></button>
-        <button class="nav-link" data-nav="outputs"><span class="nav-icon">▤</span>AP outputs</button>
-        <button class="nav-link" data-nav="productivity"><span class="nav-icon">▥</span>Productivity lab <span class="nav-shortcut">04</span></button>
-        <a class="nav-link" href="/vendor-debit/demo/communications.html"><span class="nav-icon">✉</span>Communications</a>
-        <a class="nav-link" href="/vendor-debit/demo/agent-workforce.html"><span class="nav-icon">◎</span>Agent execution</a>
-        <button class="nav-link" data-nav="agents"><span class="nav-icon">◎</span>Agent directory <span class="nav-shortcut">05</span></button>
-        <a class="nav-link" href="/admin/models.html"><span class="nav-icon">⚙</span>Agent administration</a>
+        <button class="nav-link" data-nav="command"><span class="nav-icon" aria-hidden="true">◫</span><span class="nav-label">Operations pulse</span><span class="nav-shortcut">01</span></button>
+        <button class="nav-link active" data-nav="operations"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">Debit Operations</span><span class="nav-shortcut">02</span></button>
+        <button class="nav-link" data-nav="disputes"><span class="nav-icon" aria-hidden="true">◇</span><span class="nav-label">Dispute Resolution</span><span class="nav-shortcut">03</span></button>
+        <button class="nav-link" data-nav="case360"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-label">Case 360°</span><span class="nav-shortcut">04</span></button>
+        <button class="nav-link" data-nav="exceptions"><span class="nav-icon" aria-hidden="true">!</span><span class="nav-label">Exception work</span><span id="sideExceptionCount" class="sidebar-count">–</span></button>
+        <button class="nav-link" data-nav="twin"><span class="nav-icon" aria-hidden="true">⌁</span><span class="nav-label">Process twin</span></button>
+        <button class="nav-link" data-nav="outputs"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">AP outputs</span></button>
+        <button class="nav-link" data-nav="productivity"><span class="nav-icon" aria-hidden="true">▥</span><span class="nav-label">Productivity lab</span></button>
+        <button class="nav-link" data-nav="manager"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Manager insights</span></button>
+        <button class="nav-link" data-nav="platform"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">Platform health</span></button>
+        <a class="nav-link" href="/vendor-debit/demo/communications.html"><span class="nav-icon" aria-hidden="true">✉</span><span class="nav-label">Communications</span></a>
+        <a class="nav-link" href="/vendor-debit/demo/agent-workforce.html"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-label">Agent execution</span></a>
+        <button class="nav-link" data-nav="agents"><span class="nav-icon" aria-hidden="true">○</span><span class="nav-label">Agent directory</span></button>
+        <a class="nav-link" href="/admin/models.html"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">Agent administration</span></a>
       </nav>
       <div class="sidebar-bottom">
         <div class="env-card"><span class="env-led"></span><strong>Simulation active</strong><p>Illustrative records and vendor rules only. No ERP or vendor transactions.</p></div>
@@ -38,11 +43,11 @@
       <header class="topbar">
         <div class="topbar-title"><div class="breadcrumbs">Execution Lab <span>/</span> Demo workspace <span>/</span> <strong>Vendor Debit</strong></div><div id="viewHeading">Operations workspace</div></div>
         <div class="mobile-workspace-jump"><label for="mobileNav">Workspace</label><select id="mobileNav" aria-label="Switch workspace">
-          <option value="command">Command center</option><option value="operations" selected>Operations</option><option value="exceptions">Exception work</option><option value="twin">Process twin</option><option value="outputs">AP outputs</option><option value="productivity">Productivity lab</option><option value="agents">Agent directory</option><option value="/vendor-debit/demo/communications.html">Communications</option><option value="/vendor-debit/demo/agent-workforce.html">Agent execution</option><option value="/admin/models.html">Agent administration</option>
-        </select></div><div class="topbar-right">
+          <option value="command">Operations pulse</option><option value="operations" selected>Debit Operations</option><option value="disputes">Dispute Resolution</option><option value="case360">Case 360°</option><option value="exceptions">Exception work</option><option value="twin">Process twin</option><option value="outputs">AP outputs</option><option value="productivity">Productivity lab</option><option value="agents">Agent directory</option><option value="manager">Manager insights</option><option value="platform">Platform health</option><option value="/vendor-debit/demo/communications.html">Communications</option><option value="/vendor-debit/demo/agent-workforce.html">Agent execution</option><option value="/admin/models.html">Agent administration</option>
+        </select></div><div class="topbar-right"><label class="global-search-box"><span class="sr-only">Find case, vendor or reference</span><input id="globalCaseSearch" type="search" placeholder="Search cases / vendor / PO / IMEI" aria-label="Global case search"></label>
           <span class="demo-pill"><span class="demo-dot"></span>SYNTHETIC DATA</span>
           <label class="role-switch" for="demoRole">Demo persona
-            <select id="demoRole" aria-label="Select simulated operator persona"><option value="operator">Debit processor</option><option value="specialist">Dispute specialist</option><option value="supervisor">Supervisor</option></select>
+            <select id="demoRole" aria-label="Select simulated operator persona"><option value="operator">Debit processor</option><option value="specialist">Dispute specialist</option><option value="supervisor">Supervisor</option><option value="manager">Operations manager</option><option value="admin">Platform admin</option></select>
           </label>
         </div>
       </header>

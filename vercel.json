@@ -2,6 +2,10 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/api/agent-personas",
+      "destination": "/api/agent-tasks?view=personas"
+    },
+    {
       "source": "/api/gmail-oauth/approve",
       "destination": "/api/gmail-oauth?action=approve"
     },

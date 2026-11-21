@@ -2,6 +2,7 @@
 /** Transactional PostgreSQL implementation of the unified Vendor Debit case ledger.
  * Requires an isolated database with db/001_unified_case_ledger.sql applied. */
 const crypto=require("node:crypto");
+const {postingPacket,approvalReason}=require("./posting-review");
 const {message,decide}=require("./communication-index");
 const taskRuntime=require("./agent-task-runtime");
 const LIMIT_CANDIDATES=100; // safety bound on an ambiguous match query; never a total-email limit
@@ -197,17 +198,99 @@ class PostgresCaseLedger{
     financialPositionProjected:false,fullProcessTwin:false,
     source:"LIVE_POSTGRES_CASE_EVENT_JOURNAL"};
  }
+
+
+ /** Governed, source-attributed correction signal for agent-quality assessment. */
+ async recordAgentFeedback({caseId,agentId,category,reason,reviewer="Authorized Demo Operator",eventKey}={}){
+  if(!/^[A-Za-z0-9_-]{2,200}$/.test(String(caseId||"")))throw Error("INVALID_FEEDBACK_CASE");
+  if(!/^[a-z][a-z0-9_]{2,65}$/.test(String(agentId||"")))throw Error("INVALID_FEEDBACK_AGENT");
+  if(!["MODEL_ERROR","SOURCE_EVIDENCE","RULE_AMBIGUITY","DISCRETIONARY_EDIT"].includes(category))throw Error("INVALID_FEEDBACK_CATEGORY");
+  if(typeof reason!=="string"||reason.trim().length<12||reason.length>800)throw Error("INVALID_FEEDBACK_REASON");
+  if(!/^[A-Za-z0-9_-]{12,100}$/.test(String(eventKey||"")))throw Error("INVALID_FEEDBACK_EVENT_KEY");
+  return this._tx(async db=>{
+   const exists=await db.query("SELECT 1 FROM vd_cases WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
+   if(!exists.rowCount)throw Error("UNKNOWN_CASE");
+   const key="FEEDBACK:"+eventKey;
+   const found=await db.query("SELECT payload FROM vd_events WHERE workspace_id=$1 AND event_key=$2",[this.workspace,key]);
+   if(found.rowCount)return {caseId,eventKey,recorded:true,idempotent:true,category};
+   await db.query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'AGENT_FEEDBACK_RECORDED',$3,$4,$5::jsonb)",[this.workspace,caseId,reviewer,key,JSON.stringify({agentId,category,reason:reason.trim(),financialEffect:false})]);
+   return {caseId,eventKey,recorded:true,idempotent:false,category};
+  });
+ }
+ async agentFeedbackSummary(){
+  const q=await this.pool.query("SELECT payload->>'agentId' AS agent_id,payload->>'category' AS category,count(*)::int AS count FROM vd_events WHERE workspace_id=$1 AND type='AGENT_FEEDBACK_RECORDED' GROUP BY 1,2 ORDER BY 1,2",[this.workspace]);
+  return {source:"PERSISTED_HUMAN_FEEDBACK_EVENTS",items:q.rows,observationsOnly:true,qualityScoreCalculated:false};
+ }
+ /** Serial, durable, revision-bound human authorization; never connects to an ERP. */
+ async mockPostingStatus(caseId){
+  if(!/^[A-Za-z0-9_-]{2,200}$/.test(String(caseId||"")))throw Error("INVALID_CASE_ID");
+  const w=this.workspace;
+  const q=await this.pool.query("SELECT replay_revision,snapshot FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2",[w,caseId]);
+  if(!q.rows.length)return {caseId,status:"NOT_PERSISTED",mock:true,externalPosting:false};
+  const revision=Number(q.rows[0].replay_revision);
+  let packet;try{packet=postingPacket(caseId,revision,q.rows[0].snapshot);}catch{return {caseId,replayRevision:revision,status:"NOT_ELIGIBLE",mock:true,externalPosting:false};}
+  const authKey="MOCK_AUTH:"+caseId+":"+revision,postKey="MOCK_COMMIT:"+caseId+":"+revision;
+  const events=await this.pool.query("SELECT type,event_key,actor,payload,created_at FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_key=ANY($3::text[]) ORDER BY event_id",[w,caseId,[authKey,postKey]]);
+  const authorized=events.rows.find(e=>e.event_key===authKey&&e.payload?.packetDigest===packet.digest);
+  const confirmed=events.rows.find(e=>e.event_key===postKey&&e.payload?.packetDigest===packet.digest);
+  return {caseId,replayRevision:revision,packet,status:confirmed?"MOCK_POSTED":authorized?"AUTHORIZED":"AWAITING_HUMAN",authorization:authorized?{actor:authorized.actor,at:authorized.created_at,rationale:authorized.payload.reason}:null,mock:true,externalPosting:false};
+ }
+ async authorizeMockPosting({caseId,expectedRevision,reason,reviewer}={}){
+  if(typeof reviewer!=="string"||!/^[\w .@-]{4,90}$/.test(reviewer))throw Error("POSTING_REVIEWER_INVALID");
+  const rationale=approvalReason(reason),w=this.workspace;
+  return this._tx(async db=>{
+   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:POSTING:"+w+":"+caseId]);
+   const q=await db.query("SELECT replay_revision,snapshot FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[w,caseId]);
+   if(!q.rows.length)throw Error("POSTING_CASE_NOT_PERSISTED");
+   const current=Number(q.rows[0].replay_revision);
+   if(current!==expectedRevision)throw Error("STALE_POSTING_REVISION");
+   const packet=postingPacket(caseId,current,q.rows[0].snapshot);
+   const key="MOCK_AUTH:"+caseId+":"+current,postKey="MOCK_COMMIT:"+caseId+":"+current;
+   const posted=await db.query("SELECT 1 FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_key=$3",[w,caseId,postKey]);
+   if(posted.rowCount)throw Error("POSTING_ALREADY_CONFIRMED");
+   const payload={packetDigest:packet.digest,packet,reason:rationale,mock:true,externalFinancialWrite:false,reviewedBy:reviewer};
+   const existing=await db.query("SELECT payload,actor FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_key=$3",[w,caseId,key]);
+   if(existing.rowCount){
+    if(existing.rows[0].payload?.packetDigest!==packet.digest)throw Error("POSTING_AUTHORIZATION_CONFLICT");
+    return {caseId,replayRevision:current,status:"AUTHORIZED",idempotent:true,reviewedBy:existing.rows[0].actor,packet};
+   }
+   await db.query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'MOCK_POSTING_AUTHORIZED',$3,$4,$5::jsonb)",[w,caseId,reviewer,key,JSON.stringify(payload)]);
+   return {caseId,replayRevision:current,status:"AUTHORIZED",idempotent:false,reviewedBy:reviewer,packet};
+  });
+ }
+ async commitMockPosting({caseId,expectedRevision,actor="Synthetic Authorized Operator"}={}){
+  const w=this.workspace;
+  return this._tx(async db=>{
+   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:POSTING:"+w+":"+caseId]);
+   const q=await db.query("SELECT replay_revision,snapshot FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[w,caseId]);
+   if(!q.rows.length)throw Error("POSTING_CASE_NOT_PERSISTED");
+   const current=Number(q.rows[0].replay_revision);
+   if(current!==expectedRevision)throw Error("STALE_POSTING_REVISION");
+   const packet=postingPacket(caseId,current,q.rows[0].snapshot);
+   const authKey="MOCK_AUTH:"+caseId+":"+current,postKey="MOCK_COMMIT:"+caseId+":"+current;
+   const events=await db.query("SELECT event_key,actor,payload FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND event_key=ANY($3::text[])",[w,caseId,[authKey,postKey]]);
+   const auth=events.rows.find(e=>e.event_key===authKey&&e.payload?.packetDigest===packet.digest);
+   if(!auth)throw Error("HUMAN_POSTING_AUTHORIZATION_REQUIRED");
+   const prior=events.rows.find(e=>e.event_key===postKey);
+   if(prior){
+    if(prior.payload?.packetDigest!==packet.digest)throw Error("POSTING_PAYLOAD_CONFLICT");
+    return {caseId,replayRevision:current,status:"MOCK_POSTED",idempotent:true,externalPosting:false,packet};
+   }
+   await db.query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'MOCK_POSTING_CONFIRMED',$3,$4,$5::jsonb)",[w,caseId,actor,postKey,JSON.stringify({packetDigest:packet.digest,packet,authorizationKey:authKey,approvedBy:auth.actor,mock:true,externalFinancialWrite:false})]);
+   return {caseId,replayRevision:current,status:"MOCK_POSTED",idempotent:false,externalPosting:false,packet};
+  });
+ }
  async listOutputs(caseId){
   if(typeof caseId!=="string"||!/^[A-Za-z0-9_-]{2,48}$/.test(caseId))throw Error("INVALID_CASE_ID");
   const w=this.workspace;
   const [demo,gmail]=await Promise.all([
    this.pool.query("SELECT replay_revision,snapshot,updated_at FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2",[w,caseId]),
-   this.pool.query("SELECT approval_id,recipient,subject,status,approved_by,approved_at,created_at,gmail_message_id FROM vd_gmail_outbox WHERE workspace_id=$1 AND case_id=$2 ORDER BY created_at DESC LIMIT 100",[w,caseId])
+   this.pool.query("SELECT approval_id,mailbox,recipient,subject,body,status,approved_by,approved_at,created_at,gmail_message_id FROM vd_gmail_outbox WHERE workspace_id=$1 AND case_id=$2 ORDER BY created_at DESC LIMIT 100",[w,caseId])
   ]);
   const outputs=[];
   const r=demo.rows[0],p=r?.snapshot?.apPacket;
   if(p)outputs.push({id:caseId+":AP:v"+r.replay_revision,kind:"AP_HANDOVER",version:Number(r.replay_revision),status:"PREPARED_NOT_POSTED",createdAt:r.updated_at,creator:"DETERMINISTIC_SYNTHETIC_ENGINE",data:p,synthetic:true,financialPosting:false,settlement:"EXTERNAL_UNCONFIRMED"});
-  for(const item of gmail.rows)outputs.push({id:item.approval_id,kind:"VENDOR_COMMUNICATION",version:1,status:item.status,createdAt:item.created_at,approvedBy:item.approved_by,approvedAt:item.approved_at,gmailMessageId:item.gmail_message_id,recipient:item.recipient,subject:item.subject,externalSendConfirmed:item.status==="SENT",financialPosting:false});
+  for(const item of gmail.rows)outputs.push({id:item.approval_id,kind:"VENDOR_COMMUNICATION",version:1,status:item.status,createdAt:item.created_at,approvedBy:item.approved_by,approvedAt:item.approved_at,gmailMessageId:item.gmail_message_id,mailbox:item.mailbox,recipient:item.recipient,subject:item.subject,body:item.body,externalSendConfirmed:item.status==="SENT",financialPosting:false});
   return {caseId,outputs,source:"LIVE_POSTGRES_OUTPUT_REGISTRY",financialSettlementPerformed:false};
  }
  async dashboard(){

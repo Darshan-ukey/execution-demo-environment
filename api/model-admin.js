@@ -46,10 +46,10 @@ let sharedPool;
 function pool(env=process.env){if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CONFIGURED");if(!sharedPool)sharedPool=new Pool({connectionString:env.DATABASE_URL,max:3,connectionTimeoutMillis:5000});return sharedPool;}
 const workspace=env=>env.VD_WORKSPACE_ID||"demo";
 const agentIds=()=>Object.keys(PERSONAS);
-function defaultAgents(env=process.env){return Object.fromEntries(agentIds().map(id=>[id,{enabled:true,primary:{provider:"openrouter",model:env.OPENROUTER_MODEL||"openai/gpt-4o-mini"},fallback:null,prompt:"",promptVersion:"base-1"}]));}
+function defaultAgents(env=process.env){return require("../vendor-debit/core/model-assignments").defaultAgentAssignments();}
 function validateAgents(agents,env=process.env){
  if(!agents||typeof agents!=="object"||Array.isArray(agents)||Object.keys(agents).sort().join(",")!==agentIds().sort().join(","))throw Error("INVALID_AGENTS");
- const approved=new Set(["openai/gpt-4o-mini","google/gemini-2.0-flash-001","meta-llama/llama-3.3-70b-instruct","qwen/qwen-2.5-7b-instruct"]);
+ const approved=new Set([...require("../vendor-debit/core/model-assignments").MODELS,"google/gemini-2.0-flash-001","meta-llama/llama-3.3-70b-instruct","qwen/qwen-2.5-7b-instruct"]);
  const validAssignment=x=>validModel(x)&&Object.keys(x).sort().join(",")==="model,provider";
  for(const id of agentIds()){
   const x=agents[id];

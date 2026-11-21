@@ -19,7 +19,7 @@ const AGENTS=Object.freeze({
 });
 const MAX_INPUT=12000,MAX_OUTPUT=5000;
 const DEFAULT_OPENROUTER_MODEL="openai/gpt-4o-mini";
-const ALLOWED_MODELS=new Set(["openai/gpt-4o-mini","google/gemini-2.0-flash-001","meta-llama/llama-3.3-70b-instruct","qwen/qwen-2.5-7b-instruct"]);
+const ALLOWED_MODELS=new Set([...require("../vendor-debit/core/model-assignments").MODELS,"google/gemini-2.0-flash-001","meta-llama/llama-3.3-70b-instruct","qwen/qwen-2.5-7b-instruct"]);
 function select(agent,env=process.env){if(!AGENTS[agent])throw Error("UNKNOWN_AGENT");const key=agent.toUpperCase();const provider=env["AGENT_"+key+"_PROVIDER"]||(env.OPENROUTER_API_KEY?"openrouter":AGENTS[agent].defaultProvider);const model=env["AGENT_"+key+"_MODEL"]||(provider==="gemini"?env.GEMINI_MODEL:(env.OPENROUTER_MODEL||DEFAULT_OPENROUTER_MODEL));if(!["gemini","openrouter"].includes(provider))throw Error("UNSUPPORTED_PROVIDER");
  if(provider==="openrouter"&&env.OPENROUTER_ENFORCE_MODEL_ALLOWLIST==="true"&&!ALLOWED_MODELS.has(model))throw Error("MODEL_NOT_ALLOWLISTED");return {provider,model,agent};}
 function parseResult(raw){const text=String(raw||"").trim().replace(/^\`\`\`(?:json)?\s*/i,"").replace(/\s*\`\`\`$/,"");const data=JSON.parse(text);if(!data||typeof data!=="object"||Array.isArray(data)||typeof data.summary!=="string"||!Array.isArray(data.findings)||!Array.isArray(data.nextActions))throw Error("INVALID_MODEL_SCHEMA");const strings=x=>x.length<=12&&x.every(v=>typeof v==="string"&&v.length<=1000);if(!strings(data.findings)||!strings(data.nextActions)||data.summary.length>2000)throw Error("INVALID_MODEL_SCHEMA");return {summary:data.summary,findings:data.findings,nextActions:data.nextActions};}
@@ -62,8 +62,10 @@ function isSafeSyntheticContext(input){
  return true;
 }
 async function handler(req,res){res.setHeader("Cache-Control","no-store");res.setHeader("Content-Type","application/json");if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});const {agent,input}=req.body||{};
- const expected=process.env.DEMO_OPERATOR_TOKEN;
+ const access=require("../vendor-debit/core/demo-role-access");
  const supplied=String(req.headers?.authorization||"").replace(/^Bearer /,"");
- if(!expected||!supplied||!require("node:crypto").timingSafeEqual(require("node:crypto").createHash("sha256").update(supplied).digest(),require("node:crypto").createHash("sha256").update(expected).digest()))return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
+ const principal=access.principal({headers:{"x-demo-operator-token":supplied}},process.env);
+ if(!principal)return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
+ if(!access.permitted(principal,"agent"))return res.status(403).json({error:"ROLE_PERMISSION_DENIED"});
  if(!AGENTS[agent])return res.status(400).json({error:"UNKNOWN_AGENT"});if(!isSafeSyntheticContext(input))return res.status(422).json({error:"SYNTHETIC_CASE_CONTEXT_REQUIRED"});if(process.env.AI_ENABLED!=="true")return res.status(200).json(fallback("AI_DISABLED"));return res.status(200).json(await invoke(agent,input));}
 module.exports=handler;module.exports.AGENTS=AGENTS;module.exports.select=select;module.exports.invoke=invoke;module.exports.parseResult=parseResult;module.exports.invokeSingle=invokeSingle;module.exports.isSafeSyntheticContext=isSafeSyntheticContext;
