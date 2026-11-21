@@ -1,7 +1,8 @@
 "use strict";
 const runtime=require("../vendor-debit/core/agent-task-runtime");
 module.exports=async function handler(req,res){
- if(req.method==="GET"&&(req.query?.view==="personas"||/(?:[?&])view=personas(?:&|$)/.test(req.url||""))){
+ if(req.query?.view==="personas"||/(?:[?&])view=personas(?:&|$)/.test(req.url||"")){
+  if(req.method!=="GET"){res.setHeader("Cache-Control","no-store");return res.status(405).json({error:"METHOD_NOT_ALLOWED"});}
   const {manifest}=require("../vendor-debit/core/agent-personas"),{manifest:contracts}=require("../vendor-debit/core/agent-contracts");
   res.setHeader("Cache-Control","public, max-age=300");
   return res.status(200).json({version:"synthetic-mvp-1",agents:manifest(),contracts:contracts(),financialAuthority:"DETERMINISTIC_WORKFLOW_ONLY",synthetic:true});
