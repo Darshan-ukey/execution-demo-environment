@@ -187,7 +187,7 @@ async function action(page,code,reason){
   await page.locator("#demoRole").selectOption("admin");
   await page.getByRole("heading",{name:"Platform & execution health"}).waitFor();
   assert.match(await page.locator("#app").innerText(),/Live model status/);
-  await page.locator("#demoRole").selectOption("operator");
+  await page.locator("#demoRole").selectOption("supervisor");
   await page.locator('[data-nav="operations"]').click();
   outcomes.push({scenario:"MANAGER_ADMIN_ROLE_LANDINGS_NO_INVENTED_TELEMETRY",status:"PASS"});
   // S3: partial acceptance.
