@@ -79,3 +79,16 @@ This addendum supersedes the **OPEN critical at source** statement above, which 
 **Acceptance boundary:** This verifies the synthetic code paths in CI and the UI render, **not** target-environment database migrations, real Gmail send/receipt, named-user SSO or granular production RBAC, concurrency at 200 users, independent human 30-second UAT or the unavailable full V4 55-A5 content import. The dedicated *mock ERP confirmation event* is human-gated; historical synthetic `ISSUE_MOCK_DEBIT` fixture events remain preparation/issuance simulations with no external financial effect and are not to be mistaken for a real posting or as named-user financial approval. Keep these gaps OPEN and do not mark all frozen requirements verified.
 
 **Release state:** Draft PR #16 on feature branch, unmerged. No production deployment performed.
+
+## V4 process reference recovered and imported — 2026-11-21
+
+The original project file `ingram-vendor-debit-process-intelligence-v4(1).html` could not be copied as raw bytes, but its complete structured `const VD` payload was subsequently read and independently parsed. **Previous statements above describing it as unavailable are retained as historical checkpoints and superseded for source import.** The extracted object retains all original fields and source/crosswalk qualifications.
+
+- Source-backed reference `vendor-debit/knowledge/v4-process-reference.json` now contains **9 stages, 55 A5 work definitions, 9 variants, 4 examples, 36 rules, 24 exceptions, 10 objects, 30 workshop items and 8 source references**.
+- Structural QA verifies exactly 55 unique task identifiers, all task-to-stage relations and original fields. `v4-reference.test.js` validates counts, provenance and stage associations.
+- **Protected delivery:** `api/knowledge.js?view=v4` requires authenticated demo-operator token, returns read-only reference and no-store response; build validates but excludes raw process knowledge from public static assets. Browser tests reject unauthenticated API and static knowledge URL. This is not a substitute for production SSO.
+- **UI:** Case 360° → Rules & SOP now presents current executable synthetic case rule/evidence separately from the searchable, stage-filtered, expandable original V4 work-definition library with source governance. Every rule/exception is inspectable; stage VD-09 explicitly marked **AP/settlement reference-only, not executable**.
+- **Applicability:** The source self-identifies A5 tasks/owners/rules as proposed/industry reference or hypothesis, not a verified Ingram SOP. It is a read-only reference; it does not modify workflow runtime, grant approval authority, execute AP, or validate company policy.
+- Source and integration tests added; final CI result must be read back against code commit following this import before marking the incremental test verification PASS.
+
+**Status:** SOURCE_IMPORTED / QA_PENDING for authenticated UI integration at this checkpoint. Owner/site validation of V4 process claims remains outside purely technical integration.
