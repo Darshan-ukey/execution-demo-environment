@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -195,13 +195,32 @@ function caseAgentConsole(c){
  '<div class="agent-result"><div class="micro">MOST RECENT RESULT</div>'+(prior?'<strong>'+esc(prior.persona||"Advisory response")+'</strong><p>'+esc(prior.proposal?.summary||prior.reason||"No proposal")+'</p><p class="tiny muted">Execution mode: '+esc(prior.mode||"NOT_REPORTED")+' · applied actions: 0</p><h3>Findings</h3><ul>'+((prior.proposal?.findings||[]).map(x=>'<li>'+esc(x)+'</li>').join("")||'<li>None returned</li>')+'</ul><h3>Suggested next actions</h3><ul>'+((prior.proposal?.nextActions||[]).map(x=>'<li>'+esc(x)+'</li>').join("")||'<li>None returned</li>')+'</ul>':'<p>No agent request has been made for this case. This is not an active worker trace.</p>')+'</div></div>'+
  '<div class="command-bottom-note">Source of truth: deterministic case state and event journal. Agent proposals do not change the case or create financial events.</div></div>';
 }
+function agentFeedbackPanel(c){
+ const active=state.agentResults[c.key],defaultAgent=state.personas.find(p=>p.name===active?.persona)?.id||c.advisory?.[0]?.key||"evidence";
+ return '<section class="agent-feedback-panel"><h3>Human correction feedback</h3><p class="muted tiny">Classify why a recommendation was corrected. This creates an auditable quality signal; it does not retrain or change the agent automatically.</p>'+(!state.ledgerToken?'<button class="outline mini" data-action="CONNECT_SHARED_LEDGER">Connect case ledger to record feedback</button>':'<form id="agentFeedbackForm"><label>Agent<select name="agentId">'+state.personas.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===defaultAgent?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select></label><label>Root cause<select name="category"><option value="MODEL_ERROR">Incorrect model interpretation</option><option value="SOURCE_EVIDENCE">Incorrect or missing source evidence</option><option value="RULE_AMBIGUITY">Ambiguous / incomplete governing rule</option><option value="DISCRETIONARY_EDIT">Discretionary human edit</option></select></label><label>Evidence-based correction rationale<textarea name="reason" minlength="12" maxlength="800" required rows="3"></textarea></label><button class="primary mini" type="submit">Record quality feedback</button></form>')+'</section>';
+}
+async function submitAgentFeedback(form){
+ const c=getCase();if(!c||!state.ledgerToken)throw Error("Connect shared ledger first.");
+ if(!state.savedRevisions[c.key])await saveSharedCase(c);
+ const d=new FormData(form),data={type:"AGENT_FEEDBACK",caseId:c.id,agentId:String(d.get("agentId")||""),category:String(d.get("category")||""),reason:String(d.get("reason")||"").trim(),eventKey:"FEED"+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,10).toUpperCase()};
+ await request("/api/case-ledger",{method:"POST",headers:ledgerHeaders(),body:JSON.stringify(data)});
+ state.agentQuality=null;form.reset();notice("Human feedback recorded. Admin can review the attributed failure pattern.");
+}
+async function loadAgentQuality(){
+ if(!state.ledgerToken||state.agentQualityLoading)return;
+ state.agentQualityLoading=true;
+ try{state.agentQuality=await request("/api/case-ledger?view=agent-feedback",{headers:ledgerHeaders()});}
+ catch(e){state.agentQuality={error:e.message};}
+ finally{state.agentQualityLoading=false;if(state.page==="platform")renderPlatform();}
+}
+
 function caseDetail(c){
  if(!c)return '<div class="card empty-state">Select a case to inspect its executed process.</div>';
  return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+actionButton("Reset case","RESET_CASE","subtle")+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
  ["Total debit",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Case owner",c.owner]
  ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+caseHandoff(c)+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
  ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"],["agent","Agent analysis"]
- ].map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.tab===k?"true":"false")+'" class="tab-button '+(state.tab===k?"active":"")+'" data-tab="'+k+'">'+label+'</button>').join("")+'</div>'+ (state.tab==="documents"?caseDocuments(c):state.tab==="audit"?caseAudit(c):state.tab==="agent"?caseAgentConsole(c):caseOverview(c))+'</section>';
+ ].map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.tab===k?"true":"false")+'" class="tab-button '+(state.tab===k?"active":"")+'" data-tab="'+k+'">'+label+'</button>').join("")+'</div>'+ (state.tab==="documents"?caseDocuments(c):state.tab==="audit"?caseAudit(c):state.tab==="agent"?caseAgentConsole(c)+agentFeedbackPanel(c):caseOverview(c))+'</section>';
 }
 
 /** Separate work towers share the existing case engine and append-only synthetic event projection. */
@@ -357,8 +376,10 @@ function renderManager(){
  '<div class="manager-metrics"><div class="stat-card"><small>Cases in this demonstration</small><strong>'+cases.length+'</strong><div class="stat-foot">Source: current case projection</div></div><div class="stat-card"><small>Case exposure</small><strong>'+esc(money(sum(cases)))+'</strong><div class="stat-foot">Open synthetic claim value</div></div><div class="stat-card"><small>Human review cases</small><strong>'+cases.filter(c=>c.hasHumanTask).length+'</strong><div class="stat-foot">Recorded review flags</div></div><div class="stat-card"><small>SLA attainment</small><strong>Not measured</strong><div class="stat-foot">No valid live deadline observations</div></div></div><section class="card wide-panel"><div class="panel-headline"><h2>Region comparison</h2><button class="outline mini" data-nav="twin">Inspect process flow</button></div><div class="manager-region-grid">'+["APAC","EMEA"].map(r=>'<div><h3>'+r+'</h3><p>'+byRegion(r).length+' cases · '+byRegion(r).filter(isDisputeCase).length+' dispute-relevant</p><strong>'+esc(money(sum(byRegion(r))))+'</strong><small>Open exposure</small></div>').join("")+'</div><p class="muted tiny">Employee utilization, quality, measured STP and SLA trends require named identity and actual timestamps; none are invented here.</p></section>';
 }
 function renderPlatform(){
+ if(state.ledgerToken&&!state.agentQuality&&!state.agentQualityLoading)loadAgentQuality();
  const cases=all(),events=cases.flatMap(c=>c.events||[]),holds=events.filter(e=>/HOLD|FAIL|ERROR/.test(e.type||""));
  root.innerHTML=heading("Platform & execution health","Technical diagnosis of rules, agents and handoffs — synthetic event evidence",'<a class="outline" href="/admin/models.html">Manage models & prompts</a>')+
+ '<section class="card wide-panel"><h2>Human correction signals</h2><p class="muted tiny">Observed, categorized reviewer feedback. These counts are not invented accuracy scores or direct evidence that a model needs retraining.</p>'+(state.agentQuality?.error?'<p class="muted tiny">'+esc(state.agentQuality.error)+'</p>':Array.isArray(state.agentQuality?.items)?'<div class="feedback-metrics">'+(state.agentQuality.items.map(item=>'<div><strong>'+esc(item.agent_id)+'</strong><small>'+esc(item.category)+'</small><b>'+esc(item.count)+'</b></div>').join("")||'No correction events recorded.')+'</div>':'<p class="muted tiny">Connect case ledger to load observed feedback.</p>')+'</section>'+
  '<div class="manager-metrics"><div class="stat-card"><small>Configured specialist personas</small><strong>'+state.personas.length+'</strong><div class="stat-foot">Manifest available to browser</div></div><div class="stat-card"><small>Recorded case events</small><strong>'+events.length+'</strong><div class="stat-foot">Current synthetic cases only</div></div><div class="stat-card"><small>Hold/error events</small><strong>'+holds.length+'</strong><div class="stat-foot">Event-type matching; not provider health</div></div><div class="stat-card"><small>Live model status</small><strong>Not verified</strong><div class="stat-foot">Requires authenticated gateway telemetry</div></div></div><section class="card wide-panel"><h2>Diagnosis and governance</h2><p>Inspect the actual case execution twin to identify rule holds, retries, agent-to-human handoffs and evidence changes. Change model/prompt versions only through the governed Admin console.</p><div class="section-actions"><button class="outline" data-nav="twin">Inspect process twin</button><button class="outline" data-nav="agents">Review agent roles</button><a class="outline" href="/vendor-debit/demo/agent-workforce.html">Agent task journal</a></div><p class="muted tiny">These counters do not assert 200-user concurrency, real email intake, real LLM throughput or production reliability.</p></section>';
 }
 
@@ -618,7 +639,7 @@ document.addEventListener("change",event=>{
  if(event.target.id==="excelImport"){importExcel(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
  if(event.target.id==="jsonImport"){importJSON(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
 });
-document.addEventListener("submit",event=>{if(event.target.id==="caseEmailForm"){event.preventDefault();caseEmailDraft(event.target).catch(e=>notice(e.message,true));return;}if(event.target.id==="actionForm")submitModal(event).catch(e=>notice(e.message,true));});
+document.addEventListener("submit",event=>{if(event.target.id==="caseEmailForm"){event.preventDefault();caseEmailDraft(event.target).catch(e=>notice(e.message,true));return;}if(event.target.id==="agentFeedbackForm"){event.preventDefault();submitAgentFeedback(event.target).catch(e=>notice(e.message,true));return;}if(event.target.id==="actionForm")submitModal(event).catch(e=>notice(e.message,true));});
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closeModal();if(event.key==="Enter"&&event.target.id==="globalCaseSearch"){event.preventDefault();const query=event.target.value.trim().toLowerCase();if(!query)return;const matches=all().filter(c=>[c.id,c.key,c.vendor,c.country,c.owner,c.type,c.agreement,...(c.documents||[]).map(d=>d.ref),...(c.identifiers?Object.values(c.identifiers):[])].some(v=>String(v||"").toLowerCase().includes(query)));if(!matches.length){notice("No case found for that reference.",true);return;}state.selected=matches[0].key;state.page="case360";state.case360Tab="timeline";render();notice(matches.length>1?matches.length+" matching cases; showing the first match.":"Case found in Case 360°.");}});
 boot();
 })();
