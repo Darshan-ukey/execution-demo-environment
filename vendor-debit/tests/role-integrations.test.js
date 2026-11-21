@@ -1,10 +1,10 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
 const knowledge=require("../../api/knowledge"),gmail=require("../../api/gmail-oauth");
-const env={VD_ACCESS_MODE:"role_tokens",VD_ROLE_OPERATOR_TOKEN:"OPERATOR_TOKEN_LONG_TEST_234",VD_ROLE_MANAGER_TOKEN:"MANAGER_TOKEN_LONG_TEST_234",VD_ROLE_ADMIN_TOKEN:"ADMIN_TOKEN_LONG_TEST_234"};
+const env={GMAIL_OAUTH_REDIRECT_URI:"https://example.test/api/gmail-oauth",VD_ACCESS_MODE:"role_tokens",VD_ROLE_OPERATOR_TOKEN:"OPERATOR_TOKEN_LONG_TEST_234",VD_ROLE_MANAGER_TOKEN:"MANAGER_TOKEN_LONG_TEST_234",VD_ROLE_ADMIN_TOKEN:"ADMIN_TOKEN_LONG_TEST_234"};
 const service={status:async()=>({mailboxes:[{mailbox:"demo@example.com"}]}),prepareReply:async()=>({caseId:"S1-DOC",status:"PENDING_APPROVAL"}),approveReply:async()=>({status:"APPROVED"})};
 function response(){return {code:200,headers:{},setHeader(k,v){this.headers[k]=v;return this;},status(n){this.code=n;return this;},json(v){this.body=v;return this;},end(v){this.body=v;return this;}};}
-function request(token,method="GET",query={}){return {method,query,headers:token?{"x-demo-operator-token":token}:{},body:{caseId:"S1-DOC",recipient:"vendor@example.com"}};}
+function request(token,method="GET",query={}){return {method,query,headers:token?{"x-demo-operator-token":token,origin:"https://example.test"}:{origin:"https://example.test"},body:{caseId:"S1-DOC",recipient:"vendor@example.com"}};}
 test("protected V4 reference allows read-only role and rejects anonymous requests",()=>{
  const h=knowledge.createHandler({env});
  let r=response();h(request(null,"GET",{view:"v4"}),r);assert.equal(r.code,401);
