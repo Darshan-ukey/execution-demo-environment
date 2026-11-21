@@ -165,7 +165,7 @@ async function action(page,code,reason){
   // S2: real stage-specific supervisor pause -> rejection -> dispute -> correction -> revalidation -> acceptance.
   await choose(page,"S2");await activeStatus(page,"Review required");
   assert.equal(await page.locator('#caseDetail [data-action="SUP_APPROVE"]').isDisabled(),true);
-  await page.locator("#demoRole").selectOption("supervisor");await page.locator('[data-nav="operations"]').click();await approve(page);await activeStatus(page,"Awaiting vendor");
+  await page.locator("#demoRole").selectOption("supervisor");await page.locator('.main-nav [data-nav="operations"]').click();await approve(page);await activeStatus(page,"Awaiting vendor");
   await action(page,"REJECT");await activeStatus(page,"Dispute investigation");
   assert.match(await page.locator("#caseDetail").innerText(),/Vendor Dispute Investigation Agent/);
   await action(page,"RECONCILE_IMEI","Synthetic correction verified against the device source record.");
