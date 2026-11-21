@@ -18,7 +18,8 @@ function sessionMailbox(req,env){
  }catch{return null;}
 }
 function sameOrigin(req,env){
- return String(req.headers?.origin||"")===new URL(env.GMAIL_OAUTH_REDIRECT_URI).origin;
+ try{return String(req.headers?.origin||"")===new URL(env.GMAIL_OAUTH_REDIRECT_URI).origin;}
+ catch{return false;} // Fail closed when OAuth origin has not yet been configured.
 }
 
 function createHandler({env=process.env,service=gmail}={}){
