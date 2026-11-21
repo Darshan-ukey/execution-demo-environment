@@ -62,8 +62,10 @@ function isSafeSyntheticContext(input){
  return true;
 }
 async function handler(req,res){res.setHeader("Cache-Control","no-store");res.setHeader("Content-Type","application/json");if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});const {agent,input}=req.body||{};
- const expected=process.env.DEMO_OPERATOR_TOKEN;
+ const access=require("../vendor-debit/core/demo-role-access");
  const supplied=String(req.headers?.authorization||"").replace(/^Bearer /,"");
- if(!expected||!supplied||!require("node:crypto").timingSafeEqual(require("node:crypto").createHash("sha256").update(supplied).digest(),require("node:crypto").createHash("sha256").update(expected).digest()))return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
+ const principal=access.principal({headers:{"x-demo-operator-token":supplied}},process.env);
+ if(!principal)return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
+ if(!access.permitted(principal,"agent"))return res.status(403).json({error:"ROLE_PERMISSION_DENIED"});
  if(!AGENTS[agent])return res.status(400).json({error:"UNKNOWN_AGENT"});if(!isSafeSyntheticContext(input))return res.status(422).json({error:"SYNTHETIC_CASE_CONTEXT_REQUIRED"});if(process.env.AI_ENABLED!=="true")return res.status(200).json(fallback("AI_DISABLED"));return res.status(200).json(await invoke(agent,input));}
 module.exports=handler;module.exports.AGENTS=AGENTS;module.exports.select=select;module.exports.invoke=invoke;module.exports.parseResult=parseResult;module.exports.invokeSingle=invokeSingle;module.exports.isSafeSyntheticContext=isSafeSyntheticContext;
