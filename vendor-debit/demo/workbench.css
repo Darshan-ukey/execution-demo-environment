@@ -347,3 +347,6 @@ body{background:var(--vd-bg)}
 .shared-task-row strong{font-size:12px;color:#0f172a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
 .shared-task-row span{font-size:11px;color:#334155;overflow-wrap:anywhere}
 .shared-task-row small{font-size:10px;color:#64748b;overflow-wrap:anywhere}
+
+/* Author display:flex must not override the HTML hidden attribute on role-gated routes. */
+.main-nav [hidden],.main-nav a[hidden],.main-nav button[hidden]{display:none!important}
