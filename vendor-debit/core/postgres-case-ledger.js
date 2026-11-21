@@ -263,12 +263,12 @@ class PostgresCaseLedger{
   const w=this.workspace;
   const [demo,gmail]=await Promise.all([
    this.pool.query("SELECT replay_revision,snapshot,updated_at FROM vd_demo_replays WHERE workspace_id=$1 AND case_id=$2",[w,caseId]),
-   this.pool.query("SELECT approval_id,recipient,subject,status,approved_by,approved_at,created_at,gmail_message_id FROM vd_gmail_outbox WHERE workspace_id=$1 AND case_id=$2 ORDER BY created_at DESC LIMIT 100",[w,caseId])
+   this.pool.query("SELECT approval_id,mailbox,recipient,subject,body,status,approved_by,approved_at,created_at,gmail_message_id FROM vd_gmail_outbox WHERE workspace_id=$1 AND case_id=$2 ORDER BY created_at DESC LIMIT 100",[w,caseId])
   ]);
   const outputs=[];
   const r=demo.rows[0],p=r?.snapshot?.apPacket;
   if(p)outputs.push({id:caseId+":AP:v"+r.replay_revision,kind:"AP_HANDOVER",version:Number(r.replay_revision),status:"PREPARED_NOT_POSTED",createdAt:r.updated_at,creator:"DETERMINISTIC_SYNTHETIC_ENGINE",data:p,synthetic:true,financialPosting:false,settlement:"EXTERNAL_UNCONFIRMED"});
-  for(const item of gmail.rows)outputs.push({id:item.approval_id,kind:"VENDOR_COMMUNICATION",version:1,status:item.status,createdAt:item.created_at,approvedBy:item.approved_by,approvedAt:item.approved_at,gmailMessageId:item.gmail_message_id,recipient:item.recipient,subject:item.subject,externalSendConfirmed:item.status==="SENT",financialPosting:false});
+  for(const item of gmail.rows)outputs.push({id:item.approval_id,kind:"VENDOR_COMMUNICATION",version:1,status:item.status,createdAt:item.created_at,approvedBy:item.approved_by,approvedAt:item.approved_at,gmailMessageId:item.gmail_message_id,mailbox:item.mailbox,recipient:item.recipient,subject:item.subject,body:item.body,externalSendConfirmed:item.status==="SENT",financialPosting:false});
   return {caseId,outputs,source:"LIVE_POSTGRES_OUTPUT_REGISTRY",financialSettlementPerformed:false};
  }
  async dashboard(){
