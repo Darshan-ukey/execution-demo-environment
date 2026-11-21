@@ -7,14 +7,14 @@ const sharedReplays=new Map(),postingByCase=new Map(),draftsById=new Map(),quali
 let agentApiCalls=0,lastAgentAuth="";
 process.env.AI_ENABLED="false";
 process.env.DEMO_OPERATOR_TOKEN="SYNTHETIC_BROWSER_TEST_ONLY";
-const allowed=new Map([["/",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.html",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.css",path.resolve("vendor-debit/demo/workbench.css")],["/vendor-debit/demo/workbench.js",path.resolve("vendor-debit/demo/workbench.js")]]);
+const allowed=new Map([["/",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.html",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.css",path.resolve("vendor-debit/demo/workbench.css")],["/vendor-debit/demo/workbench.js",path.resolve("vendor-debit/demo/workbench.js")],["/vendor-debit/knowledge/v4-process-reference.json",path.resolve("vendor-debit/knowledge/v4-process-reference.json")]]);
 function handleAPI(fn,req,res,body){
  const view={setHeader:(k,v)=>res.setHeader(k,v),status(n){res.statusCode=n;return this;},json(v){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));return this;},end(v){res.end(v);return this;}};
  return Promise.resolve(fn({...req,headers:req.headers,body},view));
 }
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1"),pathname=url.pathname;
- if(allowed.has(pathname)){const p=allowed.get(pathname);res.setHeader("Content-Type",p.endsWith(".html")?"text/html; charset=utf-8":p.endsWith(".css")?"text/css":"application/javascript");return fs.createReadStream(p).pipe(res);}
+ if(allowed.has(pathname)){const p=allowed.get(pathname);res.setHeader("Content-Type",p.endsWith(".html")?"text/html; charset=utf-8":p.endsWith(".css")?"text/css":p.endsWith(".json")?"application/json; charset=utf-8":"application/javascript");return fs.createReadStream(p).pipe(res);}
  if(!["/api/workbench","/api/agents","/api/import-excel","/api/excel-template","/api/case-ledger","/api/gmail-oauth"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
  const chunks=[];req.on("data",c=>chunks.push(c));req.on("end",async()=>{
   let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8")||"{}");}catch{res.writeHead(400);return res.end("Bad JSON");}
@@ -203,6 +203,19 @@ async function action(page,code,reason){
   await page.locator('#case360Detail [data-case360-tab="knowledge"]').click();
   assert.match(await page.locator("#case360Detail").innerText(),/DE-BETA-1/);
   assert.match(await page.locator("#case360Detail").innerText(),/Required evidence under this rule/);
+  await page.waitForFunction(()=>document.querySelector("#case360Detail")?.textContent.includes("55 A5 work definitions"));
+  assert.equal(await page.locator("#case360Detail .v4-task").count(),6,"VD-01 definitions should render as six work items");
+  assert.match(await page.locator("#case360Detail").innerText(),/36 rules · 24 exceptions/);
+  await page.locator('#v4StageSelect').selectOption("VD-09");
+  assert.match(await page.locator("#case360Detail").innerText(),/VD-09.06/);
+  assert.match(await page.locator("#case360Detail").innerText(),/NOT executable in this MVP/);
+  await page.locator('#v4StageSelect').selectOption("VD-02");
+  assert.match(await page.locator("#case360Detail").innerText(),/VD-02.01/);
+  await page.locator("#v4Query").fill("IMEI");
+  await page.locator('[data-action="SEARCH_V4"]').click();
+  assert.match(await page.locator("#case360Detail").innerText(),/matching definitions across all stages/);
+  outcomes.push({scenario:"FULL_V4_REFERENCE_55_A5_36_RULES_24_EXCEPTIONS_AND_AP_SCOPE",status:"PASS"});
+
   await page.locator('#case360Detail [data-case360-tab="communication"]').click();
   await page.waitForFunction(()=>document.querySelector("#case360Detail")?.textContent.includes("Synthetic vendor clarification"));
   assert.match(await page.locator("#case360Detail").innerText(),/Case communication history/);
