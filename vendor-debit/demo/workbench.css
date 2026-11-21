@@ -277,3 +277,6 @@ body{background:var(--vd-bg)}
 .email-compose .email-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .thread-message .email-body{white-space:pre-wrap;color:#334155;line-height:1.6;max-height:260px;overflow-y:auto}
 @media(max-width:720px){.posting-checklist,.email-compose .email-fields{grid-template-columns:1fr}.posting-review{padding:12px}}
+
+/* Role-gated navigation visibility; demo personas are not production identity. */
+.main-nav [hidden]{display:none!important}
