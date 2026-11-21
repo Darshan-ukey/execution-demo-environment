@@ -52,3 +52,10 @@ Lifecycle: save canonical synthetic case checkpoint → review posting packet (c
 Email drafts, human approvals, final provider status, and indexed inbound messages are displayed in Case 360°. Without an authenticated ledger and configured Gmail mailbox, those controls show a non-operational/unavailable state rather than claiming email was sent.
 
 **Security boundary:** The UI persona selector is for a synthetic multi-role demonstration only. Real named identity, production RBAC and 200-user concurrency certification must be delivered separately and are not established by test credentials or browser navigation.
+
+
+### Governed V4 process reference
+
+The complete structured work-definition library from the user-provided V4 HTML has now been extracted into `vendor-debit/knowledge/v4-process-reference.json`. It preserves **9 stages / 55 A5 work definitions / 36 rules / 24 exceptions**, variants, exceptions, workshop questions and original source relationships. The reference is **not executable, not an approved Ingram SOP, and not a replacement for the deterministic runtime**.
+
+For privacy, `scripts/build.cjs` **does not publish** this JSON in the unauthenticated static folder. The authenticated read-only `GET /api/knowledge?view=v4` (header `x-demo-operator-token`) serves it to Case 360° → **Rules & SOP** when the shared demo ledger is connected. The UI provides stage browsing and searchable A5 decisions, rules, evidence, controls and provenance. VD-09 settlement and AP reconciliation are labeled **reference only**, excluded from execution in the MVP. Do not enable public static copies of the whole reference.
