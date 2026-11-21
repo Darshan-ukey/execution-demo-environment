@@ -96,7 +96,7 @@ function updateRoleNav(){
  const email=document.querySelector('.main-nav a[href="/vendor-debit/demo/communications.html"]');
  if(email)email.hidden=!["admin","supervisor"].includes(state.role);
  const mobile=document.getElementById("mobileNav");
- if(mobile)for(const option of mobile.options){option.disabled=!option.value.startsWith("/")&&!allowed.includes(option.value);}
+ if(mobile)for(const option of mobile.options){const urlRoles={"/admin/models.html":["admin"],"/vendor-debit/demo/agent-workforce.html":["admin","supervisor"],"/vendor-debit/demo/communications.html":["admin","supervisor"]};option.disabled=option.value.startsWith("/")?!urlRoles[option.value]?.includes(state.role):!allowed.includes(option.value);}
  if(!allowed.includes(state.page)){state.page=roleLanding(state.role);state.tab="overview";}
 }
 function setHeading(){const names={command:"Operations command center",operations:"Debit Operations",disputes:"Dispute Resolution",case360:"Case 360°",exceptions:"Exception work",twin:"Process digital twin",outputs:"AP outputs",productivity:"Productivity lab",manager:"Manager insights",platform:"Platform health",agents:"Multi-agent directory"};$("#viewHeading").textContent=names[state.page];const mobile=document.getElementById("mobileNav");if(mobile&&[...mobile.options].some(o=>o.value===state.page))mobile.value=state.page;document.querySelectorAll("[data-nav]").forEach(el=>{el.classList.toggle("active",el.dataset.nav===state.page);el.setAttribute("aria-current",el.dataset.nav===state.page?"page":"false");});$("#sideExceptionCount").textContent=all().filter(hasException).length;}
