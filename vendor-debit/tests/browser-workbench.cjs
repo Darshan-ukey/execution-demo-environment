@@ -21,9 +21,9 @@ const server=http.createServer((req,res)=>{
   try{
    if(pathname==="/api/case-ledger"){
     const reply=(status,v)=>{res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));};
-    if(req.headers["x-demo-operator-token"]!=="SYNTHETIC_BROWSER_TEST_ONLY")return reply(401,{error:"DEMO_ACCESS_REQUIRED"});
+    if(!["SYNTHETIC_BROWSER_TEST_ONLY","SYNTHETIC_MANAGER_ROLE_TOKEN"].includes(req.headers["x-demo-operator-token"]))return reply(401,{error:"DEMO_ACCESS_REQUIRED"});
     if(req.method==="GET"&&url.searchParams.get("view")==="agent-feedback")return reply(200,{source:"BROWSER_TEST_FIXTURE",items:qualityFeedback.map(x=>({agent_id:x.agentId,category:x.category,count:1})),qualityScoreCalculated:false});
-    if(req.method==="GET"&&url.searchParams.get("view")==="identity")return reply(200,{role:"demo_legacy",actor:"Authorized Demo Operator",mode:"legacy",namedIdentity:false,permissions:["read","ingest","replay","task","agent","feedback","posting"]});
+    if(req.method==="GET"&&url.searchParams.get("view")==="identity")return reply(200,req.headers["x-demo-operator-token"]==="SYNTHETIC_MANAGER_ROLE_TOKEN"?{role:"manager",actor:"Demo manager account",mode:"role_tokens",namedIdentity:false,permissions:["read"]}:{role:"demo_legacy",actor:"Authorized Demo Operator",mode:"legacy",namedIdentity:false,permissions:["read","ingest","replay","task","agent","feedback","posting"]});
     if(req.method==="GET"&&url.searchParams.get("view")==="worklist")return reply(200,{tasks:[{caseId:"LIVE-CASE-001",taskId:"TASK-REMOTE-1",owner:"APAC Processor",state:"WAITING_HUMAN",agentId:"evidence"}],source:"PERSISTED_SYNTHETIC_TEST_TASKS"});
     if(req.method==="GET"&&url.searchParams.get("view")==="search")return reply(200,{cases:url.searchParams.get("term")==="po-remote"?[{case_id:"LIVE-CASE-001",vendor:"Test remote vendor"}]:[]});
     if(req.method==="GET"&&url.searchParams.get("view")==="twin")return reply(200,{case:{case_id:url.searchParams.get("caseId")},events:[{eventId:1,type:"INGEST",actor:"SYNTHETIC_TEST"}],taskSnapshot:{stage:"HITL"},attachments:[],outbound:[]});
@@ -355,6 +355,20 @@ async function action(page,code,reason){
   try{await page.waitForFunction(()=>document.querySelector("#caseDetail")?.textContent.includes("DEMO-EXCEL-01"),{timeout:10000});}catch(e){console.error("EXCEL_IMPORT_DIAGNOSTICS",JSON.stringify({toast:await page.locator("#toast").innerText(),caseText:(await page.locator("#caseDetail").innerText()).slice(0,700),pageErrors:errors}));throw e;}
   assert.match(await page.locator("#caseDetail").innerText(),/Awaiting vendor/);
   await screenshot(page,"workbench-excel-intake");outcomes.push({scenario:"XLSX_TEMPLATE_TO_CANONICAL_CASE",status:"PASS"});
+  // Server-returned role is authoritative even when the browser initially shows Operator.
+  const rolePage=await browser.newPage({viewport:{width:1280,height:900}});
+  rolePage.on("dialog",dialog=>dialog.accept("SYNTHETIC_MANAGER_ROLE_TOKEN"));
+  try{
+   await rolePage.goto(origin+"/");await rolePage.getByRole("heading",{name:"Vendor debit operations"}).waitFor();
+   await rolePage.locator('[data-action="CONNECT_SHARED_LEDGER"]').click();
+   await rolePage.getByRole("heading",{name:"Manager performance overview"}).waitFor();
+   assert.equal(await rolePage.locator("#demoRole").isDisabled(),true);
+   assert.equal(await rolePage.locator('.main-nav [data-nav="operations"]').isVisible(),false);
+   assert.equal(await rolePage.locator('.main-nav [data-nav="manager"]').isVisible(),true);
+   assert.equal(await rolePage.locator("#mobileNav option[value='operations']").isDisabled(),true);
+   await screenshot(rolePage,"workbench-manager-locked-role");
+   outcomes.push({scenario:"SERVER_ASSIGNED_MANAGER_ROLE_AND_RESTRICTED_NAVIGATION",status:"PASS"});
+  }finally{await rolePage.close();}
   // Responsive access: no horizontal overflow and the case action area remains usable.
   const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});
   const mobileErrors=[];mobile.on("pageerror",e=>mobileErrors.push(e.message));
