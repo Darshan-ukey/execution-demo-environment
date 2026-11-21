@@ -33,3 +33,22 @@ As of 2026-11-19, **no Vendor Debit agentic prototype, runtime, integrations, te
 - **Atlas compatibility (later)**: readiness levels, tool-specific profiles, evidence and mock handoff.
 
 See PROJECT-NOTES.md, CHECKLIST.md, DECISIONS.md, ROADMAP.md and SITE-VALIDATION.md.
+
+
+## Human-controlled mock posting and case-native email (feature PR #16)
+
+The frozen MVP policy requires a human reviewer for every financial posting. Nonfinancial debit validation and preparation may remain automated. Actual ERP, AP, payment, and bank posting are **not** integrated.
+
+Configure the following **server-side only** environment variables before activating the shared demo workflow:
+
+- `DATABASE_URL`, `DEMO_OPERATOR_TOKEN`, optional `VD_WORKSPACE_ID`: existing protected PostgreSQL case ledger, with `db/001_unified_case_ledger.sql` applied.
+- `VD_FINANCE_REVIEWER_TOKEN`: **new independent secret**, separate from the operator token. Required to authorize any mock ERP posting. Never set it equal to `DEMO_OPERATOR_TOKEN`; never place it in client bundles.
+- `VD_FINANCE_REVIEWER_LABEL`: descriptive synthetic reviewer identity for audit, e.g. a configured demo role label. This is **not named-user SSO/RBAC**.
+- `VD_EMAIL_REVIEWER_LABEL` and `VD_DEMO_FEEDBACK_ACTOR`: optional server-asserted labels for email review and AI quality feedback.
+- Existing `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GMAIL_ALLOWED_MAILBOX`, `GMAIL_OAUTH_REDIRECT_URI`, `GMAIL_TOKEN_ENCRYPTION_KEY`, `GMAIL_OUTBOUND_ENABLED`: required for **real** Gmail draft send/receive. Google OAuth consent is still a required external setup step. Keep outbound disabled until testing and approval.
+
+Lifecycle: save canonical synthetic case checkpoint → review posting packet (case/version/money/rule/evidence) → reviewer presents independent token and records rationale → ledger stores `MOCK_POSTING_AUTHORIZED` → explicit second user action → ledger stores idempotent `MOCK_POSTING_CONFIRMED`. The latter is **only** a simulated adapter confirmation; no external financial system is called. Changed case revision invalidates any prior authorization.
+
+Email drafts, human approvals, final provider status, and indexed inbound messages are displayed in Case 360°. Without an authenticated ledger and configured Gmail mailbox, those controls show a non-operational/unavailable state rather than claiming email was sent.
+
+**Security boundary:** The UI persona selector is for a synthetic multi-role demonstration only. Real named identity, production RBAC and 200-user concurrency certification must be delivered separately and are not established by test credentials or browser navigation.
