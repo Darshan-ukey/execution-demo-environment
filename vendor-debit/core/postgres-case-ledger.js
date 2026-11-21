@@ -199,6 +199,28 @@ class PostgresCaseLedger{
     source:"LIVE_POSTGRES_CASE_EVENT_JOURNAL"};
  }
 
+
+ /** Governed, source-attributed correction signal for agent-quality assessment. */
+ async recordAgentFeedback({caseId,agentId,category,reason,reviewer="Authorized Demo Operator",eventKey}={}){
+  if(!/^[A-Za-z0-9_-]{2,200}$/.test(String(caseId||"")))throw Error("INVALID_FEEDBACK_CASE");
+  if(!/^[a-z][a-z0-9_]{2,65}$/.test(String(agentId||"")))throw Error("INVALID_FEEDBACK_AGENT");
+  if(!["MODEL_ERROR","SOURCE_EVIDENCE","RULE_AMBIGUITY","DISCRETIONARY_EDIT"].includes(category))throw Error("INVALID_FEEDBACK_CATEGORY");
+  if(typeof reason!=="string"||reason.trim().length<12||reason.length>800)throw Error("INVALID_FEEDBACK_REASON");
+  if(!/^[A-Za-z0-9_-]{12,100}$/.test(String(eventKey||"")))throw Error("INVALID_FEEDBACK_EVENT_KEY");
+  return this._tx(async db=>{
+   const exists=await db.query("SELECT 1 FROM vd_cases WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
+   if(!exists.rowCount)throw Error("UNKNOWN_CASE");
+   const key="FEEDBACK:"+eventKey;
+   const found=await db.query("SELECT payload FROM vd_events WHERE workspace_id=$1 AND event_key=$2",[this.workspace,key]);
+   if(found.rowCount)return {caseId,eventKey,recorded:true,idempotent:true,category};
+   await db.query("INSERT INTO vd_events(workspace_id,case_id,type,actor,event_key,payload) VALUES($1,$2,'AGENT_FEEDBACK_RECORDED',$3,$4,$5::jsonb)",[this.workspace,caseId,reviewer,key,JSON.stringify({agentId,category,reason:reason.trim(),financialEffect:false})]);
+   return {caseId,eventKey,recorded:true,idempotent:false,category};
+  });
+ }
+ async agentFeedbackSummary(){
+  const q=await this.pool.query("SELECT payload->>'agentId' AS agent_id,payload->>'category' AS category,count(*)::int AS count FROM vd_events WHERE workspace_id=$1 AND type='AGENT_FEEDBACK_RECORDED' GROUP BY 1,2 ORDER BY 1,2",[this.workspace]);
+  return {source:"PERSISTED_HUMAN_FEEDBACK_EVENTS",items:q.rows,observationsOnly:true,qualityScoreCalculated:false};
+ }
  /** Serial, durable, revision-bound human authorization; never connects to an ERP. */
  async mockPostingStatus(caseId){
   if(!/^[A-Za-z0-9_-]{2,200}$/.test(String(caseId||"")))throw Error("INVALID_CASE_ID");
