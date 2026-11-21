@@ -46,10 +46,10 @@ if(v4.metadata?.referenceOnly!==true||v4.metadata?.notExecutable!==true||
  !Array.isArray(v4.exceptions)||v4.exceptions.length!==24||
  new Set(v4.tasks.map(t=>t.id)).size!==55||
  v4.tasks.some(t=>!v4.stages.some(s=>s.id===t.stage)))throw Error("V4_REFERENCE_INTEGRITY_FAILED");
-const knowledgeDir=path.join(output,"vendor-debit/knowledge");
-fs.mkdirSync(knowledgeDir,{recursive:true});
-fs.copyFileSync(v4Path,path.join(knowledgeDir,"v4-process-reference.json"));
-console.log("V4 REFERENCE PASS: 9 stages, 55 work definitions, 36 rules, 24 exceptions; reference only");
+// Fail closed: never publish complete process knowledge to an unauthenticated static path.
+const publicKnowledgePath=path.join(output,"vendor-debit/knowledge/v4-process-reference.json");
+if(fs.existsSync(publicKnowledgePath))fs.rmSync(publicKnowledgePath,{force:true});
+console.log("V4 REFERENCE PASS: 9 stages, 55 work definitions, 36 rules, 24 exceptions; authenticated API only");
 if(staticAssetCount<11)throw Error("STATIC_ASSET_COPY_INCOMPLETE:"+staticAssetCount);
 for(const file of ["vendor-debit/demo/workbench.html","vendor-debit/demo/workbench.js","vendor-debit/demo/workbench.css","vendor-debit/demo/communications.html","vendor-debit/demo/agent-workforce.html"]){
  if(!fs.existsSync(path.join(output,file)))throw Error("MISSING_STATIC_ASSET:"+file);
