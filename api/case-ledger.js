@@ -4,6 +4,7 @@
 const crypto=require("node:crypto");
 const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
 const {tokenEquals}=require("../vendor-debit/core/posting-review");
+const access=require("../vendor-debit/core/demo-role-access");
 let pool;
 function database(env=process.env){
  if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CONFIGURED");
@@ -20,7 +21,7 @@ function createHandler({env=process.env,storeFactory=database}={}){
  return async function handler(req,res){
   res.setHeader("Cache-Control","no-store");
   res.setHeader("X-Content-Type-Options","nosniff");
-  if(!env.DATABASE_URL||!env.DEMO_OPERATOR_TOKEN)return res.status(503).json({error:"PERSISTENCE_NOT_CONFIGURED",persistence:"DISABLED"});
+  if(!env.DATABASE_URL||!(env.VD_ACCESS_MODE==="role_tokens"||env.DEMO_OPERATOR_TOKEN))return res.status(503).json({error:"PERSISTENCE_NOT_CONFIGURED",persistence:"DISABLED"});
   if(req.method==="GET"&&(req.query?.health==="1"||req.url?.includes("health=1"))){
    const verify=req.query?.verify==="1"||/(?:[?&])verify=1(?:&|$)/.test(req.url||"");
    if(!verify)return res.status(200).json({available:true,persistence:"POSTGRES",verified:false,authenticated:false});
@@ -33,10 +34,15 @@ function createHandler({env=process.env,storeFactory=database}={}){
     return res.status(503).json({available:false,persistence:"POSTGRES",verified:false,error:"DATABASE_HEALTH_FAILED"});
    }
   }
-  if(!authorized(req,env.DEMO_OPERATOR_TOKEN))return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
+  const principal=access.principal(req,env);
+  if(!principal)return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
+  const allowed=operation=>access.permitted(principal,operation);
+  const denied=()=>res.status(403).json({error:"ROLE_PERMISSION_DENIED"});
   try{
    const store=storeFactory(env),body=req.body||{},q=req.query||{};
    if(req.method==="GET"){
+    if(!allowed("read"))return denied();
+    if(q.view==="identity")return res.status(200).json({role:principal.role,actor:principal.actor,mode:principal.mode,namedIdentity:false,permissions:["read","ingest","replay","task","agent","feedback","posting"].filter(allowed)});
     if(q.view==="twin"){
      if(!q.caseId)return res.status(422).json({error:"CASE_ID_REQUIRED"});
      return res.status(200).json(await store.caseTwin(String(q.caseId),{cursor:Number(q.cursor)||0,limit:Number(q.limit)||100}));
@@ -66,17 +72,21 @@ function createHandler({env=process.env,storeFactory=database}={}){
    if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
    if(JSON.stringify(body).length>260000)return res.status(413).json({error:"REQUEST_TOO_LARGE",hint:"Send subsequent messages in separate batches"});
    if(body.type==="AUTHORIZE_POSTING"){
+    if(!allowed("posting"))return denied();
     if(!env.VD_FINANCE_REVIEWER_TOKEN||env.VD_FINANCE_REVIEWER_TOKEN===env.DEMO_OPERATOR_TOKEN)return res.status(503).json({error:"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED"});
     if(!tokenEquals(req.headers?.["x-demo-finance-token"],env.VD_FINANCE_REVIEWER_TOKEN))return res.status(403).json({error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
     return res.status(200).json(await store.authorizeMockPosting({caseId:body.caseId,expectedRevision:body.expectedRevision,reason:body.reason,reviewer:env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"}));
    }
    if(body.type==="AGENT_FEEDBACK"){
-    return res.status(200).json(await store.recordAgentFeedback({caseId:body.caseId,agentId:body.agentId,category:body.category,reason:body.reason,eventKey:body.eventKey,reviewer:env.VD_DEMO_FEEDBACK_ACTOR||"Authorized Demo Operator"}));
+    if(!allowed("feedback"))return denied();
+    return res.status(200).json(await store.recordAgentFeedback({caseId:body.caseId,agentId:body.agentId,category:body.category,reason:body.reason,eventKey:body.eventKey,reviewer:principal.mode==="legacy"?(env.VD_DEMO_FEEDBACK_ACTOR||"Authorized Demo Operator"):principal.actor}));
    }
    if(body.type==="COMMIT_MOCK_POSTING"){
-    return res.status(200).json(await store.commitMockPosting({caseId:body.caseId,expectedRevision:body.expectedRevision,actor:"Authorized Demo Operator"}));
+    if(!allowed("posting"))return denied();
+    return res.status(200).json(await store.commitMockPosting({caseId:body.caseId,expectedRevision:body.expectedRevision,actor:principal.actor}));
    }
    if(body.type==="INGEST"){
+    if(!allowed("ingest"))return denied();
     const messages=body.message?[body.message]:body.messages;
     if(!Array.isArray(messages)||!messages.length||messages.length>20)return res.status(422).json({error:"INVALID_REQUEST_BATCH",hint:"Batch limit is per request, not a lifetime email cap"});
     const results=[];
@@ -84,15 +94,18 @@ function createHandler({env=process.env,storeFactory=database}={}){
     return res.status(200).json({results,processed:results.length,persistence:"POSTGRES"});
    }
    if(body.type==="SYNTHETIC_REPLAY"){
+    if(!allowed("replay"))return denied();
     return res.status(200).json(await store.persistSyntheticReplay({key:body.key,actions:body.actions||[],expectedRevision:body.expectedRevision??0}));
    }
    if(body.type==="RUN_AGENT"){
+    if(!allowed("agent"))return denied();
     const coord=require("../vendor-debit/core/durable-agent-coordinator");
     const gateway=require("./agents");
     const safeInvoke=env.AI_ENABLED==="true"?(agent,input)=>gateway.invoke(agent,input,{env}):async()=>({mode:"DETERMINISTIC_FALLBACK",reason:"AI_DISABLED",appliedActions:[]});
     return res.status(200).json(await coord.run({caseId:body.caseId,agentId:body.agentId,runKey:body.runKey},{ledger:store,invoke:safeInvoke}));
    }
    if(body.type==="TASK"){
+    if(!allowed("task"))return denied();
     if(!body.caseId||!body.event)return res.status(422).json({error:"INVALID_TASK_REQUEST"});
     return res.status(200).json(await store.executeTask(body.caseId,body.event));
    }
