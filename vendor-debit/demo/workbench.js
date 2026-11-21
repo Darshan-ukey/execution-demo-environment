@@ -27,6 +27,14 @@ async function loadSharedCases(){
  const entries=Array.isArray(data.items)?data.items:[],versions={},saved={};
  for(const item of entries){if(typeof item.key!=="string"||!state.cases[item.key]||state.cases[item.key].id!==item.caseId)continue;versions[item.key]=Number(item.replayRevision)||0;saved[item.key]=item;}
  state.savedCases=saved;state.savedRevisions=versions;
+ for(const item of entries){
+  if(!saved[item.key])continue;
+  const replay=await request("/api/case-ledger?view=replay&caseId="+encodeURIComponent(item.caseId),{headers:ledgerHeaders()});
+  if(replay.key!==item.key||!Array.isArray(replay.actions))throw Error("REPLAY_HISTORY_CONFLICT");
+  const refreshed=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:item.key,actions:replay.actions})});
+  state.actions[item.key]=replay.actions;state.cases[item.key]=refreshed;state.savedRevisions[item.key]=Number(replay.replayRevision);state.savedCases[item.key]=replay;
+  delete state.linkedMessages[refreshed.id];delete state.linkedOutputs[refreshed.id];delete state.linkedPosting[refreshed.id];
+ }
  return entries.length;
 }
 async function connectSharedLedger(){
@@ -328,7 +336,7 @@ function renderPlatform(){
 
 function renderOperations(){
  const sub=state.page==="exceptions"?"Only cases with a recorded exception, active dispute or escalation are shown.":"Operate synthetic vendor debit cases from source intake to AP-ready handover.";
- root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="CONNECT_SHARED_LEDGER">'+(state.ledgerToken?"● Shared ledger connected":"Connect shared ledger")+'</button><button class="outline" data-action="IMPORT_EXCEL">+ Import Excel</button><a class="outline" href="/api/excel-template" download="vendor-debit-intake-template.xlsx">Excel template</a><button class="outline" data-action="IMPORT_JSON">Import JSON</button><button class="subtle" data-action="RESET_ALL">Reset session</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
+ root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="CONNECT_SHARED_LEDGER">'+(state.ledgerToken?"● Shared ledger connected":"Connect shared ledger")+'</button><button class="outline" data-action="SYNC_SHARED" '+(state.ledgerToken?"":"disabled")+'>Refresh shared cases</button><button class="outline" data-action="IMPORT_EXCEL">+ Import Excel</button><a class="outline" href="/api/excel-template" download="vendor-debit-intake-template.xlsx">Excel template</a><button class="outline" data-action="IMPORT_JSON">Import JSON</button><button class="subtle" data-action="RESET_ALL">Reset session</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
 }
 function renderCommand(){
  const cs=all(),needs=cs.filter(c=>c.hasHumanTask),exceptions=cs.filter(hasException),ap=cs.filter(c=>c.states?.ap==="HANDED_OVER");
@@ -473,7 +481,11 @@ async function submitModal(event){
  if(rationale&&rationale.length<6)throw Error("Provide a meaningful rationale.");
  const prior=state.actions[c.key]||[],actions=[...prior,action];
  const next=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:c.key,actions,batch:state.batches[c.key]})});
- state.actions[c.key]=actions;state.cases[c.key]=next;delete state.agentResults[c.key];state.eventIndex=null;state.forecast=null;closeModal();render();notice("Synthetic event executed and case twin updated.");
+ if(state.ledgerToken&&c.key!=="CUSTOM"){
+  const stored=await request("/api/case-ledger",{method:"POST",headers:ledgerHeaders(),body:JSON.stringify({type:"SYNTHETIC_REPLAY",key:c.key,actions,expectedRevision:state.savedRevisions[c.key]||0})});
+  state.savedRevisions[c.key]=Number(stored.replayRevision);state.savedCases[c.key]={caseId:c.id,key:c.key,replayRevision:Number(stored.replayRevision)};
+ }
+ state.actions[c.key]=actions;state.cases[c.key]=next;delete state.agentResults[c.key];delete state.linkedMessages[c.id];delete state.linkedOutputs[c.id];delete state.linkedPosting[c.id];state.eventIndex=null;state.forecast=null;closeModal();render();notice(state.ledgerToken?"Case action committed to shared ledger.":"Synthetic event executed and case twin updated.");
 }
 function downloadAP(c){
  if(!c.apPacket){notice("AP-ready output not available.",true);return;}
@@ -529,9 +541,11 @@ async function handleAction(code){
  const c=getCase();
  if(["ACCEPT","REJECT","PARTIAL","SUP_APPROVE","SUP_REJECT","ADD_CONFIRMATION","RECONCILE_IMEI","FIX_AGREEMENT","REASSIGN","RESET_ALL"].includes(code)){openModal(code);return;}
  if(code==="RESET_CASE"){
+  if(state.ledgerToken)throw Error("Shared ledger is append-only. Refresh or restore a persisted case rather than resetting its history.");
   const next=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:c.key,batch:state.batches[c.key],actions:[]})});state.actions[c.key]=[];state.cases[c.key]=next;delete state.agentResults[c.key];state.eventIndex=null;render();notice("Case reset to the synthetic starting state.");return;
  }
  if(code==="CONNECT_SHARED_LEDGER"){await connectSharedLedger();return;}
+ if(code==="SYNC_SHARED"){if(!state.ledgerToken)throw Error("Connect case ledger first.");const count=await loadSharedCases();render();notice("Refreshed "+count+" shared case checkpoint(s).");return;}
  if(code==="SAVE_SHARED_CASE"){await saveSharedCase(c);return;}
  if(code==="RESTORE_SHARED_CASE"){await restoreSharedCase(c);return;}
  if(code==="EXPORT_AP"){downloadAP(c);return;}
