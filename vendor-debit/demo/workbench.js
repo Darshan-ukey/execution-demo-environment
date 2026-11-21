@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteCase:null};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:""};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -308,6 +308,35 @@ async function emailAction(mode,id){
  }
 }
 
+
+async function loadV4Knowledge(){
+ if(state.v4Reference||state.v4Loading)return;
+ state.v4Loading=true;state.v4Error=null;
+ try{
+  const reference=await request("/vendor-debit/knowledge/v4-process-reference.json");
+  if(reference.metadata?.referenceOnly!==true||reference.metadata?.notExecutable!==true||
+     !Array.isArray(reference.stages)||reference.stages.length!==9||
+     !Array.isArray(reference.tasks)||reference.tasks.length!==55||
+     !Array.isArray(reference.rules)||reference.rules.length!==36||
+     !Array.isArray(reference.exceptions)||reference.exceptions.length!==24)throw Error("V4 reference schema or counts invalid");
+  const ids=new Set(reference.tasks.map(t=>t.id)),stages=new Set(reference.stages.map(st=>st.id));
+  if(ids.size!==55||reference.tasks.some(t=>!stages.has(t.stage)))throw Error("V4 reference relations invalid");
+  state.v4Reference=reference;
+ }catch(e){state.v4Error=e.message;}
+ finally{state.v4Loading=false;if(state.page==="case360"&&state.case360Tab==="knowledge")renderCase360();}
+}
+function v4KnowledgePanel(){
+ const ref=state.v4Reference;
+ if(!ref)return '<section class="v4-reference"><h3>V4 reference knowledge</h3><p class="muted tiny">'+esc(state.v4Loading?"Loading source-verified definitions…":state.v4Error?"Unavailable: "+state.v4Error:"Open the Rules & SOP tab to load the reference")+'</p></section>';
+ const q=state.v4Query.toLowerCase().trim();
+ const stages=ref.stages,all=ref.tasks,filtered=all.filter(t=>(!q&&t.stage===state.v4Stage)||(q&&[t.id,t.title,t.decision,t.rule,t.evidence,t.exception,t.stageTitle].some(v=>String(v||"").toLowerCase().includes(q))));
+ const stage=stages.find(x=>x.id===state.v4Stage)||stages[0],outside=stage.id==="VD-09";
+ const tasks=filtered.map(t=>'<details class="v4-task"><summary><span class="v4-task-id">'+esc(t.id)+'</span><strong>'+esc(t.title)+'</strong></summary><div class="v4-task-body"><div><b>Key decision</b><p>'+esc(t.decision||"Not supplied")+'</p></div><div><b>Governing rule (proposed)</b><p>'+esc(t.rule||"Not supplied")+'</p></div><div><b>Required evidence</b><p>'+esc(t.evidence||"Not supplied")+'</p></div><div><b>Owner / executor (proposed)</b><p>'+esc(t.actor||t.executor||"Not verified")+'</p></div><div><b>Exception / control</b><p>'+esc(t.exception||"—")+' · '+esc(t.control||"")+'</p></div><div><b>Source and confidence</b><p>'+esc((t.sources||[]).join(", "))+' · '+esc(t.confidence||"Unverified")+'</p></div></div></details>').join("");
+ const rules=ref.rules.map(x=>'<div class="v4-rule"><strong>'+esc(x.id+" · "+x.name)+'</strong><p>'+esc(x.logic||"")+'</p><small>'+esc(x.failure||"")+'</small></div>').join("");
+ const exceptions=ref.exceptions.map(x=>'<div class="v4-rule"><strong>'+esc(x.id+" · "+x.title)+'</strong><p>'+esc(x.trigger||"")+'</p><small>Recovery: '+esc(x.recovery||"")+'</small></div>').join("");
+ return '<section class="v4-reference" aria-label="V4 process intelligence reference"><div class="v4-heading"><div><h3>V4 process intelligence — original reference</h3><p class="muted tiny">9 stages · 55 A5 work definitions · 36 rules · 24 exceptions. Copied from the owner-provided V4 knowledge object with provenance retained.</p></div><span class="status-chip wait">Proposed / not company-validated</span></div><p class="muted tiny">This library is informational. It does not override executable case rules, create tasks, authorize money movements, or assert that Ingram has validated these procedures.</p><div class="v4-toolbar"><label>Stage<select id="v4StageSelect" aria-label="Browse V4 process stage">'+stages.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===state.v4Stage?"selected":"")+'>'+esc(x.id+" · "+x.title)+'</option>').join("")+'</select></label><label>Search all 55 definitions<input id="v4Query" type="search" placeholder="Task ID, IMEI, evidence, rule…" value="'+esc(state.v4Query)+'"></label><button class="outline mini" data-action="SEARCH_V4">Find work</button></div>'+(outside?'<p class="v4-out-of-scope"><strong>AP boundary:</strong> VD-09 describes settlement and reconciliation in the V4 reference. It is a downstream handoff/knowledge topic and is NOT executable in this MVP.</p>':'')+(q?'<p class="muted tiny">'+filtered.length+' matching definitions across all stages</p>':'<p class="muted tiny">'+esc(stage.id+" · "+stage.title)+" — "+filtered.length+' work definitions</p>')+'<div class="v4-task-list">'+(tasks||'<div class="empty-state">No definitions match this search.</div>')+'</div><div class="v4-reference-collections"><details><summary>Source rules ('+ref.rules.length+')</summary><div class="v4-rule-list">'+rules+'</div></details><details><summary>Exception recovery ('+ref.exceptions.length+')</summary><div class="v4-rule-list">'+exceptions+'</div></details></div><p class="muted tiny">Source attribution: '+esc(ref.metadata.source||"V4 original")+'. APQC and SCOR references are authored crosswalks, not source-native operating instructions.</p></section>';
+}
+
 function case360Body(c){
  if(!c)return '<div class="card empty-state">Choose a case to inspect its complete lifecycle.</div>';
  const tabs=[["timeline","Lifecycle"],["evidence","Evidence"],["communication","Communications"],["outputs","Posting & outputs"],["knowledge","Rules & SOP"],["audit","Audit & replay"]];
@@ -334,7 +363,7 @@ function case360Body(c){
   const rule=c.ruleContext,required=rule?.requiredEvidence||[],observed=new Set((c.documents||[]).filter(d=>d.present).map(d=>d.type));
   const docs=required.map(type=>'<div class="detail-pair"><span>'+esc(type)+'</span><strong>'+esc(observed.has(type)?"Available in case":"Missing / not verified")+'</strong></div>').join("");
   const steps=(c.stages||[]).map((st,i)=>'<li><span class="micro">'+esc(st.id||"Step "+(i+1))+'</span><strong>'+esc(st.name||"Stage")+'</strong><p>'+esc(st.note||"")+'</p><span class="status-chip muted">'+esc(st.status||"UNKNOWN")+'</span></li>').join("");
-  body='<section class="case360-section"><h2>Process knowledge & current governing controls</h2><p class="muted tiny">Source: executable synthetic rule catalog and recorded workflow projection. This is not a replacement for the full V4 A5 reference or approved OEM procedures.</p><div class="posting-checklist"><div><span>Applicable rule</span><strong>'+esc(rule?.id||"No rule resolved — source hold")+'</strong></div><div><span>Country/vendor agreement</span><strong>'+esc(c.country+" / "+c.vendor+" / "+(c.agreement||"Unresolved"))+'</strong></div><div><span>Effective dates</span><strong>'+esc(rule?(rule.effectiveFrom+" → "+rule.effectiveTo):"Unresolved")+'</strong></div><div><span>Review threshold (illustrative)</span><strong>'+esc(rule?String(rule.threshold)+" rule-currency units":"Not identified")+'</strong></div></div><h3>Required evidence under this rule</h3>'+(docs||'<p class="muted tiny">Rule cannot be resolved until agreement and source conditions are valid.</p>')+'<h3>Lifecycle stages and branch control</h3><ol class="sop-stages">'+steps+'</ol><p class="muted tiny">When an IMEI mismatch, missing evidence or repeated vendor rejection occurs, the case must hold or escalate according to the deterministic runtime. Finance execution always requires a separate human approval. Original V4 A5 knowledge remains a referenced source, not copied or invented here.</p></section>';
+  body='<section class="case360-section"><h2>Process knowledge & current governing controls</h2><p class="muted tiny">Source: executable synthetic rule catalog and recorded workflow projection. This is not a replacement for the full V4 A5 reference or approved OEM procedures.</p><div class="posting-checklist"><div><span>Applicable rule</span><strong>'+esc(rule?.id||"No rule resolved — source hold")+'</strong></div><div><span>Country/vendor agreement</span><strong>'+esc(c.country+" / "+c.vendor+" / "+(c.agreement||"Unresolved"))+'</strong></div><div><span>Effective dates</span><strong>'+esc(rule?(rule.effectiveFrom+" → "+rule.effectiveTo):"Unresolved")+'</strong></div><div><span>Review threshold (illustrative)</span><strong>'+esc(rule?String(rule.threshold)+" rule-currency units":"Not identified")+'</strong></div></div><h3>Required evidence under this rule</h3>'+(docs||'<p class="muted tiny">Rule cannot be resolved until agreement and source conditions are valid.</p>')+'<h3>Lifecycle stages and branch control</h3><ol class="sop-stages">'+steps+'</ol><p class="muted tiny">When an IMEI mismatch, missing evidence or repeated vendor rejection occurs, the case must hold or escalate according to the deterministic runtime. Finance execution always requires a separate human approval. Original V4 is stored as read-only reference data with source provenance and does not define executable case state.</p>'+v4KnowledgePanel()+'</section>';
  }
  else body=caseAudit(c);
  return '<section class="card detail-card case360-card" id="case360Detail"><div class="case-header"><div class="case-header-top"><div><div class="micro">CANONICAL CASE · '+esc(c.region+' / '+c.country)+'</div><div class="case-header-title"><h2>'+esc(c.id)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.vendor+' · '+c.type.replace(/_/g," ")+' · '+c.source)+'</p></div></div><div class="case-summary">'+[["Claim",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Current owner",c.owner]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+lifecycleSummary(c)+'<div class="detail-tabs" role="tablist" aria-label="Case 360 lifecycle information">'+tabs.map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.case360Tab===k?"true":"false")+'" class="tab-button '+(state.case360Tab===k?"active":"")+'" data-case360-tab="'+k+'">'+label+'</button>').join("")+'</div>'+body+'</section>';
@@ -375,6 +404,7 @@ function remoteCase360(){
 function renderCase360(){
  root.innerHTML=heading("Case 360°","One case ID · both operating workflows · evidence, decisions and full recorded lifecycle",'<button class="outline" data-action="OPEN_DEBIT">Debit Operations</button><button class="outline" data-action="OPEN_DISPUTE">Dispute Resolution</button>')+(state.ledgerToken?'<section class="remote-explorer"><h3>Persisted case records</h3><div class="remote-case-buttons">'+state.remoteCases.filter(x=>!state.order.some(k=>state.cases[k]?.id===x.case_id)).slice(0,12).map(x=>'<button class="outline mini" data-remote-case="'+esc(x.case_id)+'">'+esc(x.case_id+" · "+x.vendor)+'</button>').join("")+'</div></section>':"")+(state.remoteCase?remoteCase360():'<div class="queue-shell">'+inbox()+case360Body(getCase())+'</div>');
  const current=getCase();
+ if(state.case360Tab==="knowledge"&&!state.v4Reference&&!state.v4Loading&&!state.v4Error)loadV4Knowledge();
  if(current&&state.ledgerToken&&state.case360Tab==="communication"&&!Object.prototype.hasOwnProperty.call(state.linkedMessages,current.id)){
   state.linkedMessages[current.id]={loading:true};loadLinkedCaseData(current,"communication");
  }
@@ -601,6 +631,7 @@ async function importJSON(file){
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
+ if(code==="SEARCH_V4"){const field=document.getElementById("v4Query");state.v4Query=String(field?.value||"").trim().slice(0,120);render();return;}
  if(code==="SAVE_FOR_POSTING"){await saveSharedCase(getCase());delete state.linkedPosting[getCase().id];await loadLinkedCaseData(getCase(),"posting");return;}
  if(code==="AUTHORIZE_POSTING"){await postingDecision("authorize");return;}
  if(code==="COMMIT_MOCK_POSTING"){await postingDecision("commit");return;}
@@ -654,7 +685,8 @@ document.addEventListener("click",event=>{
 });
 document.addEventListener("input",event=>{if(event.target.id==="caseSearch"){state.filter.query=event.target.value;renderQueueList();}});
 document.addEventListener("change",event=>{
- if(event.target.id==="demoRole"){state.role=event.target.value;state.page=roleLanding(state.role);render();}
+ if(event.target.id==="v4StageSelect"){state.v4Stage=event.target.value;state.v4Query="";render();return;}
+  if(event.target.id==="demoRole"){state.role=event.target.value;state.page=roleLanding(state.role);render();}
  if(event.target.id==="regionFilter"){state.filter.region=event.target.value;renderQueueList();}
  if(event.target.id==="workFilter"){state.filter.status=event.target.value;renderQueueList();}
  if(event.target.id==="mobileNav"){const value=event.target.value;if(value.startsWith("/")){location.assign(value);return;}state.page=value;state.eventIndex=null;render();}
