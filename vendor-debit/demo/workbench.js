@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,roleLocked:false,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteWorklist:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:""};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,roleLocked:false,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},postingVerifications:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteWorklist:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:""};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -272,12 +272,24 @@ function caseTimeline(c){
  }).join("")+'</ol>';
 }
 
+function postingReviewKey(c,status){
+ return c.id+":"+String(status?.replayRevision||"NONE")+":"+String(status?.packet?.digest||"UNBOUND");
+}
+const POSTING_REVIEW_CHECKS=[
+ ["sources","I compared original source evidence and the AI findings."],
+ ["references","I checked PO / GRN / IMEI references or documented why they do not apply."],
+ ["amount","I reconciled the accepted amount, currency and any residual exposure."],
+ ["duplicate","I reviewed duplicate debit/posting risks for this case and reference."],
+ ["policy","I verified the applicable rule, legal entity and MOCK destination."]
+];
 function postingReviewPanel(c){
- const d=state.linkedPosting[c.id]||{},status=d.status||"NOT_CHECKED";
+ const d=state.linkedPosting[c.id]||{},status=d.status||"NOT_CHECKED",key=postingReviewKey(c,d),marks=state.postingVerifications[key]||{};
  const labels={NOT_CHECKED:"Awaiting review status",NOT_PERSISTED:"Save case first",NOT_ELIGIBLE:"Not ready for posting",AWAITING_HUMAN:"Human authorization required",AUTHORIZED:"Authorized, awaiting final click",MOCK_POSTED:"Mock posting confirmed"};
  const checks=[["Canonical case",c.id+" · "+c.vendor],["Accepted debit",money(c.money.acceptedMinor,c.money.currency)],["Outstanding exposure",money(c.money.openMinor,c.money.currency)],["Agreement & rule",(c.agreement||"Not supplied")+" / "+(c.ruleId||"Not identified")],["Posting destination","MOCK ERP ONLY (no external write)"]];
- const controls=!["operator","specialist","supervisor"].includes(state.role)?'<p class="muted tiny">Read-only process oversight; financial authorization requires an operational reviewer.</p>':!state.ledgerToken?'<button class="outline mini" data-action="CONNECT_SHARED_LEDGER">Connect ledger</button>':!c.apPacket?'<p class="muted tiny">AP-ready package required before any mock posting.</p>':d.loading?'<p class="muted tiny">Checking server-side posting control…</p>':d.error?'<p class="muted tiny">'+esc(d.error)+'</p><button class="outline mini" data-action="REFRESH_POSTING">Retry</button>':status==="NOT_PERSISTED"?'<button class="primary mini" data-action="SAVE_FOR_POSTING">Save prepared case</button>':status==="AWAITING_HUMAN"?'<button class="primary mini" data-action="AUTHORIZE_POSTING">Review & authorize</button>':status==="AUTHORIZED"?'<button class="primary mini" data-action="COMMIT_MOCK_POSTING">Confirm & mock post</button>':status==="MOCK_POSTED"?'<span class="status-chip success">MOCK POSTED · No ERP transaction</span>':'<button class="outline mini" data-action="REFRESH_POSTING">Refresh posting status</button>';
- return '<div class="posting-review"><div class="panel-headline"><div><h3>Human financial verification</h3><p class="muted tiny">Upstream preparation may be straight-through. A separate authorized human review controls the mock posting.</p></div><span class="status-chip '+(status==="MOCK_POSTED"?"success":"warning")+'">'+esc(labels[status]||status)+'</span></div><div class="posting-checklist">'+checks.map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join("")+'</div>'+(d.packet?'<p class="muted tiny">Bound to case revision '+esc(d.packet.replayRevision)+' · digest '+esc(d.packet.digest.slice(0,16))+'…</p>':'')+(d.authorization?'<p class="muted tiny">Authorized by '+esc(d.authorization.actor)+' — '+esc(d.authorization.rationale)+'</p>':'')+'<div class="section-actions">'+controls+'</div><p class="muted tiny">Posting invalidates on material changes and duplicate confirmation is idempotent. Neither an ERP nor AP settlement is connected.</p></div>';
+ const allReviewed=POSTING_REVIEW_CHECKS.every(([id])=>marks[id]===true);
+ const reviewList=status==="AWAITING_HUMAN"?'<fieldset class="posting-review-gates"><legend>Reviewer verification (all five are required)</legend>'+POSTING_REVIEW_CHECKS.map(([id,label])=>'<label><input type="checkbox" data-posting-check="'+id+'" '+(marks[id]?"checked":"")+'><span>'+esc(label)+'</span></label>').join("")+'</fieldset>':"";
+ const controls=!["operator","specialist","supervisor"].includes(state.role)?'<p class="muted tiny">Read-only process oversight; financial authorization requires an operational reviewer.</p>':!state.ledgerToken?'<button class="outline mini" data-action="CONNECT_SHARED_LEDGER">Connect ledger</button>':!c.apPacket?'<p class="muted tiny">AP-ready package required before any mock posting.</p>':d.loading?'<p class="muted tiny">Checking server-side posting control…</p>':d.error?'<p class="muted tiny">'+esc(d.error)+'</p><button class="outline mini" data-action="REFRESH_POSTING">Retry</button>':status==="NOT_PERSISTED"?'<button class="primary mini" data-action="SAVE_FOR_POSTING">Save prepared case</button>':status==="AWAITING_HUMAN"?'<button class="primary mini" data-action="AUTHORIZE_POSTING" '+(allReviewed?"":"disabled title=\"Complete the five verification checks\"")+'>Review & authorize</button>':status==="AUTHORIZED"?'<button class="primary mini" data-action="COMMIT_MOCK_POSTING">Confirm & mock post</button>':status==="MOCK_POSTED"?'<span class="status-chip success">MOCK POSTED · No ERP transaction</span>':'<button class="outline mini" data-action="REFRESH_POSTING">Refresh posting status</button>';
+ return '<div class="posting-review"><div class="panel-headline"><div><h3>Human financial verification</h3><p class="muted tiny">Upstream preparation may be straight-through. A separate authorized human review controls the mock posting.</p></div><span class="status-chip '+(status==="MOCK_POSTED"?"success":"warning")+'">'+esc(labels[status]||status)+'</span></div><div class="posting-checklist">'+checks.map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join("")+'</div>'+(d.packet?'<p class="muted tiny">Bound to case revision '+esc(d.packet.replayRevision)+' · digest '+esc(d.packet.digest.slice(0,16))+'…</p>':'')+(d.authorization?'<p class="muted tiny">Authorized by '+esc(d.authorization.actor)+' — '+esc(d.authorization.rationale)+'</p>':'')+reviewList+'<div class="section-actions">'+controls+'</div><p class="muted tiny">Posting invalidates on material changes and duplicate confirmation is idempotent. Neither an ERP nor AP settlement is connected.</p></div>';
 }
 async function postingDecision(mode){
  const c=getCase();if(!c||!state.ledgerToken)throw Error("Connect shared demo ledger first.");
@@ -286,6 +298,8 @@ async function postingDecision(mode){
  if(!state.savedRevisions[c.key])await saveSharedCase(c);
  const data={type:mode==="authorize"?"AUTHORIZE_POSTING":"COMMIT_MOCK_POSTING",caseId:c.id,expectedRevision:Number(state.savedRevisions[c.key])},headers=ledgerHeaders();
  if(mode==="authorize"){
+  const packetState=state.linkedPosting[c.id]||{},verified=state.postingVerifications[postingReviewKey(c,packetState)]||{};
+  if(!POSTING_REVIEW_CHECKS.every(([id])=>verified[id]===true))throw Error("Complete the five posting verification checks before authorization.");
   const token=window.prompt("Authorized finance-reviewer credential (not stored):");if(!token)return;
   const reason=window.prompt("Record the evidence, amount and rule verified (minimum 12 characters):");if(!reason)return;
   headers["x-demo-finance-token"]=token;data.reason=reason;
@@ -725,6 +739,7 @@ document.addEventListener("click",event=>{
 });
 document.addEventListener("input",event=>{if(event.target.id==="caseSearch"){state.filter.query=event.target.value;renderQueueList();}});
 document.addEventListener("change",event=>{
+ if(event.target.matches("[data-posting-check]")){const cc=getCase(),status=state.linkedPosting[cc.id]||{},key=postingReviewKey(cc,status);state.postingVerifications[key]={...(state.postingVerifications[key]||{}),[event.target.dataset.postingCheck]:event.target.checked};renderCase360();return;}
  if(event.target.id==="v4StageSelect"){state.v4Stage=event.target.value;state.v4Query="";render();return;}
   if(event.target.id==="demoRole"){if(state.roleLocked){notice("Server-assigned role cannot be changed in the demo selector.",true);return;}state.role=event.target.value;state.page=roleLanding(state.role);render();}
  if(event.target.id==="regionFilter"){state.filter.region=event.target.value;renderQueueList();}
