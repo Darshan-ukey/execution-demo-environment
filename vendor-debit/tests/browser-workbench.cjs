@@ -3,7 +3,7 @@ const {chromium}=require("playwright"),http=require("node:http");
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const api=require("../../api/workbench"),agent=require("../../api/agents"),excel=require("../../api/import-excel"),template=require("../../api/excel-template");
 const evidence=path.resolve("vendor-debit/tests/browser-evidence");fs.mkdirSync(evidence,{recursive:true});
-const sharedReplays=new Map();
+const sharedReplays=new Map(),postingByCase=new Map(),draftsById=new Map();
 let agentApiCalls=0,lastAgentAuth="";
 process.env.AI_ENABLED="false";
 process.env.DEMO_OPERATOR_TOKEN="SYNTHETIC_BROWSER_TEST_ONLY";
@@ -15,7 +15,7 @@ function handleAPI(fn,req,res,body){
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1"),pathname=url.pathname;
  if(allowed.has(pathname)){const p=allowed.get(pathname);res.setHeader("Content-Type",p.endsWith(".html")?"text/html; charset=utf-8":p.endsWith(".css")?"text/css":"application/javascript");return fs.createReadStream(p).pipe(res);}
- if(!["/api/workbench","/api/agents","/api/import-excel","/api/excel-template","/api/case-ledger"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
+ if(!["/api/workbench","/api/agents","/api/import-excel","/api/excel-template","/api/case-ledger","/api/gmail-oauth"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
  const chunks=[];req.on("data",c=>chunks.push(c));req.on("end",async()=>{
   let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8")||"{}");}catch{res.writeHead(400);return res.end("Bad JSON");}
   try{
@@ -23,7 +23,8 @@ const server=http.createServer((req,res)=>{
     const reply=(status,v)=>{res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));};
     if(req.headers["x-demo-operator-token"]!=="SYNTHETIC_BROWSER_TEST_ONLY")return reply(401,{error:"DEMO_ACCESS_REQUIRED"});
     if(req.method==="GET"&&url.searchParams.get("view")==="saved")return reply(200,{items:[...sharedReplays.values()].map(v=>({caseId:v.caseId,key:v.key,replayRevision:v.replayRevision,synthetic:true}))});
-    if(req.method==="GET"&&url.searchParams.get("view")==="outputs")return reply(200,{caseId:url.searchParams.get("caseId"),outputs:[{id:"SYNTHETIC-OUTPUT-1",kind:"VENDOR_COMMUNICATION",subject:"Vendor resolution draft",status:"PENDING_APPROVAL",createdAt:"2026-11-21",approvedBy:null}]});
+    if(req.method==="GET"&&url.searchParams.get("view")==="outputs")return reply(200,{caseId:url.searchParams.get("caseId"),outputs:[{id:"SYNTHETIC-OUTPUT-1",kind:"VENDOR_COMMUNICATION",subject:"Vendor resolution draft",status:"PENDING_APPROVAL",createdAt:"2026-11-21",approvedBy:null},...[...draftsById.values()].filter(d=>d.caseId===url.searchParams.get("caseId")).map(d=>({id:d.approvalId,kind:"VENDOR_COMMUNICATION",...d}))]});
+    if(req.method==="GET"&&url.searchParams.get("view")==="posting"){const caseId=url.searchParams.get("caseId"),saved=sharedReplays.get(caseId),p=postingByCase.get(caseId);return reply(200,saved?{caseId,replayRevision:saved.replayRevision,packet:{replayRevision:saved.replayRevision,digest:"synthetic-test-digest",caseId},status:p&&p.replayRevision===saved.replayRevision?p.status:"AWAITING_HUMAN",authorization:p&&p.status!=="AWAITING_HUMAN"?{actor:"Demo Finance Reviewer",rationale:"Verified amount and evidence"}:null}:{caseId,status:"NOT_PERSISTED"});}
     if(req.method==="GET"&&url.searchParams.has("caseId")&&!url.searchParams.has("view"))return reply(200,{case_id:url.searchParams.get("caseId"),messages:[{message_id:"SYNTHETIC-MESSAGE-1",source:"BROWSER_TEST_FIXTURE",subject:"Synthetic vendor clarification",summary:"Identifier evidence requested; email is indexed to this case.",thread_id:"SYNTHETIC-THREAD-1",indexed_at:"2026-11-21"}],nextCursor:null});
     if(req.method==="GET"&&url.searchParams.get("view")==="replay"){const hit=sharedReplays.get(url.searchParams.get("caseId"));return reply(hit?200:404,hit||{error:"NOT_FOUND"});}
     if(req.method==="POST"&&body.type==="SYNTHETIC_REPLAY"){
@@ -34,7 +35,35 @@ const server=http.createServer((req,res)=>{
       const next={caseId:proj.id,key:body.key,actions:body.actions||[],replayRevision:Number(prev?.replayRevision||0)+1};
       sharedReplays.set(proj.id,next);return reply(200,{caseId:proj.id,replayRevision:next.replayRevision,idempotent:false});
     }
+    if(req.method==="POST"&&body.type==="AUTHORIZE_POSTING"){
+      if(req.headers["x-demo-finance-token"]!=="SYNTHETIC_BROWSER_TEST_ONLY")return reply(403,{error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
+      const saved=sharedReplays.get(body.caseId);if(!saved||saved.replayRevision!==body.expectedRevision)return reply(409,{error:"STALE_POSTING_REVISION"});
+      postingByCase.set(body.caseId,{status:"AUTHORIZED",replayRevision:saved.replayRevision});return reply(200,{caseId:body.caseId,status:"AUTHORIZED",idempotent:false});
+    }
+    if(req.method==="POST"&&body.type==="COMMIT_MOCK_POSTING"){
+      const saved=sharedReplays.get(body.caseId),p=postingByCase.get(body.caseId);
+      if(!saved||saved.replayRevision!==body.expectedRevision)return reply(409,{error:"STALE_POSTING_REVISION"});
+      if(!p||p.replayRevision!==saved.replayRevision)return reply(422,{error:"HUMAN_POSTING_AUTHORIZATION_REQUIRED"});
+      const idempotent=p.status==="MOCK_POSTED";p.status="MOCK_POSTED";return reply(200,{caseId:body.caseId,status:"MOCK_POSTED",idempotent,externalPosting:false});
+    }
     return reply(422,{error:"UNKNOWN_OPERATION"});
+   }
+   if(pathname==="/api/gmail-oauth"){
+    const reply=(status,v)=>{res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));};
+    if(req.headers["x-demo-operator-token"]!=="SYNTHETIC_BROWSER_TEST_ONLY")return reply(401,{error:"DEMO_ACCESS_REQUIRED"});
+    const action=url.searchParams.get("action");
+    if(action==="prepare"&&req.method==="POST"){
+      if(!sharedReplays.has(body.caseId))return reply(422,{error:"CASE_NOT_PERSISTED"});
+      draftsById.set(body.approvalId,{approvalId:body.approvalId,caseId:body.caseId,recipient:body.recipient,mailbox:body.mailbox,subject:body.subject,body:body.body,status:"PENDING_APPROVAL",createdAt:"2026-11-21"});
+      return reply(200,{approvalId:body.approvalId,caseId:body.caseId,status:"PENDING_APPROVAL",sent:false});
+    }
+    if(["approve","send"].includes(action)&&req.method==="POST"){
+      const draft=draftsById.get(body.approvalId);if(!draft)return reply(404,{error:"DRAFT_NOT_FOUND"});
+      if(action==="approve"){if(draft.status!=="PENDING_APPROVAL")return reply(422,{error:"ALREADY_APPROVED"});draft.status="APPROVED";draft.approvedBy="Authorized Demo Operator";}
+      else {if(draft.status!=="APPROVED")return reply(422,{error:"APPROVAL_REQUIRED"});draft.status="SENT";draft.gmailMessageId="SYNTHETIC-TEST-NO-GMAIL";}
+      return reply(200,{approvalId:body.approvalId,status:draft.status,caseId:draft.caseId});
+    }
+    return reply(405,{error:"METHOD_NOT_ALLOWED"});
    }
    if(pathname==="/api/agents"){agentApiCalls++;lastAgentAuth=req.headers.authorization||"";res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({mode:"DETERMINISTIC_FALLBACK",reason:"SYNTHETIC_BROWSER_AI_DISABLED",proposal:{summary:"Human review required",findings:[],nextActions:["Review source evidence"]},appliedActions:[],requiresHumanReview:true}));}await handleAPI(pathname==="/api/workbench"?api:pathname==="/api/import-excel"?excel:pathname==="/api/excel-template"?template:agent,req,res,body);}catch(e){res.writeHead(500);res.end(JSON.stringify({error:"MOCK_ROUTE_FAILED",detail:e.message}));}
  });
