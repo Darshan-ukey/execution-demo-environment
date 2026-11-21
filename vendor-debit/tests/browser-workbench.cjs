@@ -148,7 +148,7 @@ async function action(page,code,reason){
   assert.match(await page.locator(".dispute-brief").innerText(),/S2-DOC/);
   assert.match(await page.locator(".dispute-brief").innerText(),/Evidence comparison/);
   assert.equal(await page.locator("#caseDetail .handoff-answer").count(),5);
-  for(const label of ["Why is it with me?","What did automation complete?","Which evidence supports this?","What action is required?","What happens next?"])assert.match(await page.locator(".handoff-card").innerText(),new RegExp(label.replace("?","\\?")));
+  for(const label of ["Why has this case come to me?","What did the AI agents already complete?","What evidence supports their conclusions?","Exactly what decision or action is required from me?","What happens after I take that action?"])assert.match(await page.locator(".handoff-card").innerText(),new RegExp(label.replace("?","\\?")));
   await screenshot(page,"workbench-dispute-specific");
   outcomes.push({scenario:"DISTINCT_DISPUTE_WORKFLOW_AND_FIVE_QUESTION_HANDOFF",status:"PASS"});
   await page.locator('[data-nav="case360"]').click();
