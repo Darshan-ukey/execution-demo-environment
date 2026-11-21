@@ -350,3 +350,11 @@ body{background:var(--vd-bg)}
 
 /* Author display:flex must not override the HTML hidden attribute on role-gated routes. */
 .main-nav [hidden],.main-nav a[hidden],.main-nav button[hidden]{display:none!important}
+
+/* Revision-bound human posting review before authorizing any synthetic financial effect. */
+.posting-review-gates{border:1px solid #cbd5e1;border-radius:9px;background:#f8fafc;margin:15px 0;padding:12px 14px}
+.posting-review-gates legend{font-weight:750;font-size:12px;color:#0f172a;padding:0 6px}
+.posting-review-gates label{display:flex;align-items:flex-start;gap:9px;margin:10px 0;cursor:pointer;color:#334155;font-size:12px;line-height:1.5}
+.posting-review-gates input{width:16px;height:16px;margin:1px 0 0;accent-color:#0d9488;flex-shrink:0}
+.posting-review [data-action="AUTHORIZE_POSTING"]:disabled{opacity:.45;cursor:not-allowed}
+.email-draft-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:10px 0}
