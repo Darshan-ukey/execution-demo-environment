@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{}};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{}};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -207,13 +207,45 @@ function case360Body(c){
  let body="";
  if(state.case360Tab==="timeline")body='<section class="case360-section"><div class="panel-headline"><div><h2>Recorded end-to-end case lifecycle</h2><p class="muted tiny">Chronological events across debit, dispute, human controls and handover — not estimated or simulated animation</p></div></div>'+caseTimeline(c)+'</section>';
  else if(state.case360Tab==="evidence")body=caseDocuments(c);
- else if(state.case360Tab==="communication")body='<section class="case360-section"><h2>Communications associated with this case</h2><p class="muted tiny">Vendor events below come from this case journal. Full email bodies are not present in the seeded workbench fixture; never invent a sent message.</p>'+ (communicationEvents.length?'<div class="communication-events">'+communicationEvents.map(e=>'<div class="event-item"><strong>'+esc(e.type.replace(/_/g," "))+'</strong><span>'+esc(e.actor||"Unrecorded")+" · "+esc(e.reason||"Source event")+'</span></div>').join("")+'</div>':'<div class="empty-state">No vendor communication event recorded in this case yet.</div>')+'<p class="muted tiny">Connected-mailbox threads and draft editing are pending integration into this same case panel.</p></section>';
- else if(state.case360Tab==="outputs")body='<section class="case360-section"><h2>Financial authorization & output position</h2><div class="case360-money">'+[["Claim",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Disputed / open",money(c.money.openMinor,c.money.currency)]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+esc(b)+'</strong></div>').join("")+'</div><p><span class="status-chip wait">'+esc(c.apPacket?"AP-ready packet available":"AP output not prepared")+'</span> <span class="status-chip warning">ERP posting not confirmed</span></p><p class="muted tiny">Historical simulated debit issuance is not evidence of authorization. The mandatory human financial-posting control is a separate backend acceptance gate.</p><button class="outline" data-nav="outputs">Open versioned AP output register</button></section>';
+ else if(state.case360Tab==="communication"){
+  const linked=state.linkedMessages[c.id],messages=Array.isArray(linked?.messages)?linked.messages:[];
+  const journal=(c.events||[]).filter(e=>/VENDOR|EMAIL|COMMUNICAT|RESPONSE|DISPUTE/.test(e.type||""));
+  const rows=messages.map(m=>'<article class="thread-message"><div><strong>'+esc(m.subject||"Untitled vendor communication")+'</strong><span class="status-chip muted">'+esc(m.source||"Indexed source")+'</span></div><p>'+esc(m.summary||"Body not included in the secure case index")+'</p><small>'+esc(m.message_id||"Message ID unavailable")+' · '+esc(m.thread_id||"No thread ID")+' · '+esc(m.sent_at||m.indexed_at||"Time unrecorded")+'</small></article>').join("");
+  const legacy=journal.map(e=>'<div class="event-item"><strong>'+esc(e.type.replace(/_/g," "))+'</strong><span>'+esc(e.actor||"Unrecorded")+' · '+esc(e.reason||"Vendor case event")+'</span></div>').join("");
+  const status=!state.ledgerToken?'<p class="muted tiny">Connect shared ledger to read indexed case mail and draft states without leaving the case.</p><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect case ledger</button>':linked?.loading?'<p class="muted tiny">Loading case-linked messages…</p>':linked?.error?'<p class="muted tiny">Case correspondence unavailable: '+esc(linked.error)+'</p>':messages.length?'<span class="status-chip muted">'+messages.length+' indexed message(s) in this page</span>':'<p class="muted tiny">No indexed email available for this case. The synthetic vendor events below are separate from actual sent/received messages.</p>';
+  body='<section class="case360-section"><h2>Case communication history</h2><p class="muted tiny">Salesforce-style case thread: actual indexed messages remain distinct from synthetic vendor workflow events.</p>'+status+'<div class="case-thread">'+rows+'</div>'+(linked?.nextCursor!==null&&linked?.nextCursor!==undefined?'<button class="outline mini" data-action="LOAD_MORE_MESSAGES">Load more messages</button>':"")+'<h3>Recorded vendor events</h3><div class="communication-events">'+(legacy||'<p class="muted tiny">No vendor events recorded.</p>')+'</div><p class="muted tiny">Full compose, edit and send from this same case is a separate open acceptance item. No provider mail is simulated as sent.</p></section>';
+ }
+ else if(state.case360Tab==="outputs"){
+  const linked=state.linkedOutputs[c.id],outputs=Array.isArray(linked?.outputs)?linked.outputs:[];
+  const outHtml=outputs.map(o=>'<article class="thread-message"><div><strong>'+esc(o.kind||"Output")+'</strong><span class="status-chip '+(o.status==="SENT"?"success":"wait")+'">'+esc(o.status||"UNKNOWN")+'</span></div><p>'+esc(o.subject||o.id||"Versioned case output")+'</p><small>'+esc(o.approvedBy?"Approved by "+o.approvedBy:"No recorded named approver")+' · '+esc(o.createdAt||"Timestamp not returned")+'</small></article>').join("");
+  body='<section class="case360-section"><h2>Financial authorization & output position</h2><div class="case360-money">'+[["Claim",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Disputed / open",money(c.money.openMinor,c.money.currency)]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+esc(b)+'</strong></div>').join("")+'</div><p><span class="status-chip wait">'+esc(c.apPacket?"AP-ready packet available":"AP output not prepared")+'</span> <span class="status-chip warning">ERP posting not confirmed</span></p><p class="muted tiny">Historical simulated debit issuance is not evidence of authorization. The mandatory human financial-posting control is a separate backend acceptance gate.</p><h3>Registered outputs and communications</h3>'+(linked?.loading?'<p class="muted tiny">Loading registered outputs…</p>':linked?.error?'<p class="muted tiny">Output register unavailable: '+esc(linked.error)+'</p>':outHtml||'<p class="muted tiny">No shared ledger outputs available for this case.</p>')+'<button class="outline" data-nav="outputs">Open AP output register</button></section>';
+ }
  else body=caseAudit(c);
  return '<section class="card detail-card case360-card" id="case360Detail"><div class="case-header"><div class="case-header-top"><div><div class="micro">CANONICAL CASE · '+esc(c.region+' / '+c.country)+'</div><div class="case-header-title"><h2>'+esc(c.id)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.vendor+' · '+c.type.replace(/_/g," ")+' · '+c.source)+'</p></div><div class="case-mini-actions">'+actionButton("Debit Operations","OPEN_DEBIT","outline")+actionButton("Dispute Resolution","OPEN_DISPUTE","outline")+'</div></div><div class="case-summary">'+[["Claim",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Current owner",c.owner]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+lifecycleSummary(c)+'<div class="detail-tabs" role="tablist" aria-label="Case 360 lifecycle information">'+tabs.map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.case360Tab===k?"true":"false")+'" class="tab-button '+(state.case360Tab===k?"active":"")+'" data-case360-tab="'+k+'">'+label+'</button>').join("")+'</div>'+body+'</section>';
 }
+
+async function loadLinkedCaseData(c,kind,more=false){
+ if(!c||!state.ledgerToken)return;
+ const cache=kind==="communication"?state.linkedMessages:state.linkedOutputs,previous=cache[c.id]||{};
+ cache[c.id]={...previous,loading:true};
+ const cursor=more?Number(previous.nextCursor||0):0;
+ try{
+  const url=kind==="communication"?"/api/case-ledger?caseId="+encodeURIComponent(c.id)+"&cursor="+cursor+"&limit=50":"/api/case-ledger?view=outputs&caseId="+encodeURIComponent(c.id);
+  const response=await request(url,{headers:ledgerHeaders()});
+  if(kind==="communication")cache[c.id]={messages:(more?previous.messages||[]:[]).concat(Array.isArray(response?.messages)?response.messages:[]),nextCursor:response?.nextCursor??null,loading:false};
+  else cache[c.id]={outputs:Array.isArray(response?.outputs)?response.outputs:[],loading:false};
+ }catch(e){cache[c.id]={...previous,loading:false,error:e.message};}
+ if(state.page==="case360"&&getCase()?.id===c.id)renderCase360();
+}
 function renderCase360(){
  root.innerHTML=heading("Case 360°","One case ID · both operating workflows · evidence, decisions and full recorded lifecycle",'<button class="outline" data-action="OPEN_DEBIT">Debit Operations</button><button class="outline" data-action="OPEN_DISPUTE">Dispute Resolution</button>')+'<div class="queue-shell">'+inbox()+case360Body(getCase())+'</div>';
+ const current=getCase();
+ if(current&&state.ledgerToken&&state.case360Tab==="communication"&&!Object.prototype.hasOwnProperty.call(state.linkedMessages,current.id)){
+  state.linkedMessages[current.id]={loading:true};loadLinkedCaseData(current,"communication");
+ }
+ if(current&&state.ledgerToken&&state.case360Tab==="outputs"&&!Object.prototype.hasOwnProperty.call(state.linkedOutputs,current.id)){
+  state.linkedOutputs[current.id]={loading:true};loadLinkedCaseData(current,"outputs");
+ }
 }
 function renderDisputes(){
  const cs=all().filter(isDisputeCase),c=getCase(),disputeReason=(c?.events||[]).filter(e=>/DISPUTE|REJECT|ESCALAT|RECONCILE/.test(e.type||"")).slice(-1)[0];
@@ -425,6 +457,7 @@ async function importJSON(file){
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
+  if(code==="LOAD_MORE_MESSAGES"){const c=getCase();if(c&&state.ledgerToken)await loadLinkedCaseData(c,"communication",true);return;}
   if(code==="OPEN_CASE360"){state.page="case360";state.case360Tab="timeline";render();return;}
   if(code==="OPEN_DEBIT"){state.page="operations";state.tab="overview";render();return;}
   if(code==="OPEN_DISPUTE"){state.page="disputes";state.tab="overview";render();return;}
