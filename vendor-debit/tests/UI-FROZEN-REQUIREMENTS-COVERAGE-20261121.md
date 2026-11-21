@@ -143,3 +143,7 @@ The original project file `ingram-vendor-debit-process-intelligence-v4(1).html` 
 | Real 200-user performance / accessibility with assistive technologies / live Gmail / named finance reviewers | EXTERNAL VALIDATION OPEN |
 
 **Release decision:** Source features are ready for review in draft PR #16. They are **not** a declaration that all PRD feature acceptance or live integration gates passed. No Vercel production deployment or PR merge was requested or executed in this increment.
+
+
+## 2026-11-21 release gate addendum — model assignment and external acceptance
+For the exact model-to-agent map, physical Neon `demo` revision 1 / 13-agent readback, serverless Hobby function-count fix, 307/307 Node + 26/26 browser pass, 200-client local-only synthetic load test, and explicit 402 Vercel latest-preview quota block, see [RELEASE-GATE-EVIDENCE-20261121.md](RELEASE-GATE-EVIDENCE-20261121.md). GitHub CI: [44887909365](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44887909365). These results **do not** close real Gmail OAuth/provider test, target deployed API readback, named-user SSO/region-vendor RBAC, 200-live-user throughput, independent 30-second five-question UAT, human assistive-tech accessibility review, or approved real vendor rule accuracy. The prior READY preview corresponds to an earlier commit; current deployment attempt was blocked by the daily API deployment quota. PR #16 remains unmerged and production unchanged.
