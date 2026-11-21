@@ -3,6 +3,7 @@
  * Fails closed until a dedicated DATABASE_URL and DEMO_OPERATOR_TOKEN exist. */
 const crypto=require("node:crypto");
 const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
+const {tokenEquals}=require("../vendor-debit/core/posting-review");
 let pool;
 function database(env=process.env){
  if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CONFIGURED");
@@ -40,6 +41,10 @@ function createHandler({env=process.env,storeFactory=database}={}){
      if(!q.caseId)return res.status(422).json({error:"CASE_ID_REQUIRED"});
      return res.status(200).json(await store.caseTwin(String(q.caseId),{cursor:Number(q.cursor)||0,limit:Number(q.limit)||100}));
     }
+    if(q.view==="posting"){
+     if(!q.caseId)return res.status(422).json({error:"CASE_ID_REQUIRED"});
+     return res.status(200).json(await store.mockPostingStatus(String(q.caseId)));
+    }
     if(q.view==="outputs"){
      if(!q.caseId)return res.status(422).json({error:"CASE_ID_REQUIRED"});
      return res.status(200).json(await store.listOutputs(String(q.caseId)));
@@ -59,6 +64,13 @@ function createHandler({env=process.env,storeFactory=database}={}){
    }
    if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
    if(JSON.stringify(body).length>260000)return res.status(413).json({error:"REQUEST_TOO_LARGE",hint:"Send subsequent messages in separate batches"});
+   if(body.type==="AUTHORIZE_POSTING"){
+    if(!tokenEquals(req.headers?.["x-demo-finance-token"],env.VD_FINANCE_REVIEWER_TOKEN))return res.status(403).json({error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
+    return res.status(200).json(await store.authorizeMockPosting({caseId:body.caseId,expectedRevision:body.expectedRevision,reason:body.reason,reviewer:env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"}));
+   }
+   if(body.type==="COMMIT_MOCK_POSTING"){
+    return res.status(200).json(await store.commitMockPosting({caseId:body.caseId,expectedRevision:body.expectedRevision,actor:"Authorized Demo Operator"}));
+   }
    if(body.type==="INGEST"){
     const messages=body.message?[body.message]:body.messages;
     if(!Array.isArray(messages)||!messages.length||messages.length>20)return res.status(422).json({error:"INVALID_REQUEST_BATCH",hint:"Batch limit is per request, not a lifetime email cap"});
@@ -83,7 +95,7 @@ function createHandler({env=process.env,storeFactory=database}={}){
   }catch(e){
    const error=String(e.message||"ERROR");
    if(/^(STALE_|REVISION_CONFLICT|REPLAY_HISTORY_CONFLICT|REPLAY_SCENARIO_CONFLICT)/.test(error))return res.status(409).json({error});
-   if(/^(INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_)/.test(error))return res.status(422).json({error});
+   if(/^(INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_|POSTING_|FINANCE_)/.test(error))return res.status(422).json({error});
    return res.status(503).json({error:"CASE_LEDGER_UNAVAILABLE"});
   }
  };
