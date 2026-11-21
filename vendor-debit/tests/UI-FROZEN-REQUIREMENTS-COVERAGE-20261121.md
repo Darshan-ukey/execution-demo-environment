@@ -105,3 +105,41 @@ The original project file `ingram-vendor-debit-process-intelligence-v4(1).html` 
 **Frozen requirements status for implementation:** Dual workflows, Case 360, five-question handoff (display), mock-only server-side human finance authorization, case-native communication controls, demo-role views, shared checkpoint/replay, full V4 source reference, source-verified rules, Digital Twin and feedback monitoring are **SOURCE BUILT / AUTOMATED TEST PASSED**. Remaining approval gates are independent **human 30-second UAT**, real Gmail consent/provider verification, target PostgreSQL live test, actual identity/RBAC/200-user concurrency, accessibility/assistive-tech audit, and owner validation of proposed V4 work definitions. The evidence register must not mark these externally dependent gates closed.
 
 **Release:** draft PR #16, no main merge or production deployment.
+
+## Implementation increment 3 — verified 2026-11-21
+
+**Scope:** Incremental completion of remaining *implementable-in-source* frozen UX controls after the source-verified Phase-2 work. The earlier checkpoints above remain historical; this section is the current incremental evidence. PR #16 remains DRAFT; no main merge or production deployment was performed.
+
+### Source changes delivered
+- **Server-scoped role credentials:** `vendor-debit/core/demo-role-access.js` introduces optional `VD_ACCESS_MODE=role_tokens` with independent Operator, Dispute Specialist, Supervisor, Manager and Admin credentials, unique-token validation, a documented permission matrix and preserved legacy shared demo flow when opt-in mode is not enabled. Case-ledger mutations are enforced by role; agent gateway, V4 knowledge and Gmail case actions respect server role scopes. Identity response explicitly states `namedIdentity:false`; this is NOT SSO or a per-person account.
+- **Client navigation aligned to authenticated role:** Workbench connects to `view=identity`, locks the demo persona selector in role-token mode, applies role-specific navigation across desktop/mobile, and preserves proper `hidden` visibility semantics. A UI role switch cannot grant server capabilities.
+- **One shared work platform:** Connected PostgreSQL open-task snapshots are displayed within the operator queue. Global case lookup now falls back to persisted searchable references (including indexed email and task fields), opening the canonical remote Case 360 without a second app. Original synthetic cases, audit and deterministic engine remain intact.
+- **Email within Case 360:** Correspondence-agent suggestion can prefill an unsent draft with a bounded synthetic-only deterministic fallback; it never sends, saves or approves without a separate human action. Draft/approval/Gmail provider-confirmation lifecycle remains as previously implemented.
+- **Five-point human financial verification:** Reviewer must explicitly acknowledge original evidence, identifiers, accepted amount/currency, duplicate risks and rule/legal-entity/mock destination before the UI enables independent mock-post authorization. Checklist state is keyed by posting revision and packet digest; changed snapshots require fresh review. The existing backend still requires the independent finance reviewer credential, posting packet reconciliation, revision match and idempotent mock confirmation. No ERP/payment/settlement adapter was added.
+- **Gmail fail-closed handling:** An unconfigured OAuth callback origin no longer raises an uncaught URL error; approval/send is still consent-gated.
+- **Manual UAT protocol:** `vendor-debit/tests/FIVE-QUESTION-HUMAN-UAT-20261121.md` defines exact five-question 30-second comprehension measurement and cross-tower, role, mobile, posting and communication journeys; it is **not a claim UAT occurred**. `vendor-debit/ROLE-ACCESS-SETUP.md` documents opt-in configuration and limitations.
+
+### Final synthetic CI readback
+- **Tested commit:** `0830712ce4b1cebd2f2ed30d40b9afcc12078937`.
+- **CI:** [run 44867936026](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44867936026) **SUCCESS**, no failing steps.
+- **Build:** 42 JS modules checked, 3 HTML entries validated, Neon TypeScript policy checks passed.
+- **Node:** **302 / 302 PASS**, **0 FAIL**, including new role/access and cross-service negative tests.
+- **Browser:** **25 / 25 workbench Playwright scenarios PASS** (prior 23 plus persisted task/search and strict Manager persona lock), including five-step mock finance review, case-native correspondence suggestion/draft/approval/send mock, V4 knowledge, cross-tower Case 360 and 390px mobile. Original S1–S5 Chromium, admin/model routing and separate communications/handoff desktop + mobile tests PASS.
+- **Headless:** seven deterministic synthetic lifecycle rehearsals PASS.
+- **Evidence:** GitHub Actions artifact `14692533502`, accessible from the run artifacts. Browser inspection demonstrates synthetic UI, not production integrations.
+
+### Acceptance status after this pass
+| Frozen requirement | Result |
+|---|---|
+| Two purpose-built work towers and unified canonical Case 360 | SOURCE BUILT / AUTOMATED PASS |
+| Five-question case handoff visibly answered, state aware | SOURCE BUILT / AUTOMATED DISPLAY PASS; independent 30-second human UAT OPEN |
+| Human-gated mock financial authorization / evidence checklist / idempotent posting | SOURCE BUILT / AUTOMATED PASS; no actual financial posting |
+| Case-native inbound/indexed and outbound drafted/approved communication | SOURCE BUILT / AUTOMATED PASS; real Gmail consent/send confirmation OPEN |
+| V4 original 55-A5 governed reference | SOURCE BUILT / AUTOMATED PASS; owner validation of hypothetical SOPs OPEN |
+| Server role-scope enforcement and role-specific navigation | SOURCE BUILT / AUTOMATED PASS; actual named-user SSO and per-user RBAC OPEN |
+| Persistent shared task visibility, indexed Case 360 search | SOURCE BUILT / AUTOMATED MOCK PASS; live target PostgreSQL and concurrent-user UAT OPEN |
+| Model/agent feedback and technical diagnostics | SOURCE BUILT / AUTOMATED PASS in synthetic/observable scope; production model quality calibration OPEN |
+| SLA / human productivity with actual timestamped operational outcomes | PARTIAL, must not invent metrics absent production data |
+| Real 200-user performance / accessibility with assistive technologies / live Gmail / named finance reviewers | EXTERNAL VALIDATION OPEN |
+
+**Release decision:** Source features are ready for review in draft PR #16. They are **not** a declaration that all PRD feature acceptance or live integration gates passed. No Vercel production deployment or PR merge was requested or executed in this increment.
