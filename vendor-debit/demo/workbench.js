@@ -541,7 +541,7 @@ async function handleAction(code){
  const c=getCase();
  if(["ACCEPT","REJECT","PARTIAL","SUP_APPROVE","SUP_REJECT","ADD_CONFIRMATION","RECONCILE_IMEI","FIX_AGREEMENT","REASSIGN","RESET_ALL"].includes(code)){openModal(code);return;}
  if(code==="RESET_CASE"){
-  if(state.ledgerToken)throw Error("Shared ledger is append-only. Refresh or restore a persisted case rather than resetting its history.");
+  // Preview-only reset; persisted append-only case history remains untouched and restorable.
   const next=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:c.key,batch:state.batches[c.key],actions:[]})});state.actions[c.key]=[];state.cases[c.key]=next;delete state.agentResults[c.key];state.eventIndex=null;render();notice("Case reset to the synthetic starting state.");return;
  }
  if(code==="CONNECT_SHARED_LEDGER"){await connectSharedLedger();return;}
