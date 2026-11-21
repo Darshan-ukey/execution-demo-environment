@@ -337,3 +337,13 @@ body{background:var(--vd-bg)}
 .v4-rule p,.v4-rule small{font-size:11px;color:#475569;margin:5px 0;line-height:1.45}
 @media(max-width:900px){.v4-toolbar{grid-template-columns:1fr 1fr}.v4-toolbar>button{justify-self:start}}
 @media(max-width:720px){.v4-reference{padding:12px}.v4-toolbar,.v4-task-body,.v4-reference-collections{grid-template-columns:1fr}.v4-task summary{flex-wrap:wrap}}
+
+/* Persistent task envelope, shown only for authenticated shared-ledger sessions. */
+.shared-worklist{margin:14px 0 0;border-top:1px solid #e2e8f0;padding:14px 8px 8px}
+.shared-worklist h3{display:flex;align-items:center;gap:8px;margin:0 0 7px;color:#0f172a;font-size:12px}
+.shared-task-row{display:flex;flex-direction:column;align-items:stretch;text-align:left;width:100%;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin:8px 0;padding:10px 12px;gap:5px}
+.shared-task-row:hover{background:#eef6f9;border-color:#a7cbd4}
+.shared-task-row:focus-visible{outline:3px solid #0d9488;outline-offset:2px}
+.shared-task-row strong{font-size:12px;color:#0f172a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.shared-task-row span{font-size:11px;color:#334155;overflow-wrap:anywhere}
+.shared-task-row small{font-size:10px;color:#64748b;overflow-wrap:anywhere}
