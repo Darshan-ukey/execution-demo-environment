@@ -386,6 +386,22 @@ async function action(page,code,reason){
    await mobile.locator("#mobileNav").selectOption("twin");
    await mobile.getByRole("heading",{name:"Process execution twin"}).waitFor();
    await screenshot(mobile,"workbench-responsive-mobile");assert.deepEqual(mobileErrors,[]);
+
+   // Basic automated accessibility signals; not a screen-reader or WCAG certification.
+   assert.equal(await mobile.getByRole("combobox",{name:"Switch workspace"}).count(),1);
+   const semantic=await mobile.evaluate(()=>{
+    const ids=[...document.querySelectorAll("[id]")].map(el=>el.id);
+    const dup=ids.filter((id,i)=>id&&ids.indexOf(id)!==i);
+    const focusables=[...document.querySelectorAll("button:not([disabled]),a[href],select:not([disabled]),input:not([disabled])")].filter(el=>{const s=getComputedStyle(el);return s.display!=="none"&&s.visibility!=="hidden"&&el.getClientRects().length>0;}).length;
+    return {duplicates:dup,focusables};
+   });
+   assert.deepEqual(semantic.duplicates,[],"Duplicate element IDs violate accessible label routing");
+   assert.ok(semantic.focusables>=3,"Mobile workflow must expose keyboard reachable controls");
+   await mobile.keyboard.press("Tab");
+   const focused=await mobile.evaluate(()=>document.activeElement!==document.body&&document.activeElement?.tagName);
+   assert.ok(["BUTTON","A","INPUT","SELECT"].includes(focused),"Keyboard focus must move to a control");
+   outcomes.push({scenario:"MOBILE_KEYBOARD_SEMANTICS_AND_ACCESSIBLE_NAVIGATION",status:"PASS"});
+
    outcomes.push({scenario:"RESPONSIVE_MOBILE_LAYOUT",status:"PASS"});
   }finally{await mobile.close();}
 
