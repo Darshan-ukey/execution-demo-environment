@@ -28,3 +28,27 @@ test("release build publishes only exact vetted V4 knowledge JSON",()=>{
  assert.ok(src.length>100000,"full source V4 reference unexpectedly incomplete");
  assert.equal(ref.metadata.provenance.includes("Original user-provided V4"),true);
 });
+
+test("V4 reference API is read-only and rejects unauthorized callers",()=>{
+ const {createHandler}=require("../../api/knowledge");
+ function invoke(headers,method="GET",view="v4"){
+  const env={DEMO_OPERATOR_TOKEN:"synthetic-test-knowledge-secret"};
+  let status=200,result=null;
+  const res={setHeader(){},status(n){status=n;return this;},json(value){result=value;return value;}};
+  createHandler({env})({method,headers,query:{view}},res);
+  return {status,result};
+ }
+ assert.equal(invoke({}).status,401);
+ assert.equal(invoke({"x-demo-operator-token":"wrong"}).status,401);
+ assert.equal(invoke({"x-demo-operator-token":"synthetic-test-knowledge-secret"},"POST").status,405);
+ assert.equal(invoke({"x-demo-operator-token":"synthetic-test-knowledge-secret"},"GET","other").status,422);
+ const ok=invoke({"x-demo-operator-token":"synthetic-test-knowledge-secret"});
+ assert.equal(ok.status,200);
+ assert.equal(ok.result.tasks.length,55);
+ assert.equal(ok.result.metadata.referenceOnly,true);
+});
+test("public build never copies protected V4 source to static output",()=>{
+ const build=fs.readFileSync(path.join(__dirname,"../../scripts/build.cjs"),"utf8");
+ assert.match(build,/publicKnowledgePath/);
+ assert.doesNotMatch(build,/copyFileSync\(v4Path/);
+});
