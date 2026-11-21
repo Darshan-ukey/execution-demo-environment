@@ -34,3 +34,16 @@
 **Owner participation required:** approve Google dummy-mailbox connection through OAuth, supply actual vendor/country policy examples, nominate an independent UAT reviewer, and approve named-user identity provider / per-region-vendor access assignments. Vercel quota is a provider billing/timing restriction. No secret should be pasted into chat, GitHub or user-facing reports.
 
 **Governance:** `vendor-debit/tests/UI-FROZEN-REQUIREMENTS-COVERAGE-20261121.md` and `vendor-debit/tests/PRD-COMPLETION-REGISTER-20261120.md` remain authoritative alongside frozen PRD §§27–28; append this readback rather than overwriting historical test results.
+
+
+## Gmail OAuth reconciliation — 2026-11-21, owner named mailbox
+
+**Owner-supplied demonstration mailbox:** `darsh.testmail@gmail.com`. Prior Google Cloud OAuth work **already completed**: Gmail API enabled, external Testing consent configured, demo account included as test user, Web OAuth client created, Gmail read/send scopes and `https://agenticexeclab.vercel.app/api/gmail-oauth/callback` redirect configured; OAuth client ID and secret already encrypted in Vercel **Production**. Do not request another Google Cloud client setup.
+
+**Action actually completed in this follow-up:** created and read back `GMAIL_ALLOWED_MAILBOX` for `darsh.testmail@gmail.com`, encrypted in Vercel for Production, Preview and Development. Existing secrets and authorization scopes were not overwritten or exposed.
+
+**Database readback:** Neon `mute-term-50687766` `vd_gmail_connections` has **0** rows; mailbox-specific lookup has **0** rows; `vd_gmail_oauth_states` has **0** rows (no started or completed callback persisted in this target); demo workspace `vd_messages` count **0**. Thus a functioning mailbox refresh token is **not present in this database**. This does not contradict that Google Cloud OAuth was provisioned earlier; Cloud console setup and subsequent browser consent/token persistence are distinct steps. It also does not prove the account owner never clicked a consent screen in a different environment.
+
+**Operational limitation:** Vercel env changes take effect on *new* deployments, not previously built functions. The most recent production build is an older main SHA; feature preview at `2f261278...` is READY but OAuth client ID and secret were previously scoped to Production only. A prior explicit attempt to deploy latest feature SHA was blocked by Hobby-plan API deployment quota (HTTP 402). Do not claim the new mailbox allowlist is active on a running server, nor claim live Gmail sync/send passes.
+
+**User's next action once a correctly configured deployment is READY:** sign in to this Gmail account through the application's existing `/api/gmail-oauth/connect` entrypoint, approve read-only + send scopes once, and inspect the server-side `vd_gmail_connections` record. **No password, OAuth client secret or token should be supplied in chat.** Real outbound sending remains subject to a separate, human-approved draft and provider confirmation; `GMAIL_OUTBOUND_ENABLED` was not enabled by this mailbox-registration action.
