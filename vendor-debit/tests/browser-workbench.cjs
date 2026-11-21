@@ -219,6 +219,7 @@ async function action(page,code,reason){
   await page.locator('#v4StageSelect').selectOption("VD-09");
   assert.match(await page.locator("#case360Detail").innerText(),/VD-09.06/);
   assert.match(await page.locator("#case360Detail").innerText(),/NOT executable in this MVP/);
+  await screenshot(page,"workbench-v4-reference");
   await page.locator('#v4StageSelect').selectOption("VD-02");
   assert.match(await page.locator("#case360Detail").innerText(),/VD-02.01/);
   await page.locator("#v4Query").fill("IMEI");
