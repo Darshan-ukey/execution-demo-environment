@@ -7,7 +7,7 @@ const sharedReplays=new Map(),postingByCase=new Map(),draftsById=new Map(),quali
 let agentApiCalls=0,lastAgentAuth="";
 process.env.AI_ENABLED="false";
 process.env.DEMO_OPERATOR_TOKEN="SYNTHETIC_BROWSER_TEST_ONLY";
-const allowed=new Map([["/",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.html",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.css",path.resolve("vendor-debit/demo/workbench.css")],["/vendor-debit/demo/workbench.js",path.resolve("vendor-debit/demo/workbench.js")],["/vendor-debit/knowledge/v4-process-reference.json",path.resolve("vendor-debit/knowledge/v4-process-reference.json")]]);
+const allowed=new Map([["/",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.html",path.resolve("vendor-debit/demo/workbench.html")],["/vendor-debit/demo/workbench.css",path.resolve("vendor-debit/demo/workbench.css")],["/vendor-debit/demo/workbench.js",path.resolve("vendor-debit/demo/workbench.js")]]);
 function handleAPI(fn,req,res,body){
  const view={setHeader:(k,v)=>res.setHeader(k,v),status(n){res.statusCode=n;return this;},json(v){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));return this;},end(v){res.end(v);return this;}};
  return Promise.resolve(fn({...req,headers:req.headers,body},view));
@@ -15,7 +15,7 @@ function handleAPI(fn,req,res,body){
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1"),pathname=url.pathname;
  if(allowed.has(pathname)){const p=allowed.get(pathname);res.setHeader("Content-Type",p.endsWith(".html")?"text/html; charset=utf-8":p.endsWith(".css")?"text/css":p.endsWith(".json")?"application/json; charset=utf-8":"application/javascript");return fs.createReadStream(p).pipe(res);}
- if(!["/api/workbench","/api/agents","/api/import-excel","/api/excel-template","/api/case-ledger","/api/gmail-oauth"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
+ if(!["/api/workbench","/api/agents","/api/import-excel","/api/excel-template","/api/case-ledger","/api/gmail-oauth","/api/knowledge"].includes(pathname)){res.writeHead(404);return res.end("Not found");}
  const chunks=[];req.on("data",c=>chunks.push(c));req.on("end",async()=>{
   let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8")||"{}");}catch{res.writeHead(400);return res.end("Bad JSON");}
   try{
@@ -49,6 +49,12 @@ const server=http.createServer((req,res)=>{
       const idempotent=p.status==="MOCK_POSTED";p.status="MOCK_POSTED";return reply(200,{caseId:body.caseId,status:"MOCK_POSTED",idempotent,externalPosting:false});
     }
     return reply(422,{error:"UNKNOWN_OPERATION"});
+   }
+   if(pathname==="/api/knowledge"){
+    res.setHeader("Content-Type","application/json");
+    if(req.headers["x-demo-operator-token"]!=="SYNTHETIC_BROWSER_TEST_ONLY"){res.statusCode=401;return res.end(JSON.stringify({error:"DEMO_ACCESS_REQUIRED"}));}
+    if(url.searchParams.get("view")!=="v4"){res.statusCode=422;return res.end(JSON.stringify({error:"UNKNOWN_KNOWLEDGE_VIEW"}));}
+    return res.end(fs.readFileSync(path.resolve("vendor-debit/knowledge/v4-process-reference.json"),"utf8"));
    }
    if(pathname==="/api/gmail-oauth"){
     const reply=(status,v)=>{res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));};
@@ -203,6 +209,10 @@ async function action(page,code,reason){
   await page.locator('#case360Detail [data-case360-tab="knowledge"]').click();
   assert.match(await page.locator("#case360Detail").innerText(),/DE-BETA-1/);
   assert.match(await page.locator("#case360Detail").innerText(),/Required evidence under this rule/);
+  const noPublicV4=await page.request.get(origin+"/vendor-debit/knowledge/v4-process-reference.json");
+  assert.equal(noPublicV4.status(),404,"Full V4 knowledge must not be public static data");
+  const noAuthV4=await page.request.get(origin+"/api/knowledge?view=v4");
+  assert.equal(noAuthV4.status(),401,"V4 API must reject requests without operator session");
   await page.waitForFunction(()=>document.querySelector("#case360Detail")?.textContent.includes("55 A5 work definitions"));
   assert.equal(await page.locator("#case360Detail .v4-task").count(),6,"VD-01 definitions should render as six work items");
   assert.match(await page.locator("#case360Detail").innerText(),/36 rules · 24 exceptions/);
