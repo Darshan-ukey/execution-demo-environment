@@ -55,6 +55,7 @@ function createHandler({env=process.env,storeFactory=database}={}){
      const replay=await store.getSyntheticReplay(String(q.caseId));
      return res.status(replay?200:404).json(replay||{error:"SYNTHETIC_REPLAY_NOT_FOUND"});
     }
+    if(q.view==="agent-feedback")return res.status(200).json(await store.agentFeedbackSummary());
     if(q.view==="dashboard")return res.status(200).json(await store.dashboard());
     if(q.view==="exceptions")return res.status(200).json(await store.exceptions({limit:Number(q.limit)||50}));
     if(q.view==="worklist")return res.status(200).json(await store.worklist({limit:Number(q.limit)||50}));
@@ -67,6 +68,9 @@ function createHandler({env=process.env,storeFactory=database}={}){
    if(body.type==="AUTHORIZE_POSTING"){
     if(!tokenEquals(req.headers?.["x-demo-finance-token"],env.VD_FINANCE_REVIEWER_TOKEN))return res.status(403).json({error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
     return res.status(200).json(await store.authorizeMockPosting({caseId:body.caseId,expectedRevision:body.expectedRevision,reason:body.reason,reviewer:env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"}));
+   }
+   if(body.type==="AGENT_FEEDBACK"){
+    return res.status(200).json(await store.recordAgentFeedback({caseId:body.caseId,agentId:body.agentId,category:body.category,reason:body.reason,eventKey:body.eventKey,reviewer:env.VD_DEMO_FEEDBACK_ACTOR||"Authorized Demo Operator"}));
    }
    if(body.type==="COMMIT_MOCK_POSTING"){
     return res.status(200).json(await store.commitMockPosting({caseId:body.caseId,expectedRevision:body.expectedRevision,actor:"Authorized Demo Operator"}));
