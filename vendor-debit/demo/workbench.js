@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:""};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,roleLocked:false,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:""};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -43,8 +43,16 @@ async function connectSharedLedger(){
  const token=window.prompt("Demo operator token for shared synthetic case checkpoints (kept in page memory only):");
  if(!token)return;
  state.ledgerToken=token;
- try{const count=await loadSharedCases();state.v4Error=null;render();notice("Shared synthetic ledger connected · "+count+" saved case(s) found.");}
- catch(e){state.ledgerToken=null;state.savedCases={};state.savedRevisions={};throw Error("Ledger authentication or read failed: "+e.message);}
+ try{
+  const who=await request("/api/case-ledger?view=identity",{headers:ledgerHeaders()});
+  if(who.mode==="role_tokens"){
+   if(!["operator","specialist","supervisor","manager","admin"].includes(who.role))throw Error("Invalid server role");
+   state.role=who.role;state.roleLocked=true;
+   const selector=document.getElementById("demoRole");if(selector){selector.value=who.role;selector.disabled=true;selector.title="Role enforced by the connected server credential";}
+  }else state.roleLocked=false;
+  const count=await loadSharedCases();state.v4Error=null;render();
+  notice((state.roleLocked?"Server role "+state.role+" · ":"")+"Shared ledger connected · "+count+" saved case(s).");
+ }catch(e){state.ledgerToken=null;state.roleLocked=false;state.savedCases={};state.savedRevisions={};const selector=document.getElementById("demoRole");if(selector)selector.disabled=false;throw Error("Ledger authentication or read failed: "+e.message);}
 }
 async function saveSharedCase(c){
  if(!state.ledgerToken||c.key==="CUSTOM")throw Error("Only seeded synthetic cases can be saved to the shared ledger.");
@@ -687,7 +695,7 @@ document.addEventListener("click",event=>{
 document.addEventListener("input",event=>{if(event.target.id==="caseSearch"){state.filter.query=event.target.value;renderQueueList();}});
 document.addEventListener("change",event=>{
  if(event.target.id==="v4StageSelect"){state.v4Stage=event.target.value;state.v4Query="";render();return;}
-  if(event.target.id==="demoRole"){state.role=event.target.value;state.page=roleLanding(state.role);render();}
+  if(event.target.id==="demoRole"){if(state.roleLocked){notice("Server-assigned role cannot be changed in the demo selector.",true);return;}state.role=event.target.value;state.page=roleLanding(state.role);render();}
  if(event.target.id==="regionFilter"){state.filter.region=event.target.value;renderQueueList();}
  if(event.target.id==="workFilter"){state.filter.status=event.target.value;renderQueueList();}
  if(event.target.id==="mobileNav"){const value=event.target.value;if(value.startsWith("/")){location.assign(value);return;}state.page=value;state.eventIndex=null;render();}
