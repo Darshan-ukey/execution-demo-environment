@@ -106,7 +106,7 @@ async function action(page,code,reason){
   outcomes.push({scenario:"PROCESS_FIRST_DEFAULT_NO_ROUTINE_HITL",status:"PASS"});
   // Command center: portfolio control view derives counts and HITL cases from the event journal.
   await page.locator('#demoRole').selectOption('supervisor');
-  await page.locator('[data-nav="command"]').click();
+  await page.locator('.main-nav [data-nav="command"]').click();
   await page.getByRole("heading",{name:"Operations command center"}).waitFor();
   assert.match(await page.locator("#app").innerText(),/Human decision queue/);
   assert.match(await page.locator("#app").innerText(),/Live case orchestration board/);
@@ -185,7 +185,7 @@ async function action(page,code,reason){
   assert.match(await page.locator("#caseDetail").innerText(),/RESUBMIT MOCK/);
   await screenshot(page,"workbench-s2-dispute-and-twin");outcomes.push({scenario:"S2_IMEI_DISPUTE_ESCALATION_CORRECTION",status:"PASS"});
   // Frozen PRD §§27-28: two distinct workflows, canonical Case 360 and handoff evidence.
-  await page.locator('[data-nav="disputes"]').click();
+  await page.locator('.main-nav [data-nav="disputes"]').click();
   await page.getByRole("heading",{name:"Dispute resolution"}).waitFor();
   assert.match(await page.locator(".dispute-brief").innerText(),/S2-DOC/);
   assert.match(await page.locator(".dispute-brief").innerText(),/Evidence comparison/);
@@ -193,7 +193,7 @@ async function action(page,code,reason){
   for(const label of ["Why has this case come to me?","What did the AI agents already complete?","What evidence supports their conclusions?","Exactly what decision or action is required from me?","What happens after I take that action?"])assert.match(await page.locator(".handoff-card").innerText(),new RegExp(label.replace("?","\\?")));
   await screenshot(page,"workbench-dispute-specific");
   outcomes.push({scenario:"DISTINCT_DISPUTE_WORKFLOW_AND_FIVE_QUESTION_HANDOFF",status:"PASS"});
-  await page.locator('[data-nav="case360"]').click();
+  await page.locator('.main-nav [data-nav="case360"]').click();
   await page.getByRole("heading",{name:"Case 360°"}).waitFor();
   assert.equal(await page.locator("#case360Detail .case360-towers section").count(),3);
   assert.match(await page.locator("#case360Detail").innerText(),/OPEN DISPUTE/);
@@ -269,7 +269,7 @@ async function action(page,code,reason){
   await action(page,"FIX_AGREEMENT","Corrected mapping from illustrative policy register.");await activeStatus(page,"Awaiting vendor");
   await screenshot(page,"workbench-s4-s5-rule-variation");outcomes.push({scenario:"S4_S5_SOURCE_AND_POLICY_GATES",status:"PASS"});
   // Global twin with recorded event counts and playback.
-  await page.locator('[data-nav="twin"]').click();
+  await page.locator('.main-nav [data-nav="twin"]').click();
   await page.getByRole("heading",{name:"Process execution twin"}).waitFor();
   assert.match(await page.locator("#app").innerText(),/Observed stage activity/);
   await page.locator("#twinSelect").selectOption("S2");assert.match(await page.locator(".inspector").innerText(),/HANDOVER AP/);
@@ -282,7 +282,7 @@ async function action(page,code,reason){
   await screenshot(page,"workbench-process-twin");outcomes.push({scenario:"EVENT_BACKED_PROCESS_TWIN_REPLAY",status:"PASS"});
   // Productivity calls canonical weighted model.
   await page.locator('#demoRole').selectOption('manager');
-  await page.locator('[data-nav="productivity"]').click();await page.getByRole("heading",{name:"Productivity & value lab"}).waitFor();
+  await page.locator('.main-nav [data-nav="productivity"]').click();await page.getByRole("heading",{name:"Productivity & value lab"}).waitFor();
   await page.waitForFunction(()=>document.querySelector("#labResults")?.textContent.includes("Baseline hours"));
   assert.match(await page.locator("#labResults").innerText(),/Equivalent labor-hour reduction/);
   await page.locator("#apacVolume").fill("120");await page.locator("#emeaVolume").fill("180");
@@ -292,7 +292,7 @@ async function action(page,code,reason){
   await screenshot(page,"workbench-productivity");outcomes.push({scenario:"WEIGHTED_PRODUCTIVITY_SCENARIO",status:"PASS"});
   // Specialist directory and no implicit model execution.
   await page.locator('#demoRole').selectOption('admin');
-  await page.locator('[data-nav="agents"]').click();
+  await page.locator('.main-nav [data-nav="agents"]').click();
   for(const title of ["Debit Intake & Classification Agent","Trade Evidence & IMEI Reconciliation Agent","Vendor Dispute Investigation Agent","Vendor Correspondence Drafting Agent"])assert.match(await page.locator("#app").innerText(),new RegExp(title));
   await screenshot(page,"workbench-agent-directory");outcomes.push({scenario:"FOUR_NAMED_AGENT_PERSONAS",status:"PASS"});
   // Synthetic JSON import and XSS defense (no real documents or binary OCR).
