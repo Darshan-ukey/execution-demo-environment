@@ -74,6 +74,7 @@ async function action(page,code,reason){
   await screenshot(page,"workbench-operations-before");
   outcomes.push({scenario:"PROCESS_FIRST_DEFAULT_NO_ROUTINE_HITL",status:"PASS"});
   // Command center: portfolio control view derives counts and HITL cases from the event journal.
+  await page.locator('#demoRole').selectOption('supervisor');
   await page.locator('[data-nav="command"]').click();
   await page.getByRole("heading",{name:"Operations command center"}).waitFor();
   assert.match(await page.locator("#app").innerText(),/Human decision queue/);
@@ -82,6 +83,7 @@ async function action(page,code,reason){
   assert.equal(await page.locator(".command-agent-list > div").count(),13);
   assert.equal(await page.locator(".command-twin-node").first().innerText().then(s=>s.includes("Source intake")),true);
   await screenshot(page,"workbench-command-center");
+  await page.locator('#demoRole').selectOption('operator');
   await page.locator('.main-nav [data-nav="operations"]').click();
   outcomes.push({scenario:"EVENT_BACKED_COMMAND_CENTER",status:"PASS"});
   // Agent console: named specialist can be requested, but AI-disabled fallback has no financial effects.
@@ -214,6 +216,7 @@ async function action(page,code,reason){
   assert.match(await page.locator(".inspector-technical").innerText(),/BEFORE/);
   await screenshot(page,"workbench-process-twin");outcomes.push({scenario:"EVENT_BACKED_PROCESS_TWIN_REPLAY",status:"PASS"});
   // Productivity calls canonical weighted model.
+  await page.locator('#demoRole').selectOption('manager');
   await page.locator('[data-nav="productivity"]').click();await page.getByRole("heading",{name:"Productivity & value lab"}).waitFor();
   await page.waitForFunction(()=>document.querySelector("#labResults")?.textContent.includes("Baseline hours"));
   assert.match(await page.locator("#labResults").innerText(),/Equivalent labor-hour reduction/);
@@ -223,12 +226,14 @@ async function action(page,code,reason){
   await page.waitForFunction(()=>document.querySelector("#labResults")?.textContent.includes("300"));
   await screenshot(page,"workbench-productivity");outcomes.push({scenario:"WEIGHTED_PRODUCTIVITY_SCENARIO",status:"PASS"});
   // Specialist directory and no implicit model execution.
+  await page.locator('#demoRole').selectOption('admin');
   await page.locator('[data-nav="agents"]').click();
   for(const title of ["Debit Intake & Classification Agent","Trade Evidence & IMEI Reconciliation Agent","Vendor Dispute Investigation Agent","Vendor Correspondence Drafting Agent"])assert.match(await page.locator("#app").innerText(),new RegExp(title));
   await screenshot(page,"workbench-agent-directory");outcomes.push({scenario:"FOUR_NAMED_AGENT_PERSONAS",status:"PASS"});
   // Synthetic JSON import and XSS defense (no real documents or binary OCR).
   const sample=JSON.parse(fs.readFileSync(path.resolve("vendor-debit/fixtures/structured-synthetic-cases.json"),"utf8")).cases.S1;
   sample.caseId="CUSTOM-BROWSER-1";sample.vendor='Synthetic <img src=x onerror=alert("xss")>';sample.documents[0].ref="CUSTOM-PO-1";
+  await page.locator('#demoRole').selectOption('operator');
   await page.locator('.main-nav [data-nav="operations"]').click();await page.locator('[data-action="IMPORT_JSON"]').click();
   await page.locator("#jsonImport").setInputFiles({name:"custom-synthetic-case.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(sample))});
   await page.waitForFunction(()=>document.querySelector("#caseDetail")?.textContent.includes("CUSTOM-BROWSER-1"));
@@ -251,6 +256,7 @@ async function action(page,code,reason){
    assert.ok(width.document<=width.viewport+2,"Unexpected mobile horizontal overflow: "+JSON.stringify(width));
    assert.match(await mobile.locator("#caseDetail").innerText(),/Awaiting vendor response/);
    assert.equal(await mobile.locator("#mobileNav").isVisible(),true);
+   await mobile.locator("#demoRole").selectOption("supervisor");
    await mobile.locator("#mobileNav").selectOption("twin");
    await mobile.getByRole("heading",{name:"Process execution twin"}).waitFor();
    await screenshot(mobile,"workbench-responsive-mobile");assert.deepEqual(mobileErrors,[]);
