@@ -92,3 +92,16 @@ The original project file `ingram-vendor-debit-process-intelligence-v4(1).html` 
 - Source and integration tests added; final CI result must be read back against code commit following this import before marking the incremental test verification PASS.
 
 **Status:** SOURCE_IMPORTED / QA_PENDING for authenticated UI integration at this checkpoint. Owner/site validation of V4 process claims remains outside purely technical integration.
+
+## Final verified source + knowledge UI acceptance checkpoint — 2026-11-21
+
+**Tested commit:** `f53eff8e27aec7f5239da45cbe5b736e1662bdec`.
+**CI:** [44856624802](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44856624802) — **SUCCESS** (no failed build/test steps).
+
+**Results:** 41 module JavaScript/build checks PASS; complete V4 integrity gate PASS; **295/295 Node tests PASS**, 0 fail; 7 deterministic lifecycle rehearsals; **23/23 Chromium workbench scenarios PASS**, including 55-A5 source browsing and protected-delivery negative checks, mock-finance approval and duplicate-submission controls, case-native email draft/approve/send mock, case history, human feedback and role switching. Separate original S1–S5, Admin/AI and desktop/mobile communications/agent handoff Chromium checks PASS. [Screenshot and results artifact 14687633209](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/44856624802/artifacts/14687633209).
+
+**Visual review:** `workbench-v4-reference.png` shows authenticated reference browser with stage VD-09, six definitions, explicit nonexecuting AP boundary, original source metadata and 36 rule/24 exception expandable collections; `workbench-human-controlled-posting.png` verifies distinct mock posting status and human authorization. Page is legible in full desktop capture. No evidence of real ERP or Gmail send was claimed by screenshot.
+
+**Frozen requirements status for implementation:** Dual workflows, Case 360, five-question handoff (display), mock-only server-side human finance authorization, case-native communication controls, demo-role views, shared checkpoint/replay, full V4 source reference, source-verified rules, Digital Twin and feedback monitoring are **SOURCE BUILT / AUTOMATED TEST PASSED**. Remaining approval gates are independent **human 30-second UAT**, real Gmail consent/provider verification, target PostgreSQL live test, actual identity/RBAC/200-user concurrency, accessibility/assistive-tech audit, and owner validation of proposed V4 work definitions. The evidence register must not mark these externally dependent gates closed.
+
+**Release:** draft PR #16, no main merge or production deployment.
