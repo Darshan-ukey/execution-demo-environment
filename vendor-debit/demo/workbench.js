@@ -43,7 +43,7 @@ async function connectSharedLedger(){
  const token=window.prompt("Demo operator token for shared synthetic case checkpoints (kept in page memory only):");
  if(!token)return;
  state.ledgerToken=token;
- try{const count=await loadSharedCases();render();notice("Shared synthetic ledger connected · "+count+" saved case(s) found.");}
+ try{const count=await loadSharedCases();state.v4Error=null;render();notice("Shared synthetic ledger connected · "+count+" saved case(s) found.");}
  catch(e){state.ledgerToken=null;state.savedCases={};state.savedRevisions={};throw Error("Ledger authentication or read failed: "+e.message);}
 }
 async function saveSharedCase(c){
@@ -311,9 +311,10 @@ async function emailAction(mode,id){
 
 async function loadV4Knowledge(){
  if(state.v4Reference||state.v4Loading)return;
+ if(!state.ledgerToken){state.v4Error="Connect the shared case ledger to access protected V4 process knowledge.";return;}
  state.v4Loading=true;state.v4Error=null;
  try{
-  const reference=await request("/vendor-debit/knowledge/v4-process-reference.json");
+  const reference=await request("/api/knowledge?view=v4",{headers:ledgerHeaders()});
   if(reference.metadata?.referenceOnly!==true||reference.metadata?.notExecutable!==true||
      !Array.isArray(reference.stages)||reference.stages.length!==9||
      !Array.isArray(reference.tasks)||reference.tasks.length!==55||
@@ -327,7 +328,7 @@ async function loadV4Knowledge(){
 }
 function v4KnowledgePanel(){
  const ref=state.v4Reference;
- if(!ref)return '<section class="v4-reference"><h3>V4 reference knowledge</h3><p class="muted tiny">'+esc(state.v4Loading?"Loading source-verified definitions…":state.v4Error?"Unavailable: "+state.v4Error:"Open the Rules & SOP tab to load the reference")+'</p></section>';
+ if(!ref)return '<section class="v4-reference"><h3>V4 reference knowledge</h3><p class="muted tiny">'+esc(state.v4Loading?"Loading source-verified definitions…":state.v4Error?"Unavailable: "+state.v4Error:"Connect shared case ledger to inspect protected V4 source")+'</p>'+(!state.ledgerToken?'<button class="outline mini" data-action="CONNECT_SHARED_LEDGER">Connect case ledger</button>':'')+'</section>';
  const q=state.v4Query.toLowerCase().trim();
  const stages=ref.stages,all=ref.tasks,filtered=all.filter(t=>(!q&&t.stage===state.v4Stage)||(q&&[t.id,t.title,t.decision,t.rule,t.evidence,t.exception,t.stageTitle].some(v=>String(v||"").toLowerCase().includes(q))));
  const stage=stages.find(x=>x.id===state.v4Stage)||stages[0],outside=stage.id==="VD-09";
@@ -404,7 +405,7 @@ function remoteCase360(){
 function renderCase360(){
  root.innerHTML=heading("Case 360°","One case ID · both operating workflows · evidence, decisions and full recorded lifecycle",'<button class="outline" data-action="OPEN_DEBIT">Debit Operations</button><button class="outline" data-action="OPEN_DISPUTE">Dispute Resolution</button>')+(state.ledgerToken?'<section class="remote-explorer"><h3>Persisted case records</h3><div class="remote-case-buttons">'+state.remoteCases.filter(x=>!state.order.some(k=>state.cases[k]?.id===x.case_id)).slice(0,12).map(x=>'<button class="outline mini" data-remote-case="'+esc(x.case_id)+'">'+esc(x.case_id+" · "+x.vendor)+'</button>').join("")+'</div></section>':"")+(state.remoteCase?remoteCase360():'<div class="queue-shell">'+inbox()+case360Body(getCase())+'</div>');
  const current=getCase();
- if(state.case360Tab==="knowledge"&&!state.v4Reference&&!state.v4Loading&&!state.v4Error)loadV4Knowledge();
+ if(state.case360Tab==="knowledge"&&state.ledgerToken&&!state.v4Reference&&!state.v4Loading&&!state.v4Error)loadV4Knowledge();
  if(current&&state.ledgerToken&&state.case360Tab==="communication"&&!Object.prototype.hasOwnProperty.call(state.linkedMessages,current.id)){
   state.linkedMessages[current.id]={loading:true};loadLinkedCaseData(current,"communication");
  }
