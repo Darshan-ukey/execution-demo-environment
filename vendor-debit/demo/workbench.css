@@ -228,3 +228,16 @@ body{background:var(--vd-bg)}
  .case360-timeline li{grid-template-columns:27px minmax(0,1fr);gap:8px}
  .case360-event-title{align-items:flex-start}
 }
+
+/* Dense navigation remains reachable at laptop heights; compact rail is optional. */
+.main-nav{overflow-y:auto;overflow-x:hidden;min-height:0;flex:1 1 auto;scrollbar-width:thin}
+.nav-link{flex-shrink:0}
+.nav-collapse{position:absolute;right:7px;top:67px;width:26px;height:26px;display:grid;place-items:center;border:1px solid #cbd5e1;background:white;border-radius:7px;color:#475569;z-index:2;font-size:20px}
+.nav-collapse:hover{background:#f1f5f9}
+.sidebar{position:sticky;transition:width .16s ease,min-width .16s ease}
+.nav-collapsed .sidebar{width:70px;min-width:70px;padding-left:9px;padding-right:9px}
+.nav-collapsed .sidebar .brand-name,.nav-collapsed .sidebar .nav-label,.nav-collapsed .sidebar .sidebar-label,.nav-collapsed .sidebar .sidebar-bottom,.nav-collapsed .sidebar .nav-shortcut,.nav-collapsed .sidebar .sidebar-count{display:none}
+.nav-collapsed .sidebar .brand{padding:0 0 24px;justify-content:center}
+.nav-collapsed .sidebar .nav-link{justify-content:center;padding:11px 5px}
+.nav-collapsed .sidebar .nav-collapse{top:68px;right:4px}
+@media(max-width:720px){.nav-collapse{display:none}.main-nav{display:none!important}.nav-collapsed .sidebar{width:100%;min-width:0;padding:9px 12px}}
