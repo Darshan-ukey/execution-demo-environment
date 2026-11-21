@@ -103,7 +103,7 @@ try{
  await routing.goto(origin+"/vendor-debit/demo/mvp1-integrated.html");
  await routing.getByRole("button",{name:/^S2 ·/}).click();
  assert.match(await routing.locator("#facts").innerText(),/EMEA Vendor Specialist/);
- await routing.getByRole("button",{name:"Reassign (synthetic supervisor)"}).click();
+ await routing.getByRole("button",{name:"Reassign",exact:true}).click();
  assert.match(await routing.locator("#facts").innerText(),/QA Supervisor/);assert.match(await routing.locator("#facts").innerText(),/EMEA \/ QA/);
  await routing.locator("#ownerFilter").selectOption("QA Supervisor");assert.match(await routing.locator("#queueSummary").innerText(),/Visible 1\/5/);
  await routing.locator("#countryFilter").selectOption("FR");assert.match(await routing.locator("#queueSummary").innerText(),/Visible 0\/5/);
