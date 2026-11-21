@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{}};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,savedRevisions:{},savedCases:{}};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -53,10 +53,11 @@ async function restoreSharedCase(c){
  state.savedCases[c.key]=saved;state.eventIndex=null;render();notice("Restored verified synthetic checkpoint v"+saved.replayRevision+".");
 }
 function all(){return state.order.map(k=>state.cases[k]).filter(Boolean);}
+function isDisputeCase(c){return !!(c&&(Number(c.disputeCycles)>0||/DISPUTE|REJECT|PARTIAL/.test(c.status||"")||/IMEI|RETURN|PRICE/.test(c.type||"")));}
 function hasException(c){return !!(c.tasks&&c.tasks.length)||(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE"&&c.money.openMinor>0)||["ESCALATION_REJECTED","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status);}
-function caseFiltered(c){const f=state.filter;if(state.page==="exceptions"&&!hasException(c))return false;if(f.region!=="ALL"&&c.region!==f.region)return false;if(f.status!=="ALL"&&((f.status==="EXCEPTION")!==hasException(c)))return false;const q=f.query.toLowerCase();return !q||[c.id,c.vendor,c.country,c.type,c.owner].some(x=>String(x||"").toLowerCase().includes(q));}
+function caseFiltered(c){const f=state.filter;if(state.page==="exceptions"&&!hasException(c))return false;if(state.page==="disputes"&&!isDisputeCase(c))return false;if(f.region!=="ALL"&&c.region!==f.region)return false;if(f.status!=="ALL"&&((f.status==="EXCEPTION")!==hasException(c)))return false;const q=f.query.toLowerCase();return !q||[c.id,c.vendor,c.country,c.type,c.owner].some(x=>String(x||"").toLowerCase().includes(q));}
 function getCase(){return state.cases[state.selected]||all()[0];}
-function setHeading(){const names={command:"Operations command center",operations:"Operations workspace",exceptions:"Exception work",twin:"Process digital twin",outputs:"AP outputs",productivity:"Productivity lab",agents:"Multi-agent directory"};$("#viewHeading").textContent=names[state.page];const mobile=document.getElementById("mobileNav");if(mobile&&[...mobile.options].some(o=>o.value===state.page))mobile.value=state.page;document.querySelectorAll("[data-nav]").forEach(el=>{el.classList.toggle("active",el.dataset.nav===state.page);el.setAttribute("aria-current",el.dataset.nav===state.page?"page":"false");});$("#sideExceptionCount").textContent=all().filter(hasException).length;}
+function setHeading(){const names={command:"Operations command center",operations:"Debit Operations",disputes:"Dispute Resolution",case360:"Case 360°",exceptions:"Exception work",twin:"Process digital twin",outputs:"AP outputs",productivity:"Productivity lab",manager:"Manager insights",platform:"Platform health",agents:"Multi-agent directory"};$("#viewHeading").textContent=names[state.page];const mobile=document.getElementById("mobileNav");if(mobile&&[...mobile.options].some(o=>o.value===state.page))mobile.value=state.page;document.querySelectorAll("[data-nav]").forEach(el=>{el.classList.toggle("active",el.dataset.nav===state.page);el.setAttribute("aria-current",el.dataset.nav===state.page?"page":"false");});$("#sideExceptionCount").textContent=all().filter(hasException).length;}
 function stats(){
  const cs=all(),open=cs.reduce((n,c)=>n+c.money.openMinor,0),exception=cs.filter(hasException).length,handed=cs.filter(c=>c.states?.ap==="HANDED_OVER").length;
  const cards=[
@@ -256,11 +257,16 @@ async function refreshForecast(){
  state.forecastBusy=true;try{const result=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"FORECAST",segments:segments()})});state.forecast=result;if(state.page==="productivity")renderLab();}catch(e){notice(e.message,true);const container=$("#labResults");if(container)container.textContent="Forecast unavailable: "+e.message;}finally{state.forecastBusy=false;}
 }
 function render(){
- if(state.page==="exceptions"&&!hasException(getCase()||{})){const first=all().find(hasException);if(first)state.selected=first.key;}
+ if(state.page==="disputes"&&!isDisputeCase(getCase())){const first=all().find(isDisputeCase);if(first)state.selected=first.key;}
+  if(state.page==="exceptions"&&!hasException(getCase()||{})){const first=all().find(hasException);if(first)state.selected=first.key;}
  if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the synthetic workflow API.</p></div>';return;}
  setHeading();
  if(state.page==="command")renderCommand();
  else if(state.page==="operations"||state.page==="exceptions")renderOperations();
+  else if(state.page==="disputes")renderDisputes();
+  else if(state.page==="case360")renderCase360();
+  else if(state.page==="manager")renderManager();
+  else if(state.page==="platform")renderPlatform();
  else if(state.page==="twin")renderTwin();
  else if(state.page==="outputs")renderOutputs();
  else if(state.page==="productivity")renderLab();
@@ -360,6 +366,9 @@ async function importJSON(file){
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
+  if(code==="OPEN_CASE360"){state.page="case360";state.case360Tab="timeline";render();return;}
+  if(code==="OPEN_DEBIT"){state.page="operations";state.tab="overview";render();return;}
+  if(code==="OPEN_DISPUTE"){state.page="disputes";state.tab="overview";render();return;}
  const c=getCase();
  if(["ACCEPT","REJECT","PARTIAL","SUP_APPROVE","SUP_REJECT","ADD_CONFIRMATION","RECONCILE_IMEI","FIX_AGREEMENT","REASSIGN","RESET_ALL"].includes(code)){openModal(code);return;}
  if(code==="RESET_CASE"){
@@ -391,14 +400,15 @@ document.addEventListener("click",event=>{
  const nav=event.target.closest("[data-nav]");if(nav){state.page=nav.dataset.nav;state.eventIndex=null;state.forecast=null;render();return;}
  const out=event.target.closest("[data-export-case]");if(out){const item=state.cases[out.dataset.exportCase];if(item)downloadAP(item);return;}
  const row=event.target.closest("[data-case]");if(row){state.selected=row.dataset.case;if(["command","outputs"].includes(state.page))state.page="operations";state.tab="overview";state.eventIndex=null;render();return;}
- const tab=event.target.closest("[data-tab]");if(tab){state.tab=tab.dataset.tab;state.eventIndex=null;render();return;}
+ const c360tab=event.target.closest("[data-case360-tab]");if(c360tab){state.case360Tab=c360tab.dataset.case360Tab;state.eventIndex=null;render();return;}
+  const tab=event.target.closest("[data-tab]");if(tab){state.tab=tab.dataset.tab;state.eventIndex=null;render();return;}
  const e=event.target.closest("[data-event]");if(e){state.eventIndex=Number(e.dataset.event);render();return;}
  const btn=event.target.closest("[data-action]");if(btn){handleAction(btn.dataset.action).catch(err=>notice(err.message,true));return;}
  if(event.target.classList.contains("modal-backdrop"))closeModal();
 });
 document.addEventListener("input",event=>{if(event.target.id==="caseSearch"){state.filter.query=event.target.value;renderQueueList();}});
 document.addEventListener("change",event=>{
- if(event.target.id==="demoRole"){state.role=event.target.value;render();}
+ if(event.target.id==="demoRole"){state.role=event.target.value;if(state.role==="manager")state.page="manager";else if(state.role==="admin")state.page="platform";else if(state.role==="specialist")state.page="disputes";render();}
  if(event.target.id==="regionFilter"){state.filter.region=event.target.value;renderQueueList();}
  if(event.target.id==="workFilter"){state.filter.status=event.target.value;renderQueueList();}
  if(event.target.id==="mobileNav"){const value=event.target.value;if(value.startsWith("/")){location.assign(value);return;}state.page=value;state.eventIndex=null;render();}
@@ -407,6 +417,6 @@ document.addEventListener("change",event=>{
  if(event.target.id==="jsonImport"){importJSON(event.target.files?.[0]).catch(e=>notice(e.message,true));event.target.value="";}
 });
 document.addEventListener("submit",event=>{if(event.target.id==="actionForm")submitModal(event).catch(e=>notice(e.message,true));});
-document.addEventListener("keydown",event=>{if(event.key==="Escape")closeModal();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeModal();if(event.key==="Enter"&&event.target.id==="globalCaseSearch"){event.preventDefault();const query=event.target.value.trim().toLowerCase();if(!query)return;const matches=all().filter(c=>[c.id,c.key,c.vendor,c.country,c.owner,c.type,c.agreement,...(c.documents||[]).map(d=>d.ref),...(c.identifiers?Object.values(c.identifiers):[])].some(v=>String(v||"").toLowerCase().includes(query)));if(!matches.length){notice("No case found for that reference.",true);return;}state.selected=matches[0].key;state.page="case360";state.case360Tab="timeline";render();notice(matches.length>1?matches.length+" matching cases; showing the first match.":"Case found in Case 360°.");}});
 boot();
 })();
