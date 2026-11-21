@@ -35,7 +35,7 @@
         <a class="nav-link" href="/admin/models.html"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">Agent administration</span></a>
       </nav>
       <div class="sidebar-bottom">
-        <div class="env-card"><span class="env-led"></span><strong>Simulation active</strong><p>Illustrative records and vendor rules only. No ERP or vendor transactions.</p></div>
+        <div class="env-card"><span class="env-led"></span><strong>Demonstration mode</strong><p>Illustrative records and vendor rules only. No ERP or vendor transactions.</p></div>
         <div class="sidebar-meta">EXECUTION LAB · MVP DEMO<br>CASE STATE: BROWSER SESSION<br>ATLAS ADAPTER: NOT CONNECTED</div>
       </div>
     </aside>
@@ -45,21 +45,21 @@
         <div class="mobile-workspace-jump"><label for="mobileNav">Workspace</label><select id="mobileNav" aria-label="Switch workspace">
           <option value="command">Operations pulse</option><option value="operations" selected>Debit Operations</option><option value="disputes">Dispute Resolution</option><option value="case360">Case 360°</option><option value="exceptions">Exception work</option><option value="twin">Process twin</option><option value="outputs">AP outputs</option><option value="productivity">Productivity lab</option><option value="agents">Agent directory</option><option value="manager">Manager insights</option><option value="platform">Platform health</option><option value="/vendor-debit/demo/communications.html">Communications</option><option value="/vendor-debit/demo/agent-workforce.html">Agent execution</option><option value="/admin/models.html">Agent administration</option>
         </select></div><div class="topbar-right"><label class="global-search-box"><span class="sr-only">Find case, vendor or reference</span><input id="globalCaseSearch" type="search" placeholder="Search cases / vendor / PO / IMEI" aria-label="Global case search"></label>
-          <span class="demo-pill"><span class="demo-dot"></span>SYNTHETIC DATA</span>
+          <span class="demo-pill"><span class="demo-dot"></span>DEMO ENVIRONMENT</span>
           <label class="role-switch" for="demoRole">Demo persona
             <select id="demoRole" aria-label="Select simulated operator persona"><option value="operator">Debit processor</option><option value="specialist">Dispute specialist</option><option value="supervisor">Supervisor</option><option value="manager">Operations manager</option><option value="admin">Platform admin</option></select>
           </label>
         </div>
       </header>
       <main id="app" class="main-content" aria-label="Vendor debit operations workspace">
-        <div class="initial-loading"><div class="spinner"></div><h2>Loading executable cases</h2><p>Checking the synthetic case engine and source records.</p></div>
+        <div class="initial-loading"><div class="spinner"></div><h2>Loading executable cases</h2><p>Checking the case engine and source records.</p></div>
       </main>
       <footer class="footer-note">Execution-ready demonstration environment <span>·</span> Not the Atlas knowledge platform <span>·</span> No real financial settlement</footer>
     </div>
   </div>
   <div id="modalHost"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <input id="excelImport" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Upload synthetic vendor debit Excel workbook">
-  <input id="jsonImport" type="file" accept=".json,application/json" hidden aria-label="Upload synthetic structured case JSON">
+  <input id="excelImport" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Upload vendor debit Excel workbook">
+  <input id="jsonImport" type="file" accept=".json,application/json" hidden aria-label="Upload structured case JSON">
 </body>
 </html>
