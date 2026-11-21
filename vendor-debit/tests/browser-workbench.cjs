@@ -248,6 +248,10 @@ async function action(page,code,reason){
   assert.match(await page.locator("#case360Detail").innerText(),/Case communication history/);
   assert.match(await page.locator("#case360Detail").innerText(),/Synthetic vendor clarification/);
   await page.locator(".email-compose summary").click();
+  await page.locator('[data-action="SUGGEST_EMAIL"]').click();
+  await page.waitForFunction(()=>document.querySelector('#caseEmailForm textarea[name="body"]')?.value.includes("vendor debit reference"));
+  assert.match(await page.locator("#draftSuggestStatus").innerText(),/Deterministic template/);
+  assert.equal(draftsById.size,0,"Suggestion alone must not create an outbound message");
   await page.locator('#caseEmailForm input[name="mailbox"]').fill("demo-inbox@example.com");
   await page.locator('#caseEmailForm input[name="recipient"]').fill("vendor@example.com");
   await page.locator('#caseEmailForm textarea[name="body"]').fill("Please verify the IMEI and return the updated source records for this debit.");
