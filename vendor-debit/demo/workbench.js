@@ -310,6 +310,27 @@ async function caseEmailDraft(form){
  await request("/api/gmail-oauth?action=prepare",{method:"POST",headers:ledgerHeaders(),body:JSON.stringify({mailbox,recipient,subject,body,caseId:c.id,approvalId})});
  await refreshCaseEmail(c);notice("Draft saved to this case for human approval; not sent.");
 }
+async function suggestCaseEmail(){
+ const c=getCase(),field=document.querySelector('#caseEmailForm textarea[name="body"]');
+ if(!c||!field)throw Error("Open the case email composer first.");
+ if(field.value.trim()&&!window.confirm("Replace the existing unsaved message draft with a new suggestion?"))return;
+ const caseId=c.id,status=document.getElementById("draftSuggestStatus");
+ if(status)status.textContent="Requesting source-bounded correspondence suggestion…";
+ const refs=(c.documents||[]).filter(d=>d.present).slice(0,4).map(d=>d.ref||d.type);
+ let body="Hello,\n\nWe are reviewing vendor debit reference "+c.id+" for "+c.vendor+". Please review the relevant supporting documents and confirm any discrepancies or required corrections.\n\nPlease provide your written clarification referencing the original transaction and supporting evidence.\n\nRegards,\nVendor Debit Operations";
+ let mode="Deterministic template (not an AI-generated or sent email)";
+ if(state.ledgerToken){
+  try{
+   const input=JSON.stringify({synthetic:true,caseId:c.id,region:c.region,vendor:c.vendor,claimType:c.type,ruleId:c.ruleId,state:c.states,sourceRefs:refs,blocker:c.blocker,task:"Draft an unsent, professional vendor clarification email strictly from cited synthetic evidence. Do not infer amounts, admission or acceptance."});
+   const response=await request("/api/agents",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+state.ledgerToken},body:JSON.stringify({agent:"communication",input})});
+   const summary=String(response?.proposal?.summary||"").trim();
+   if(response.mode==="AI_PROPOSAL"&&summary.length>=40&&summary.length<=2000){body=summary;mode="AI-generated suggestion: not verified or approved";}
+  }catch{mode="Deterministic template (model request unavailable)";}
+ }
+ if(getCase()?.id!==caseId||!document.contains(field))return;
+ field.value=body;
+ if(status)status.textContent=mode+". Verify case details, attachments, vendor address and content before saving.";
+}
 async function emailAction(mode,id){
  const c=getCase();if(!c||!state.ledgerToken)throw Error("Connect case ledger first.");
  if(mode==="connect"){window.open("/api/gmail-oauth?action=connect","_blank","noopener,noreferrer");return;}
@@ -368,7 +389,7 @@ function case360Body(c){
   const incoming=messages.map(m=>'<article class="thread-message"><div><strong>'+esc(m.subject||"Untitled communication")+'</strong><span class="status-chip muted">INBOUND · '+esc(m.source||"Indexed")+'</span></div><p>'+esc(m.summary||"Source body not retained in the secure message index")+'</p><small>'+esc(m.message_id||"No message ID")+' · '+esc(m.thread_id||"No thread ID")+' · '+esc(m.sent_at||m.indexed_at||"Time not recorded")+'</small></article>').join("");
   const draftRows=drafts.map(x=>'<article class="thread-message"><div><strong>'+esc(x.subject||"Untitled outbound email")+'</strong><span class="status-chip '+(x.status==="SENT"?"success":"warning")+'">'+esc(x.status||"DRAFT")+'</span></div><div class="detail-pair"><span>To</span><strong>'+esc(x.recipient||"Unspecified")+'</strong></div><p class="email-body">'+esc(x.body||"No body stored")+'</p><small>'+esc(x.approvedBy?"Human reviewer: "+x.approvedBy:"Awaiting human approval")+(x.gmailMessageId?" · Provider ID: "+esc(x.gmailMessageId):" · Not confirmed sent")+'</small><div class="section-actions">'+(x.status==="PENDING_APPROVAL"?'<button class="primary mini" data-email-action="approve" data-email-id="'+esc(x.id)+'">Review & approve draft</button>':x.status==="APPROVED"?'<button class="primary mini" data-email-action="send" data-email-id="'+esc(x.id)+'">Send approved email</button>':"")+'</div></article>').join("");
   const status=!state.ledgerToken?'<p class="muted tiny">Connect shared case ledger to view indexed mail and human-approved drafts.</p><button class="outline mini" data-action="CONNECT_SHARED_LEDGER">Connect case ledger</button>':linked?.loading||output?.loading?'<p class="muted tiny">Loading case-linked correspondence…</p>':linked?.error||output?.error?'<p class="muted tiny">Correspondence ledger: '+esc(linked?.error||output?.error)+'</p>':'<span class="status-chip muted">'+messages.length+' inbound indexed · '+drafts.length+' outbound draft/sent</span>';
-  const composer=state.ledgerToken?'<details class="email-compose"><summary>Compose vendor email in this case</summary><form id="caseEmailForm"><div class="email-fields"><label>Connected sending mailbox<input name="mailbox" type="email" required placeholder="demo-inbox@example.com" maxlength="254"></label><label>Vendor recipient<input name="recipient" type="email" required maxlength="254" placeholder="vendor@example.com"></label></div><label>Subject<input name="subject" required maxlength="300" value="Vendor debit '+esc(c.id)+' — clarification"></label><label>Draft message<textarea name="body" required minlength="10" maxlength="12000" rows="6" placeholder="Summarize evidence, discrepancies and requested vendor action."></textarea></label><button type="submit" class="primary mini">Save draft for human approval</button><p class="muted tiny">Draft is saved on this case, not sent. Human approval and explicit provider-confirmed send are separate steps. Attachments are read-only for the current MVP.</p></form></details>':'';
+  const composer=state.ledgerToken?'<details class="email-compose"><summary>Compose vendor email in this case</summary><form id="caseEmailForm"><div class="email-fields"><label>Connected sending mailbox<input name="mailbox" type="email" required placeholder="demo-inbox@example.com" maxlength="254"></label><label>Vendor recipient<input name="recipient" type="email" required maxlength="254" placeholder="vendor@example.com"></label></div><label>Subject<input name="subject" required maxlength="300" value="Vendor debit '+esc(c.id)+' — clarification"></label><label>Draft message<textarea name="body" required minlength="10" maxlength="12000" rows="6" placeholder="Summarize evidence, discrepancies and requested vendor action."></textarea></label><div class="email-draft-controls"><button type="button" class="outline mini" data-action="SUGGEST_EMAIL">Suggest draft from correspondence agent</button><button type="submit" class="primary mini">Save draft for human approval</button></div><p id="draftSuggestStatus" class="muted tiny" role="status">No AI suggestion requested.</p><p class="muted tiny">Draft is saved on this case, not sent. Human approval and explicit provider-confirmed send are separate steps. Attachments are read-only for the current MVP.</p></form></details>':'';
   const legacy=journal.map(e=>'<div class="event-item"><strong>'+esc(e.type.replace(/_/g," "))+'</strong><span>'+esc(e.actor||"Unrecorded")+' · '+esc(e.reason||"Vendor case event")+'</span></div>').join("");
   body='<section class="case360-section"><h2>Case communication history</h2><p class="muted tiny">One chronological case record, with indexed incoming email, original drafts, approved outbound messages and vendor events.</p>'+status+composer+'<h3>Outbound correspondence</h3><div class="case-thread">'+(draftRows||'<p class="muted tiny">No outbound drafts have been recorded for this case.</p>')+'</div><h3>Incoming vendor messages</h3><div class="case-thread">'+(incoming||'<p class="muted tiny">No inbound indexed email available for this case.</p>')+'</div>'+(linked?.nextCursor!==null&&linked?.nextCursor!==undefined?'<button class="outline mini" data-action="LOAD_MORE_MESSAGES">Load more messages</button>':"")+'<h3>Recorded synthetic vendor events</h3><div class="communication-events">'+(legacy||'<p class="muted tiny">No vendor workflow events recorded.</p>')+'</div><button type="button" class="outline mini" data-email-action="connect">Connect Gmail OAuth (initial setup)</button><p class="muted tiny">Gmail setup/consent requires the supported Google OAuth flow. No send is recorded without a provider confirmation.</p></section>';
  }
@@ -649,6 +670,7 @@ async function importJSON(file){
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
+ if(code==="SUGGEST_EMAIL"){await suggestCaseEmail();return;}
  if(code==="SEARCH_V4"){const field=document.getElementById("v4Query");state.v4Query=String(field?.value||"").trim().slice(0,120);render();return;}
  if(code==="SAVE_FOR_POSTING"){await saveSharedCase(getCase());delete state.linkedPosting[getCase().id];await loadLinkedCaseData(getCase(),"posting");return;}
  if(code==="AUTHORIZE_POSTING"){await postingDecision("authorize");return;}
