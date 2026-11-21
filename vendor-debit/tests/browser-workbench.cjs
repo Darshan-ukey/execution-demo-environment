@@ -24,10 +24,14 @@ const server=http.createServer((req,res)=>{
     if(req.headers["x-demo-operator-token"]!=="SYNTHETIC_BROWSER_TEST_ONLY")return reply(401,{error:"DEMO_ACCESS_REQUIRED"});
     if(req.method==="GET"&&url.searchParams.get("view")==="agent-feedback")return reply(200,{source:"BROWSER_TEST_FIXTURE",items:qualityFeedback.map(x=>({agent_id:x.agentId,category:x.category,count:1})),qualityScoreCalculated:false});
     if(req.method==="GET"&&url.searchParams.get("view")==="identity")return reply(200,{role:"demo_legacy",actor:"Authorized Demo Operator",mode:"legacy",namedIdentity:false,permissions:["read","ingest","replay","task","agent","feedback","posting"]});
+    if(req.method==="GET"&&url.searchParams.get("view")==="worklist")return reply(200,{tasks:[{caseId:"LIVE-CASE-001",taskId:"TASK-REMOTE-1",owner:"APAC Processor",state:"WAITING_HUMAN",agentId:"evidence"}],source:"PERSISTED_SYNTHETIC_TEST_TASKS"});
+    if(req.method==="GET"&&url.searchParams.get("view")==="search")return reply(200,{cases:url.searchParams.get("term")==="po-remote"?[{case_id:"LIVE-CASE-001",vendor:"Test remote vendor"}]:[]});
+    if(req.method==="GET"&&url.searchParams.get("view")==="twin")return reply(200,{case:{case_id:url.searchParams.get("caseId")},events:[{eventId:1,type:"INGEST",actor:"SYNTHETIC_TEST"}],taskSnapshot:{stage:"HITL"},attachments:[],outbound:[]});
+    if(req.method==="GET"&&!url.searchParams.has("caseId")&&!url.searchParams.has("view"))return reply(200,{cases:[{case_id:"LIVE-CASE-001",vendor:"Test remote vendor",status:"HITL_CORRELATION"}]});
     if(req.method==="GET"&&url.searchParams.get("view")==="saved")return reply(200,{items:[...sharedReplays.values()].map(v=>({caseId:v.caseId,key:v.key,replayRevision:v.replayRevision,synthetic:true}))});
     if(req.method==="GET"&&url.searchParams.get("view")==="outputs")return reply(200,{caseId:url.searchParams.get("caseId"),outputs:[{id:"SYNTHETIC-OUTPUT-1",kind:"VENDOR_COMMUNICATION",subject:"Vendor resolution draft",status:"PENDING_APPROVAL",createdAt:"2026-11-21",approvedBy:null},...[...draftsById.values()].filter(d=>d.caseId===url.searchParams.get("caseId")).map(d=>({id:d.approvalId,kind:"VENDOR_COMMUNICATION",...d}))]});
     if(req.method==="GET"&&url.searchParams.get("view")==="posting"){const caseId=url.searchParams.get("caseId"),saved=sharedReplays.get(caseId),p=postingByCase.get(caseId);return reply(200,saved?{caseId,replayRevision:saved.replayRevision,packet:{replayRevision:saved.replayRevision,digest:"synthetic-test-digest",caseId},status:p&&p.replayRevision===saved.replayRevision?p.status:"AWAITING_HUMAN",authorization:p&&p.status!=="AWAITING_HUMAN"?{actor:"Demo Finance Reviewer",rationale:"Verified amount and evidence"}:null}:{caseId,status:"NOT_PERSISTED"});}
-    if(req.method==="GET"&&url.searchParams.has("caseId")&&!url.searchParams.has("view"))return reply(200,{case_id:url.searchParams.get("caseId"),messages:[{message_id:"SYNTHETIC-MESSAGE-1",source:"BROWSER_TEST_FIXTURE",subject:"Synthetic vendor clarification",summary:"Identifier evidence requested; email is indexed to this case.",thread_id:"SYNTHETIC-THREAD-1",indexed_at:"2026-11-21"}],nextCursor:null});
+    if(req.method==="GET"&&url.searchParams.has("caseId")&&!url.searchParams.has("view"))return reply(200,{case_id:url.searchParams.get("caseId"),vendor:"Test remote vendor",status:"HITL_CORRELATION",messages:[{message_id:"SYNTHETIC-MESSAGE-1",source:"BROWSER_TEST_FIXTURE",subject:"Synthetic vendor clarification",summary:"Identifier evidence requested; email is indexed to this case.",thread_id:"SYNTHETIC-THREAD-1",indexed_at:"2026-11-21"}],nextCursor:null});
     if(req.method==="GET"&&url.searchParams.get("view")==="replay"){const hit=sharedReplays.get(url.searchParams.get("caseId"));return reply(hit?200:404,hit||{error:"NOT_FOUND"});}
     if(req.method==="POST"&&body.type==="SYNTHETIC_REPLAY"){
       const proj=api.result(body.key,body.actions||[]),prev=sharedReplays.get(proj.id);
@@ -150,6 +154,17 @@ async function action(page,code,reason){
   outcomes.push({scenario:"SYNTHETIC_AP_OUTPUT_REGISTER_AND_CASE_DRILLDOWN",status:"PASS"});
   await page.locator('[data-action="CONNECT_SHARED_LEDGER"]').click();
   await page.waitForFunction(()=>document.querySelector('[data-action="SAVE_SHARED_CASE"]'));
+  // Persisted task ownership and cross-index search resolve to Case 360, not a second app.
+  assert.equal(await page.locator('.shared-task-row[data-remote-case="LIVE-CASE-001"]').count(),1);
+  await page.locator('.shared-task-row[data-remote-case="LIVE-CASE-001"]').click();
+  await page.getByRole("heading",{name:"Case 360°"}).waitFor();
+  assert.match(await page.locator(".remote-360").innerText(),/LIVE-CASE-001/);
+  await page.locator("#globalCaseSearch").fill("PO-REMOTE");
+  await page.locator("#globalCaseSearch").press("Enter");
+  await page.waitForFunction(()=>document.querySelector(".remote-360")?.textContent.includes("Test remote vendor"));
+  await page.locator('[data-nav="operations"]').click();
+  outcomes.push({scenario:"PERSISTED_TASK_WORKLIST_AND_CROSS_MESSAGE_GLOBAL_SEARCH",status:"PASS"});
+
   await page.locator('[data-action="SAVE_SHARED_CASE"]').click();
   await page.waitForFunction(()=>document.querySelector('[data-action="RESTORE_SHARED_CASE"]'));
   assert.equal(sharedReplays.get("S1-DOC")?.replayRevision,1);
