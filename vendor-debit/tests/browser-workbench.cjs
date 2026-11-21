@@ -272,6 +272,9 @@ async function action(page,code,reason){
   const revision=sharedReplays.get("S2-DOC").replayRevision;
   const pre=await page.request.post(origin+"/api/case-ledger",{headers:{"x-demo-operator-token":"SYNTHETIC_BROWSER_TEST_ONLY"},data:{type:"COMMIT_MOCK_POSTING",caseId:"S2-DOC",expectedRevision:revision}});
   assert.equal(pre.status(),422,"Cannot post mock financial transaction before human authorization");
+  assert.equal(await page.locator('[data-action="AUTHORIZE_POSTING"]').isDisabled(),true,"Review cannot authorize until all verification questions are acknowledged");
+  for(const id of ["sources","references","amount","duplicate","policy"])await page.locator('[data-posting-check="'+id+'"]').check();
+  assert.equal(await page.locator('[data-action="AUTHORIZE_POSTING"]').isDisabled(),false,"All review controls allow authorization");
   await page.locator('[data-action="AUTHORIZE_POSTING"]').click();
   await page.waitForFunction(()=>document.querySelector("#case360Detail")?.textContent.includes("Authorized, awaiting final click"));
   await page.locator('[data-action="COMMIT_MOCK_POSTING"]').click();
