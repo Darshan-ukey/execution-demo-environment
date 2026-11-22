@@ -61,7 +61,7 @@ class PostgresCaseLedger{
    if(!recommendation.candidate){
     await c.query("INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,status,first_subject) VALUES($1,$2,$3,$4,$5,$6)",
      [workspace,caseId,m.vendor,m.vendorKey,recommendation.decision==="HUMAN_REVIEW"?"HITL_CORRELATION":gmailIntake?"INTAKE_HOLD":"OPEN",m.subject]);
-    await this._event(c,caseId,"CASE_CREATED","CORRELATION_ENGINE",caseId+":CREATE",{decision:recommendation.decision});
+    await this._event(c,caseId,"CASE_CREATED","CORRELATION_ENGINE",caseId+":CREATE",{decision:recommendation.decision,vendorSource:raw.vendorSource||"UNSPECIFIED",senderAddress:raw.senderAddress||null});
    }
    await c.query(`INSERT INTO vd_messages(workspace_id,source,message_id,case_id,content_hash,vendor_key,subject,body,summary,refs,thread_id,sent_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12)`,
@@ -79,7 +79,7 @@ class PostgresCaseLedger{
      await this._event(c,caseId,"ATTACHMENT_REGISTERED","GMAIL_INTAKE",workspace+":"+m.id+":ATTACH:"+a.id,{filename:a.name,mimeType:a.mime,sizeBytes:a.size,sha256:a.hash,status:a.status,verifiedEvidence:false});
     }
    }
-   await this._event(c,caseId,"EMAIL_INDEXED","CORRELATION_ENGINE",workspace+":"+messageKey+":INDEXED",{messageId:m.id,source:m.source,decision:recommendation.decision,referenceTypes:Object.keys(m.refs),reasons:recommendation.reasons});
+   await this._event(c,caseId,"EMAIL_INDEXED","CORRELATION_ENGINE",workspace+":"+messageKey+":INDEXED",{messageId:m.id,source:m.source,decision:recommendation.decision,referenceTypes:Object.keys(m.refs),reasons:recommendation.reasons,vendorSource:raw.vendorSource||"UNSPECIFIED",senderAddress:raw.senderAddress||null});
    if(recommendation.decision==="HUMAN_REVIEW"||(gmailIntake&&!recommendation.candidate)){
     const intakeHold=gmailIntake&&recommendation.decision!=="HUMAN_REVIEW";
     const id=caseId+(intakeHold?":INTAKE":":CORRELATION");
