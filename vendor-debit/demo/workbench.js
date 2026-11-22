@@ -817,7 +817,22 @@ async function handleAction(code){
 }
 async function boot(){
  try{
-  const data=await request("/api/workbench");state.cases=Object.fromEntries(data.cases.map(c=>[c.key,c]));state.order=data.cases.map(c=>c.key);state.personas=data.personas;state.selected=state.cases.S1?"S1":state.order[0];await loadGmailCases();render();const requested=new URLSearchParams(location.search).get("gmailCase");if(requested&&state.gmailCases.some(c=>c.case_id===requested))await loadRemoteCase(requested);
+  const data=await request("/api/workbench");state.cases=Object.fromEntries(data.cases.map(c=>[c.key,c]));state.order=data.cases.map(c=>c.key);state.personas=data.personas;state.selected=state.cases.S1?"S1":state.order[0];
+  try{
+   state.demoLoaded=localStorage.getItem("vd-synthetic-loaded-v1")==="true";
+   const saved=JSON.parse(localStorage.getItem("vd-synthetic-actions-v1")||"{}");
+   if(saved&&typeof saved==="object"&&!Array.isArray(saved)){
+    for(const key of state.order){
+     const actions=saved[key];
+     if(!Array.isArray(actions)||!actions.length||actions.length>24)continue;
+     try{
+      const replay=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key,actions})});
+      state.actions[key]=actions;state.cases[key]=replay;
+     }catch{ /* Reject invalid local history; never substitute a fabricated case status. */ }
+    }
+   }
+  }catch{state.demoLoaded=false;}
+  await loadGmailCases();render();const requested=new URLSearchParams(location.search).get("gmailCase");if(requested&&state.gmailCases.some(c=>c.case_id===requested))await loadRemoteCase(requested);
  }catch(e){root.innerHTML='<div class="card empty-state"><div class="empty-icon">◇</div><h3>Unable to open the case workspace</h3><p>'+esc(e.message)+'</p><p>The demo requires the connected server-side workflow API.</p><button class="outline" data-action="RETRY">Retry connection</button></div>';}
 }
 document.addEventListener("click",event=>{
