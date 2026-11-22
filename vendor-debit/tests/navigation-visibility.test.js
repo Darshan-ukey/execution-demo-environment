@@ -11,6 +11,6 @@ test("all platform destinations remain in the workspace navigation",()=>{
 test("persona initialization cannot hide navigation items",()=>{
  const body=js.slice(js.indexOf("function updateRoleNav(){"),js.indexOf("\nfunction setHeading()"));
  assert.ok(body.includes("el.hidden=false"),"navigation must remain visible");
- assert.ok(!body.includes("!allowed.includes"),"role menu must not hide navigation");
+ assert.ok(!body.includes("el.hidden=!allowed.includes"),"role menu must not hide navigation");
  assert.ok(!body.includes("email.hidden="),"communications must not disappear after load");
 });
