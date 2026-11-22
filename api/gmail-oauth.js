@@ -79,6 +79,25 @@ function createHandler({env=process.env,service=gmail}={}){
     if(!operator)return res.status(403).json({error:"OPERATOR_REQUIRED"});
     return res.status(200).json({authorizationUrl:await service.start(env)});
    }
+   if(route==="cases"&&req.method==="GET"){
+    if(!mailboxSession)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
+    const cases=require("../vendor-debit/core/gmail-case-workflow");
+    return res.status(200).json(await cases.listCases(mailboxSession,env,{limit:req.query?.limit}));
+   }
+   if(route==="case"&&req.method==="GET"){
+    if(!mailboxSession)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
+    const cases=require("../vendor-debit/core/gmail-case-workflow");
+    const result=await cases.getCase(mailboxSession,env,String(req.query?.caseId||""));
+    return res.status(result?200:404).json(result||{error:"UNKNOWN_GMAIL_CASE"});
+   }
+   if(route==="transition"&&req.method==="POST"){
+    if(!mailboxSession)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
+    const cases=require("../vendor-debit/core/gmail-case-workflow");
+    try{return res.status(200).json(await cases.transition(mailboxSession,env,req.body||{}));}
+    catch(e){const reason=String(e.message||"INVALID_WORKFLOW_ACTION");
+      return res.status(/^(INVALID|UNKNOWN|CASE_NOT_|CLOSED_|REVIEW_|EVIDENCE_|RESOLUTION_|ACCEPTED_|HANDOFF_|AP_HANDOFF_)/.test(reason)?422:503).json({error:/^[A-Z_]+$/.test(reason)?reason:"GMAIL_CASE_TRANSITION_FAILED"});
+    }
+   }
    if(route==="sync"&&req.method==="POST"){
     const mailbox=String(req.body?.mailbox||"");
     if(!/^\S+@\S+\.\S+$/.test(mailbox)||mailbox.length>254)return res.status(422).json({error:"INVALID_MAILBOX"});
