@@ -733,6 +733,22 @@ async function importJSON(file){
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
+ if(code.startsWith("GMAIL_")){
+  const c=state.remoteCase;if(!c||c.source!=="GMAIL")throw Error("Open a Gmail case.");
+  const action=code.slice(6),reason=window.prompt("Human "+action.toLowerCase()+" — explain decision/evidence (minimum 8 characters):");
+  if(reason===null)return;
+  if(reason.trim().length<8||reason.length>500)throw Error("Provide an 8–500 character rationale.");
+  let disposition;
+  if(action==="RESOLVE"){
+   disposition=window.prompt("Resolution: VENDOR_ACCEPTED, VENDOR_REJECTED, NO_DEBIT, or CANCELLED","NO_DEBIT");
+   if(disposition===null)return;
+   disposition=disposition.trim().toUpperCase();
+   if(!["VENDOR_ACCEPTED","VENDOR_REJECTED","NO_DEBIT","CANCELLED"].includes(disposition))throw Error("Select a valid disposition.");
+  }
+  await request("/api/gmail-oauth?action=transition",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({caseId:c.case_id,action,reason:reason.trim(),disposition})});
+  await refreshGmailCases({rerender:false});await loadRemoteCase(c.case_id);
+  notice("Human "+action.toLowerCase()+" recorded in PostgreSQL.");return;
+ }
  if(code==="REFRESH_GMAIL"){await refreshGmailCases();notice("Gmail case register refreshed.");return;}
  if(code==="LOAD_DEMO_PACK"){demoActivePack();render();notice("Seven demonstration scenarios loaded on demand.");return;}
  if(code==="SUGGEST_EMAIL"){await suggestCaseEmail();return;}
