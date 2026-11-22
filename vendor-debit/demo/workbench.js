@@ -87,18 +87,16 @@ const ROLE_MENU={
 };
 function roleLanding(role){return ({operator:"operations",specialist:"disputes",supervisor:"command",manager:"manager",admin:"platform"})[role]||"operations";}
 function updateRoleNav(){
- const allowed=ROLE_MENU[state.role]||ROLE_MENU.operator;
- document.querySelectorAll(".main-nav [data-nav]").forEach(el=>{el.hidden=!allowed.includes(el.dataset.nav);el.setAttribute("aria-hidden",String(el.hidden));});
- const model=document.querySelector('.main-nav a[href="/admin/models.html"]');
- if(model)model.hidden=state.role!=="admin";
- const agentJournal=document.querySelector('.main-nav a[href="/vendor-debit/demo/agent-workforce.html"]');
- if(agentJournal)agentJournal.hidden=!["admin","supervisor"].includes(state.role);
- const email=document.querySelector('.main-nav a[href="/vendor-debit/demo/communications.html"]');
- if(email)email.hidden=!["admin","supervisor"].includes(state.role);
+ // Navigation describes platform capabilities, not permission grants. Keep links
+ // discoverable for every persona; server-side actions retain role authorization.
+ document.querySelectorAll(".main-nav [data-nav], .main-nav a").forEach(el=>{
+  el.hidden=false;
+  el.removeAttribute("aria-hidden");
+ });
  const mobile=document.getElementById("mobileNav");
- if(mobile)for(const option of mobile.options){const urlRoles={"/admin/models.html":["admin"],"/vendor-debit/demo/agent-workforce.html":["admin","supervisor"],"/vendor-debit/demo/communications.html":["admin","supervisor"]};option.disabled=option.value.startsWith("/")?!urlRoles[option.value]?.includes(state.role):!allowed.includes(option.value);}
- if(!allowed.includes(state.page)){state.page=roleLanding(state.role);state.tab="overview";}
+ if(mobile)for(const option of mobile.options)option.disabled=false;
 }
+
 function setHeading(){const names={command:"Operations command center",operations:"Debit Operations",disputes:"Dispute Resolution",case360:"Case 360°",exceptions:"Exception work",twin:"Process digital twin",outputs:"AP outputs",productivity:"Productivity lab",manager:"Manager insights",platform:"Platform health",agents:"Multi-agent directory"};$("#viewHeading").textContent=names[state.page];const mobile=document.getElementById("mobileNav");if(mobile&&[...mobile.options].some(o=>o.value===state.page))mobile.value=state.page;document.querySelectorAll("[data-nav]").forEach(el=>{el.classList.toggle("active",el.dataset.nav===state.page);el.setAttribute("aria-current",el.dataset.nav===state.page?"page":"false");});$("#sideExceptionCount").textContent=all().filter(hasException).length;}
 function stats(){
  const cs=all(),open=cs.reduce((n,c)=>n+c.money.openMinor,0),exception=cs.filter(hasException).length,handed=cs.filter(c=>c.states?.ap==="HANDED_OVER").length;
