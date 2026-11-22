@@ -34,7 +34,7 @@ class PostgresCaseLedger{
     return {caseId:prior.rows[0].case_id,messageId:m.id,source:m.source,decision:"DUPLICATE_DELIVERY",persistence:"POSTGRES"};
    }
    const pairs=JSON.stringify(Object.entries(m.refs).map(([type,value])=>({type,value})));
-   const found=await c.query(`SELECT c.case_id,c.vendor,c.vendor_key,c.first_subject
+   const found=await c.query(`SELECT c.case_id,c.vendor,c.vendor_key,c.first_subject,c.status
       FROM vd_cases c WHERE c.workspace_id=$1 AND c.vendor_key=$2
        AND (EXISTS(SELECT 1 FROM vd_case_refs r
             JOIN jsonb_to_recordset($3::jsonb) AS f(type text,value text)
@@ -53,9 +53,15 @@ class PostgresCaseLedger{
     for(const r of rr.rows){const g=map.get(r.case_id);if(!g.refSets.has(r.ref_type))g.refSets.set(r.ref_type,new Set());g.refSets.get(r.ref_type).add(r.ref_value);}
     for(const t of tt.rows)map.get(t.case_id).threadIds.add(t.thread_id);
    }
-   const recommendation=found.rows.length>LIMIT_CANDIDATES
+   let recommendation=found.rows.length>LIMIT_CANDIDATES
     ?{decision:"HUMAN_REVIEW",candidate:null,score:0,reasons:["TOO_MANY_CANDIDATES"],relatedCases:ids}
     :decide(m,candidates);
+   // A new message must not silently reactivate or mutate a closed case.
+   if(recommendation.candidate&&found.rows.find(x=>x.case_id===recommendation.candidate.id)?.status==="CLOSED"){
+    recommendation={decision:"HUMAN_REVIEW",candidate:null,score:recommendation.score,
+     reasons:[...(recommendation.reasons||[]),"CLOSED_CASE_FOLLOW_UP_REVIEW"],
+     relatedCases:[recommendation.candidate.id]};
+   }
    const caseId=recommendation.candidate?.id||"VD-"+crypto.randomUUID();
    const gmailIntake=m.source==="GMAIL";
    if(!recommendation.candidate){
