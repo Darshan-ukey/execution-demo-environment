@@ -11,9 +11,30 @@
   results.style.display="block";
   if(!items.length){results.textContent="No messages returned.";return;}
   const heading=document.createElement("strong");heading.textContent="Synchronization results";results.append(heading);
+  const counts={duplicates:0,created:0,followups:0,review:0};
+  for(const item of items){
+   const d=String(item.status||item.decision||"");
+   if(d==="DUPLICATE_DELIVERY")counts.duplicates++;
+   else if(d==="HUMAN_REVIEW")counts.review++;
+   else if(d.includes("LINK"))counts.followups++;
+   else if(item.caseId)counts.created++;
+  }
+  const summary=document.createElement("p");
+  summary.textContent="Checked "+items.length+" · New case outcomes "+counts.created+" · Follow-up outcomes "+counts.followups+" · Correlation reviews "+counts.review+" · Duplicate deliveries "+counts.duplicates+". Review case IDs below; these are ingestion decisions, not verified agent runs.";
+  results.append(summary);
   for(const item of items){
    const line=document.createElement("div");line.className="feed-item";
-   line.textContent=[item.messageId||item.id||"Message",item.status||item.decision||"Processed",item.caseId||""].filter(Boolean).join(" · ");
+   const outcome=item.status||item.decision||"Processed";
+   const label=document.createElement("span");
+   label.textContent=[item.messageId||item.id||"Message",outcome,item.caseStatus||""].filter(Boolean).join(" · ");
+   line.append(label);
+   if(item.caseId){
+    const link=document.createElement("a");
+    link.href="/vendor-debit/demo/workbench.html?gmailCase="+encodeURIComponent(item.caseId);
+    link.textContent="Open "+item.caseId+" in Case 360°";
+    link.style.marginLeft="10px";
+    line.append(link);
+   }
    results.append(line);
   }
  }
