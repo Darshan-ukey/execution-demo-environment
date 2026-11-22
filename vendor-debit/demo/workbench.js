@@ -471,10 +471,29 @@ async function loadRemoteCase(caseId){
  if(!c||!twin?.case)throw Error("Case not found in the shared ledger.");
  state.remoteCase={...c,twin,outputs};state.page="case360";render();
 }
+async function gmailCaseAction(action){
+ const c=state.remoteCase;
+ if(!c?.mailboxScope)throw Error("Open a Gmail case using the authenticated Gmail session.");
+ if(c.status==="CLOSED")throw Error("The case is already closed; inspect its history.");
+ let decision;
+ if(action==="review"){
+  decision=window.prompt("Human review disposition: CONTINUE_REVIEW, REQUEST_EVIDENCE, NO_CLAIM_REQUIRED or TEST_SCENARIO_COMPLETE","TEST_SCENARIO_COMPLETE");
+  if(!decision)return;
+  decision=decision.trim().toUpperCase();
+  if(!["CONTINUE_REVIEW","REQUEST_EVIDENCE","NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(decision))throw Error("Select one of the permitted review dispositions.");
+ }
+ const rationale=window.prompt(action==="close"?"Closure rationale (minimum 12 characters; terminal human disposition required):":"Record evidence reviewed and decision rationale (minimum 12 characters):","");
+ if(!rationale)return;
+ if(rationale.trim().length<12)throw Error("A specific rationale of at least 12 characters is required.");
+ if(action==="close"&&!window.confirm("Close this Gmail case and move it to history? This does not confirm vendor acceptance, payment, or AP posting."))return;
+ await request("/api/gmail-oauth/case-action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,caseId:c.case_id,decision,rationale:rationale.trim()})});
+ await loadGmailCases();await loadRemoteCase(c.case_id);
+ notice(action==="close"?"Case closed and retained in history.":"Human review recorded in the case event history.");
+}
 function remoteCase360(){
  const r=state.remoteCase;if(!r)return "";
  const events=r.twin?.events||r.events||[],messages=r.messages||[],files=r.twin?.attachments||[],output=r.outputs?.outputs||[];
- return '<section class="card detail-card remote-360"><div class="case-header"><div class="micro">PERSISTENT POSTGRES CASE · SOURCE EVENT JOURNAL</div><h2>'+esc(r.case_id||r.twin?.case?.case_id)+'</h2><p>'+esc(r.vendor||"Vendor not classified")+' · '+esc(r.status||"Unknown status")+'</p><p class="muted tiny">This is a persistent communication/task record. Financial amount is not inferred from the email index.</p><button class="outline mini" data-action="CLOSE_REMOTE_CASE">Back to demonstration case explorer</button></div><div class="case360-towers"><section><h3>Incoming correspondence</h3><p>'+messages.length+' indexed message(s) in current page</p></section><section><h3>Task state</h3><p>'+esc(r.twin?.taskSnapshot?.stage||r.tasks?.length+" task entries")+'</p></section><section><h3>Finance boundary</h3><p>Unconfirmed external settlement</p><span class="status-chip warning">Not projected</span></section></div><div class="case360-section"><h3>Case timeline</h3><ol class="case360-timeline">'+events.map((e,i)=>'<li><span class="case360-seq">'+esc(e.eventId||e.event_id||i+1)+'</span><div><strong>'+esc(e.type||"Event")+'</strong><p>'+esc(e.actor||"Unknown actor")+' · '+esc(e.at||e.created_at||"No time")+'</p></div></li>').join("")+'</ol><h3>Vendor messages</h3><div class="case-thread">'+messages.map(m=>'<article class="thread-message"><strong>'+esc(m.subject||"Untitled message")+'</strong><p>'+esc(m.summary||"No stored summary")+'</p><small>'+esc(m.message_id||"")+" · "+esc(m.thread_id||"")+'</small></article>').join("")+'</div><h3>Attachments</h3><div class="case-thread">'+files.map(a=>'<p>'+esc(a.filename||"Attachment")+' · '+esc(a.inspection_status||"Unverified")+'</p>').join("")+'</div><h3>Versioned outputs / mail</h3><div class="case-thread">'+output.map(o=>'<article class="thread-message"><strong>'+esc(o.subject||o.kind||"Output")+'</strong><span class="status-chip warning">'+esc(o.status||"UNKNOWN")+'</span><p>'+esc(o.body||"No stored body")+'</p></article>').join("")+'</div><p class="muted tiny">Live PostgreSQL view is read-only until a fully authorized workflow task is projected. Do not assume a debit amount or real posting from email evidence.</p></div></section>';
+ return '<section class="card detail-card remote-360"><div class="case-header"><div class="micro">PERSISTENT POSTGRES CASE · SOURCE EVENT JOURNAL</div><h2>'+esc(r.case_id||r.twin?.case?.case_id)+'</h2><p>'+esc(r.vendor||"Vendor not classified")+' · '+esc(r.status||"Unknown status")+'</p><p class="muted tiny">This is a persistent communication/task record. Financial amount is not inferred from the email index.</p><button class="outline mini" data-action="CLOSE_REMOTE_CASE">Back to case explorer</button>'+(r.mailboxScope&&r.status!=="CLOSED"?'<button class="outline mini" data-action="REVIEW_GMAIL_CASE">Record human review</button><button class="outline mini" data-action="CLOSE_GMAIL_CASE">Close reviewed case</button>':"")+'</div><div class="case360-towers"><section><h3>Incoming correspondence</h3><p>'+messages.length+' indexed message(s) in current page</p></section><section><h3>Task state</h3><p>'+esc(r.twin?.taskSnapshot?.stage||r.tasks?.length+" task entries")+'</p></section><section><h3>Finance boundary</h3><p>Unconfirmed external settlement</p><span class="status-chip warning">Not projected</span></section></div><div class="case360-section"><h3>Case timeline</h3><ol class="case360-timeline">'+events.map((e,i)=>'<li><span class="case360-seq">'+esc(e.eventId||e.event_id||i+1)+'</span><div><strong>'+esc(e.type||"Event")+'</strong><p>'+esc(e.actor||"Unknown actor")+' · '+esc(e.at||e.created_at||"No time")+'</p></div></li>').join("")+'</ol><h3>Vendor messages</h3><div class="case-thread">'+messages.map(m=>'<article class="thread-message"><strong>'+esc(m.subject||"Untitled message")+'</strong><p>'+esc(m.summary||"No stored summary")+'</p><small>'+esc(m.message_id||"")+" · "+esc(m.thread_id||"")+'</small></article>').join("")+'</div><h3>Attachments</h3><div class="case-thread">'+files.map(a=>'<p>'+esc(a.filename||"Attachment")+' · '+esc(a.inspection_status||"Unverified")+'</p>').join("")+'</div><h3>Versioned outputs / mail</h3><div class="case-thread">'+output.map(o=>'<article class="thread-message"><strong>'+esc(o.subject||o.kind||"Output")+'</strong><span class="status-chip warning">'+esc(o.status||"UNKNOWN")+'</span><p>'+esc(o.body||"No stored body")+'</p></article>').join("")+'</div><p class="muted tiny">Live PostgreSQL view is read-only until a fully authorized workflow task is projected. Do not assume a debit amount or real posting from email evidence.</p></div></section>';
 }
 function renderCase360(){
  root.innerHTML=heading("Case 360°","One case ID · both operating workflows · evidence, decisions and full recorded lifecycle",'<button class="outline" data-action="OPEN_DEBIT">Debit Operations</button><button class="outline" data-action="OPEN_DISPUTE">Dispute Resolution</button>')+(state.ledgerToken?'<section class="remote-explorer"><h3>Persisted case records</h3><div class="remote-case-buttons">'+state.remoteCases.filter(x=>!state.order.some(k=>state.cases[k]?.id===x.case_id)).slice(0,12).map(x=>'<button class="outline mini" data-remote-case="'+esc(x.case_id)+'">'+esc(x.case_id+" · "+x.vendor)+'</button>').join("")+'</div></section>':"")+(state.remoteCase?remoteCase360():'<div class="queue-shell">'+inbox()+case360Body(getCase())+'</div>');
@@ -707,6 +726,8 @@ async function importJSON(file){
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
+ if(code==="REVIEW_GMAIL_CASE"){await gmailCaseAction("review");return;}
+ if(code==="CLOSE_GMAIL_CASE"){await gmailCaseAction("close");return;}
  if(code==="REFRESH_GMAIL_CASES"){await loadGmailCases();render();return;}
  if(code==="FILTER_GMAIL_CASES"){state.historyView=document.getElementById("gmailHistoryView")?.value||"active";state.historyFrom=document.getElementById("gmailHistoryFrom")?.value||"";state.historyTo=document.getElementById("gmailHistoryTo")?.value||"";state.historyQuery=String(document.getElementById("gmailHistoryQuery")?.value||"").trim().slice(0,120);render();return;}
  if(code==="SUGGEST_EMAIL"){await suggestCaseEmail();return;}
@@ -746,7 +767,7 @@ async function handleAction(code){
 }
 async function boot(){
  try{
-  const data=await request("/api/workbench");state.cases=Object.fromEntries(data.cases.map(c=>[c.key,c]));state.order=data.cases.map(c=>c.key);state.personas=data.personas;state.selected=state.cases.S1?"S1":state.order[0];await loadGmailCases();render();
+  const data=await request("/api/workbench");state.cases=Object.fromEntries(data.cases.map(c=>[c.key,c]));state.order=data.cases.map(c=>c.key);state.personas=data.personas;state.selected=state.cases.S1?"S1":state.order[0];await loadGmailCases();render();const requested=new URLSearchParams(location.search).get("gmailCase");if(requested&&state.gmailCases.some(c=>c.case_id===requested))await loadRemoteCase(requested);
  }catch(e){root.innerHTML='<div class="card empty-state"><div class="empty-icon">◇</div><h3>Unable to open the case workspace</h3><p>'+esc(e.message)+'</p><p>The demo requires the connected server-side workflow API.</p><button class="outline" data-action="RETRY">Retry connection</button></div>';}
 }
 document.addEventListener("click",event=>{
