@@ -658,7 +658,7 @@ function render(){
  if(!state.demoLoaded&&!state.remoteCase&&["command","operations","disputes","case360","exceptions"].includes(state.page)){
   setHeading();
   root.innerHTML=heading(state.page==="case360"?"Case 360°":"Vendor Debit Operations","No demonstration scenarios loaded. Gmail cases are retrieved independently from PostgreSQL.")+
-  '<section class="card wide-panel"><h2>Clean operational workspace</h2><p class="muted tiny">No synthetic scenarios are loaded. Real Gmail-originated cases, if any, appear below. Loading demo cases is optional.</p><div class="section-actions"><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+gmailCaseCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
+  '<section class="card wide-panel"><h2>Clean operational workspace</h2><p class="muted tiny">No synthetic scenarios are loaded. Real Gmail-originated cases, if any, appear below. Loading demo cases is optional.</p><div class="section-actions"><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect shared ledger</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+gmailCaseCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
   return;
  }
  if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the workflow API.</p></div>';return;}
