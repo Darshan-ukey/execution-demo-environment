@@ -607,6 +607,7 @@ function render(){
  else if(state.page==="outputs")renderOutputs();
  else if(state.page==="productivity")renderLab();
  else renderAgents();
+ if(["command","operations","disputes","exceptions","manager"].includes(state.page))root.insertAdjacentHTML("afterbegin",gmailCaseCards(state.page==="exceptions"));
 }
 function renderQueueList(){
  const n=$("#caseList");if(!n)return;
