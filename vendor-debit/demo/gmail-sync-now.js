@@ -15,12 +15,12 @@
   for(const item of items){
    const d=String(item.status||item.decision||"");
    if(d==="DUPLICATE_DELIVERY")counts.duplicates++;
-   else if(d==="HUMAN_REVIEW")counts.review++;
-   else if(d.includes("LINK"))counts.followups++;
-   else if(item.caseId)counts.created++;
+   else if(d==="HUMAN_REVIEW"){counts.review++;if(item.caseId)counts.created++;}
+   else if(d==="RELATED_MESSAGE")counts.followups++;
+   else if(d==="NEW_CASE"&&item.caseId)counts.created++;
   }
   const summary=document.createElement("p");
-  summary.textContent="Checked "+items.length+" · New case outcomes "+counts.created+" · Follow-up outcomes "+counts.followups+" · Correlation reviews "+counts.review+" · Duplicate deliveries "+counts.duplicates+". Review case IDs below; these are ingestion decisions, not verified agent runs.";
+  summary.textContent="Checked "+items.length+" · New case outcomes (including correlation review) "+counts.created+" · Follow-up outcomes "+counts.followups+" · Correlation reviews "+counts.review+" · Duplicate deliveries "+counts.duplicates+". Review case IDs below; these are ingestion decisions, not verified agent runs.";
   results.append(summary);
   for(const item of items){
    const line=document.createElement("div");line.className="feed-item";
@@ -49,7 +49,14 @@
    const response=await fetch("/api/gmail-oauth/sync",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({mailbox:connection.mailbox||mailbox,max:20})});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(data.error==="DEMO_ACCESS_REQUIRED"||response.status===401?"Session expired. Select Reconnect Gmail.":data.error||"Gmail sync failed ("+response.status+").");
-   render(Array.isArray(data.results)?data.results:[]);
+   const records=Array.isArray(data.results)?data.results:[];
+   render(records);
+   const duplicates=records.filter(x=>(x.status||x.decision)==="DUPLICATE_DELIVERY").length;
+   const review=records.filter(x=>(x.status||x.decision)==="HUMAN_REVIEW").length;
+   const fresh=records.filter(x=>["NEW_CASE","HUMAN_REVIEW","RELATED_MESSAGE"].includes(x.status||x.decision)).length;
+   for(const [key,value] of [["received",records.length],["unique",fresh],["groups",new Set(records.filter(x=>["NEW_CASE","HUMAN_REVIEW"].includes(x.status||x.decision)).map(x=>x.caseId)).size],["review",review]]){
+    const el=document.getElementById(key);if(el)el.textContent=String(value);
+   }
    show("Sync completed: "+(data.processed??0)+" message(s) checked. Open the case queue to review newly indexed cases."+(data.nextPageToken?" More inbox messages remain; select Sync Now again to check the latest page.":""));
   }catch(error){show("Sync unavailable: "+error.message);}
   finally{button.disabled=false;}
