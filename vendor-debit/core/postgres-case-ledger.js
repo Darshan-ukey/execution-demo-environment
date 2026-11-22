@@ -344,7 +344,7 @@ class PostgresCaseLedger{
  }
  async worklist({limit=50}={}){
   if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error("INVALID_PAGE");
-  const q=await this.pool.query("SELECT case_id,state,updated_at FROM vd_task_snapshots WHERE workspace_id=$1 ORDER BY updated_at DESC LIMIT $2",[this.workspace,limit]);
+  const q=await this.pool.query("SELECT t.case_id,t.state,t.updated_at FROM vd_task_snapshots t JOIN vd_cases c ON c.workspace_id=t.workspace_id AND c.case_id=t.case_id WHERE t.workspace_id=$1 AND c.status<>'CLOSED' ORDER BY t.updated_at DESC LIMIT $2",[this.workspace,limit]);
   const tasks=[];
   for(const row of q.rows)for(const task of row.state?.tasks||[]){
    if(task.state!=="COMPLETED")tasks.push({caseId:row.case_id,taskId:task.id,owner:task.owner,agentId:task.agentId,state:task.state,inputRefs:task.inputRefs,updatedAt:row.updated_at});
