@@ -224,7 +224,7 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
    continue;
   }
   const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),vendorSource,senderAddress:from.slice(0,254),refs,attachments:evidence.metadata};
-  try{results.push(await store.ingestMessage(raw));}catch{results.push({messageId:m.id,status:"REVIEW_REQUIRED"});}
+  try{results.push(await store.ingestMessage(raw));}catch{results.push({messageId:m.id,status:"INGEST_FAILED",reason:"CASE_PERSISTENCE_NOT_CONFIRMED",caseId:null});}
  }
  return {processed:results.length,results,nextPageToken:page.nextPageToken||null,mailbox,mode:"INBOUND_ONLY",sent:0};
 }
