@@ -172,12 +172,11 @@ async function action(page,code,reason){
   await page.waitForFunction(()=>document.querySelector('[data-action="RESTORE_SHARED_CASE"]'));
   assert.equal(sharedReplays.get("S1-DOC")?.replayRevision,1);
   assert.equal(sharedReplays.get("S1-DOC")?.actions.length,1);
-  await page.locator('#caseDetail [data-action="RESET_CASE"]').click();
-  await activeStatus(page,"Awaiting vendor");
+  // Routine reset was intentionally removed; restore a saved checkpoint without discarding the case.
   await page.locator('#caseDetail [data-action="RESTORE_SHARED_CASE"]').click();
   await activeStatus(page,"AP handed over");
   assert.equal(sharedReplays.get("S1-DOC")?.replayRevision,1);
-  outcomes.push({scenario:"SYNTHETIC_PERSISTENCE_SAVE_RESET_RESTORE",status:"PASS"});
+  outcomes.push({scenario:"SYNTHETIC_PERSISTENCE_SAVE_RESTORE_NO_RESET",status:"PASS"});
   await page.locator('#caseDetail [data-tab="agent"]').click();
   await page.locator("#agentPersonaSelect").selectOption("vendor_response");
   await page.locator('[data-action="RUN_SELECTED_AGENT"]').click();
