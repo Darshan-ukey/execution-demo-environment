@@ -217,7 +217,13 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
   const subject=String(h.subject||"Vendor correspondence").slice(0,300);
   if(!body){results.push({messageId:m.id,status:"SKIPPED_NO_PLAIN_TEXT"});continue;}
   const evidence=await attachments(m.payload,m.id,token,fetcher);
-  const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),vendorSource,senderAddress:from.slice(0,254),refs:references(subject,body+"\n"+evidence.referenceText),attachments:evidence.metadata};
+  const refs=references(subject,body+"\n"+evidence.referenceText);
+  const businessSignal=/\b(?:DEBIT|CLAIM|DISPUTE|SHORTAGE|INVOICE|PURCHASE ORDER|PRICING|PRICE PROTECTION|IMEI|SERIAL|RMA|VENDOR RETURN|RECONCILIATION|REBATE|PROMOTION|QUANTITY MISMATCH)\b/i.test(subject+" "+body+" "+evidence.referenceText);
+  if(!Object.keys(refs).length&&!businessSignal){
+   results.push({messageId:m.id,status:"UNRELATED_MESSAGE",reason:"NO_VENDOR_DEBIT_INDICATOR",caseId:null});
+   continue;
+  }
+  const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),vendorSource,senderAddress:from.slice(0,254),refs,attachments:evidence.metadata};
   try{results.push(await store.ingestMessage(raw));}catch{results.push({messageId:m.id,status:"REVIEW_REQUIRED"});}
  }
  return {processed:results.length,results,nextPageToken:page.nextPageToken||null,mailbox,mode:"INBOUND_ONLY",sent:0};
