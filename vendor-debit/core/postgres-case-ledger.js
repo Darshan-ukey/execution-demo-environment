@@ -103,6 +103,40 @@ class PostgresCaseLedger{
    return {caseId,messageId:m.id,source:m.source,decision:recommendation.decision,score:recommendation.score,reasons:recommendation.reasons,caseStatus:upd.rows[0].status,messageCount:Number(upd.rows[0].message_count),persistence:"POSTGRES"};
   });
  }
+ // Human-only demo disposition journal. No approval, vendor acceptance or financial posting is implied.
+ async reviewGmailCase(caseId,{actor,rationale,decision}={}){
+  if(!/^VD-[A-Za-z0-9-]{5,80}$/.test(String(caseId||"")))throw Error("INVALID_CASE_ID");
+  if(!["CONTINUE_REVIEW","REQUEST_EVIDENCE","NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(decision))throw Error("INVALID_REVIEW_DECISION");
+  if(typeof rationale!=="string"||rationale.trim().length<12||rationale.length>600)throw Error("REVIEW_RATIONALE_REQUIRED");
+  if(typeof actor!=="string"||actor.length<5||actor.length>254)throw Error("REVIEWER_REQUIRED");
+  return this._tx(async db=>{
+   const rows=await db.query("SELECT status FROM vd_cases WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   if(!rows.rows.length)throw Error("CASE_NOT_FOUND");
+   if(rows.rows[0].status==="CLOSED")throw Error("CASE_ALREADY_CLOSED");
+   const gmail=await db.query("SELECT 1 FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' LIMIT 1",[this.workspace,caseId]);
+   if(!gmail.rows.length)throw Error("NOT_GMAIL_CASE");
+   const key=this.workspace+":"+caseId+":HUMAN_REVIEW:"+crypto.randomUUID();
+   await this._event(db,caseId,"HUMAN_CASE_REVIEWED",actor,key,{decision,rationale:rationale.trim(),financialEffect:false,verifiedVendorAcceptance:false});
+   return {caseId,decision,reviewed:true,closed:false};
+  });
+ }
+ async closeGmailCase(caseId,{actor,rationale}={}){
+  if(!/^VD-[A-Za-z0-9-]{5,80}$/.test(String(caseId||"")))throw Error("INVALID_CASE_ID");
+  if(typeof rationale!=="string"||rationale.trim().length<12||rationale.length>600)throw Error("CLOSURE_RATIONALE_REQUIRED");
+  if(typeof actor!=="string"||actor.length<5||actor.length>254)throw Error("REVIEWER_REQUIRED");
+  return this._tx(async db=>{
+   const rows=await db.query("SELECT status FROM vd_cases WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   if(!rows.rows.length)throw Error("CASE_NOT_FOUND");
+   if(rows.rows[0].status==="CLOSED")return {caseId,status:"CLOSED",idempotent:true};
+   const gmail=await db.query("SELECT 1 FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' LIMIT 1",[this.workspace,caseId]);
+   if(!gmail.rows.length)throw Error("NOT_GMAIL_CASE");
+   const review=await db.query("SELECT payload FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND type='HUMAN_CASE_REVIEWED' ORDER BY event_id DESC LIMIT 1",[this.workspace,caseId]);
+   if(!review.rows.length||!["NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(review.rows[0].payload?.decision))throw Error("CLOSURE_REQUIRES_TERMINAL_HUMAN_REVIEW");
+   await db.query("UPDATE vd_cases SET status='CLOSED',updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
+   await this._event(db,caseId,"CASE_CLOSED",actor,this.workspace+":"+caseId+":CLOSED",{rationale:rationale.trim(),disposition:review.rows[0].payload.decision,financialEffect:false,externalSettlement:false});
+   return {caseId,status:"CLOSED",closed:true};
+  });
+ }
  async executeTask(caseId,event){
   return this._tx(async c=>{
    const workspace=this.workspace;
