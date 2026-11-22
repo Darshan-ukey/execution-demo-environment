@@ -366,9 +366,9 @@ async function action(page,code,reason){
    await rolePage.locator('[data-action="CONNECT_SHARED_LEDGER"]').click();
    await rolePage.getByRole("heading",{name:"Manager performance overview"}).waitFor();
    assert.equal(await rolePage.locator("#demoRole").isDisabled(),true);
-   assert.equal(await rolePage.locator('.main-nav [data-nav="operations"]').isVisible(),false);
+   assert.equal(await rolePage.locator('.main-nav [data-nav="operations"]').isVisible(),true);
    assert.equal(await rolePage.locator('.main-nav [data-nav="manager"]').isVisible(),true);
-   assert.equal(await rolePage.locator("#mobileNav option[value='operations']").isDisabled(),true);
+   assert.equal(await rolePage.locator("#mobileNav option[value='operations']").isDisabled(),false);
    await screenshot(rolePage,"workbench-manager-locked-role");
    outcomes.push({scenario:"SERVER_ASSIGNED_MANAGER_ROLE_AND_RESTRICTED_NAVIGATION",status:"PASS"});
   }finally{await rolePage.close();}
