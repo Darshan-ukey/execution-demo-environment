@@ -382,6 +382,7 @@ async function action(page,code,reason){
    const width=await mobile.evaluate(()=>({document:document.documentElement.scrollWidth,viewport:window.innerWidth}));
    if(width.document>width.viewport+2){const offenders=await mobile.evaluate(()=>[...document.querySelectorAll("body *")].map(el=>({tag:el.tagName,cls:String(el.className||"").slice(0,80),id:el.id,left:Math.round(el.getBoundingClientRect().left),right:Math.round(el.getBoundingClientRect().right),width:Math.round(el.getBoundingClientRect().width)})).filter(x=>x.right>window.innerWidth+2||x.left<-2).sort((a,b)=>b.right-a.right).slice(0,20));console.error("MOBILE_OVERFLOW_OFFENDERS",JSON.stringify(offenders));}
    assert.ok(width.document<=width.viewport+2,"Unexpected mobile horizontal overflow: "+JSON.stringify(width));
+   await mobile.locator('[data-action="LOAD_DEMO_SCENARIOS"]').click();
    assert.match(await mobile.locator("#caseDetail").innerText(),/Awaiting vendor response/);
    assert.equal(await mobile.locator("#mobileNav").isVisible(),true);
    await mobile.locator("#demoRole").selectOption("supervisor");
