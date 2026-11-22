@@ -440,8 +440,13 @@ async function loadLinkedCaseData(c,kind,more=false){
 }
 
 async function loadRemoteCase(caseId){
- if(!state.ledgerToken)throw Error("Connect shared case ledger first.");
  if(!/^[A-Za-z0-9_-]{2,200}$/.test(caseId))throw Error("Invalid case ID.");
+ if(state.gmailCases.some(c=>c.case_id===caseId)){
+  const c=await request("/api/gmail-oauth?action=case&caseId="+encodeURIComponent(caseId));
+  if(!c)throw Error("Gmail case not found.");
+  state.remoteCase=c;state.page="case360";state.gmailStatusFilter="ALL";render();return;
+ }
+ if(!state.ledgerToken)throw Error("Connect shared ledger to inspect this non-Gmail case.");
  const [c,twin,outputs]=await Promise.all([
   request("/api/case-ledger?caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()}),
   request("/api/case-ledger?view=twin&caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()}),
@@ -452,6 +457,12 @@ async function loadRemoteCase(caseId){
 }
 function remoteCase360(){
  const r=state.remoteCase;if(!r)return "";
+ if(r.source==="GMAIL"){
+  const w=r.workflow||{},events=r.events||[],messages=r.messages||[];
+  const names={REVIEW:"Review evidence",RESOLVE:"Record resolution",HANDOFF:"Record AP-ready handoff",CLOSE:"Close case",REOPEN:"Reopen case"},next=w.next||"REVIEW";
+  const btn='<button class="primary mini" data-action="GMAIL_'+esc(next)+'">'+esc(names[next]||next)+'</button>';
+  return '<section class="card detail-card"><div class="case-header"><h2>'+esc(r.vendor||"Vendor case")+'</h2><p>'+esc(r.case_id)+' · Gmail-origin · '+chip(r.status)+'</p><p class="muted tiny">Created '+esc(new Date(r.created_at).toLocaleString())+' · Last updated '+esc(new Date(r.updated_at).toLocaleString())+' · '+messages.length+' messages shown</p></div><div class="case360-section"><h3>Human workflow and closure</h3><p>Evidence reviewed: '+(w.reviewed?"Yes":"No")+' · Resolution recorded: '+(w.resolved?"Yes":"No")+' · AP handoff recorded: '+(w.handed?"Yes":"No")+'</p><p>Disposition: '+esc(w.disposition||"Not recorded")+' · Financial posting: not performed</p><div class="section-actions">'+btn+'</div><p class="muted tiny">Human decisions are recorded in PostgreSQL. Closure preserves original messages and all events. AP-ready handoff is not actual settlement.</p><h3>Incoming correspondence</h3>'+messages.map(m=>'<article class="thread-message"><strong>'+esc(m.subject||"Message")+'</strong><p>'+esc(m.summary||"")+'</p><small>'+esc(m.message_id)+' · '+esc(m.sent_at||m.indexed_at||"")+'</small></article>').join("")+'<h3>Case event timeline</h3><ol class="case360-timeline">'+events.map(e=>'<li><strong>'+esc(e.type||"Event")+'</strong><small> '+esc(e.actor||"")+' · '+esc(new Date(e.created_at).toLocaleString())+'</small><p>'+esc(e.payload?.reason||"")+'</p></li>').join("")+'</ol><h3>Agent execution</h3><p>Recorded deterministic intake and escalation events appear above; independent model execution is not presumed.</p></div></section>';
+ }
  const events=r.twin?.events||r.events||[],messages=r.messages||[],files=r.twin?.attachments||[],output=r.outputs?.outputs||[];
  return '<section class="card detail-card remote-360"><div class="case-header"><div class="micro">PERSISTENT POSTGRES CASE · SOURCE EVENT JOURNAL</div><h2>'+esc(r.case_id||r.twin?.case?.case_id)+'</h2><p>'+esc(r.vendor||"Vendor not classified")+' · '+esc(r.status||"Unknown status")+'</p><p class="muted tiny">This is a persistent communication/task record. Financial amount is not inferred from the email index.</p><button class="outline mini" data-action="CLOSE_REMOTE_CASE">Back to demonstration case explorer</button></div><div class="case360-towers"><section><h3>Incoming correspondence</h3><p>'+messages.length+' indexed message(s) in current page</p></section><section><h3>Task state</h3><p>'+esc(r.twin?.taskSnapshot?.stage||r.tasks?.length+" task entries")+'</p></section><section><h3>Finance boundary</h3><p>Unconfirmed external settlement</p><span class="status-chip warning">Not projected</span></section></div><div class="case360-section"><h3>Case timeline</h3><ol class="case360-timeline">'+events.map((e,i)=>'<li><span class="case360-seq">'+esc(e.eventId||e.event_id||i+1)+'</span><div><strong>'+esc(e.type||"Event")+'</strong><p>'+esc(e.actor||"Unknown actor")+' · '+esc(e.at||e.created_at||"No time")+'</p></div></li>').join("")+'</ol><h3>Vendor messages</h3><div class="case-thread">'+messages.map(m=>'<article class="thread-message"><strong>'+esc(m.subject||"Untitled message")+'</strong><p>'+esc(m.summary||"No stored summary")+'</p><small>'+esc(m.message_id||"")+" · "+esc(m.thread_id||"")+'</small></article>').join("")+'</div><h3>Attachments</h3><div class="case-thread">'+files.map(a=>'<p>'+esc(a.filename||"Attachment")+' · '+esc(a.inspection_status||"Unverified")+'</p>').join("")+'</div><h3>Versioned outputs / mail</h3><div class="case-thread">'+output.map(o=>'<article class="thread-message"><strong>'+esc(o.subject||o.kind||"Output")+'</strong><span class="status-chip warning">'+esc(o.status||"UNKNOWN")+'</span><p>'+esc(o.body||"No stored body")+'</p></article>').join("")+'</div><p class="muted tiny">Live PostgreSQL view is read-only until a fully authorized workflow task is projected. Do not assume a debit amount or real posting from email evidence.</p></div></section>';
 }
