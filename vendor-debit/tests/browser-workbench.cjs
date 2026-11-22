@@ -109,6 +109,9 @@ async function action(page,code,reason){
   assert.equal(await page.locator('a[href="/admin/models.html"]').count(),1);
   assert.equal((await page.locator(".main-nav").innerText()).includes("\\n"),false,"No visible literal escaped-newline artifacts in navigation");
 
+  // Operational workbench starts without automatically loaded scenarios.
+  assert.equal(await page.locator("#caseDetail").count(),0);
+  await page.locator('[data-action="LOAD_DEMO_SCENARIOS"]').click();
   assert.match(await page.locator("#caseDetail").innerText(),/Vendor Alpha/);
   assert.match(await page.locator("#caseDetail").innerText(),/Debit submitted. Awaiting vendor response/);
   assert.equal(await page.locator('#caseDetail [data-action="SUP_APPROVE"]').count(),0);
