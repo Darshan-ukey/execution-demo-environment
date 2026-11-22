@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,roleLocked:false,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},postingVerifications:{},gmailStatus:null,gmailCases:[],gmailLoaded:false,historyFrom:"",historyTo:"",historyQuery:"",historyView:"active",agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteWorklist:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:""};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,roleLocked:false,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},postingVerifications:{},gmailStatus:null,demoLoaded:false,gmailCases:[],gmailLoaded:false,historyFrom:"",historyTo:"",historyQuery:"",historyView:"active",agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteWorklist:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:""};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -95,11 +95,11 @@ function gmailCaseCards(onlyExceptions=false){
  '<div class="section-actions"><label>View <select id="gmailHistoryView">'+options+'</select></label><label>From <input type="date" id="gmailHistoryFrom" value="'+esc(from)+'"></label><label>To <input type="date" id="gmailHistoryTo" value="'+esc(to)+'"></label><label>Search <input id="gmailHistoryQuery" placeholder="Case ID / vendor / subject" value="'+esc(state.historyQuery)+'"></label><button class="outline mini" data-action="FILTER_GMAIL_CASES">Apply filters</button></div>'+
  (state.gmailLoaded?(rows||'<div class="empty-state">No Gmail cases match these filters.</div>'):'<p class="muted tiny">Gmail cases unavailable'+(state.gmailError?': '+esc(state.gmailError):"")+'</p>')+'</section>';
 }
-function all(){return state.order.map(k=>state.cases[k]).filter(Boolean);}
+function all(){return state.demoLoaded?state.order.map(k=>state.cases[k]).filter(Boolean):[];}
 function isDisputeCase(c){return !!(c&&(Number(c.disputeCycles)>0||/DISPUTE|REJECT|PARTIAL/.test(c.status||"")||/IMEI|RETURN|PRICE/.test(c.type||"")));}
 function hasException(c){return !!(c.tasks&&c.tasks.length)||(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE"&&c.money.openMinor>0)||["ESCALATION_REJECTED","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status);}
 function caseFiltered(c){const f=state.filter;if(state.page==="exceptions"&&!hasException(c))return false;if(state.page==="disputes"&&!isDisputeCase(c))return false;if(f.region!=="ALL"&&c.region!==f.region)return false;if(f.status!=="ALL"&&((f.status==="EXCEPTION")!==hasException(c)))return false;const q=f.query.toLowerCase();return !q||[c.id,c.vendor,c.country,c.type,c.owner].some(x=>String(x||"").toLowerCase().includes(q));}
-function getCase(){return state.cases[state.selected]||all()[0];}
+function getCase(){return state.demoLoaded?(state.cases[state.selected]||all()[0]):null;}
 const ROLE_MENU={
  operator:["operations","disputes","case360","exceptions","outputs"],
  specialist:["disputes","operations","case360","exceptions","outputs"],
@@ -614,6 +614,12 @@ function render(){
  updateRoleNav();
  if(state.page==="disputes"&&!isDisputeCase(getCase())){const first=all().find(isDisputeCase);if(first)state.selected=first.key;}
   if(state.page==="exceptions"&&!hasException(getCase()||{})){const first=all().find(hasException);if(first)state.selected=first.key;}
+ if(!state.demoLoaded&&["command","operations","disputes","case360","exceptions"].includes(state.page)){
+  setHeading();
+  root.innerHTML=heading(state.page==="case360"?"Case 360°":"Vendor Debit Operations","No demonstration scenarios loaded. Gmail cases are retrieved independently from PostgreSQL.")+
+  '<section class="card wide-panel"><h2>Clean operational workspace</h2><p class="muted tiny">No synthetic scenarios are loaded. Real Gmail-originated cases, if any, appear below. Loading demo cases is optional.</p><div class="section-actions"><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+gmailCaseCards(state.page==="exceptions");
+  return;
+ }
  if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the workflow API.</p></div>';return;}
  setHeading();
  if(state.page==="command")renderCommand();
@@ -726,6 +732,7 @@ async function importJSON(file){
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
+ if(code==="LOAD_DEMO_SCENARIOS"){state.demoLoaded=true;render();notice("Seven demonstration cases loaded into this session.");return;}
  if(code==="REVIEW_GMAIL_CASE"){await gmailCaseAction("review");return;}
  if(code==="CLOSE_GMAIL_CASE"){await gmailCaseAction("close");return;}
  if(code==="REFRESH_GMAIL_CASES"){await loadGmailCases();render();return;}
