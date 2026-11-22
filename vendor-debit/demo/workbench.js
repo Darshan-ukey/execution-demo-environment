@@ -106,6 +106,33 @@ function demoCommunicationCards(onlyExceptions=false){
  return '<section class="card wide-panel"><div class="panel-headline"><h2>Five-email demo case groups</h2><span class="counter">Synthetic · '+snap.cases.length+'</span></div>'+
  (items.map(c=>'<div class="detail-pair"><div><strong>'+esc(c.vendor)+'</strong><small>'+esc(c.caseId)+' · '+esc(c.status)+' · '+esc(c.messageCount)+' messages</small></div><button class="outline mini" data-demo-message-case="'+esc(c.caseId)+'">Open Case 360°</button></div>').join("")||'<p class="muted tiny">No matching synthetic communication cases.</p>')+'</section>';
 }
+function previewMessageAction(action){
+ const caseId=state.remoteCase?.case_id,snap=state.demoCommunication,c=snap?.cases?.find(x=>x.caseId===caseId);
+ if(!state.remoteCase?.previewScope||!c||c.status==="CLOSED")throw Error("Open a synthetic communication case.");
+ let disposition,rationale;
+ if(action==="review"){
+  disposition=window.prompt("Disposition: REVIEW_COMPLETE or NO_CLAIM_REQUIRED","REVIEW_COMPLETE");
+  if(!disposition)return;
+  disposition=disposition.trim().toUpperCase();
+  if(!["REVIEW_COMPLETE","NO_CLAIM_REQUIRED"].includes(disposition))throw Error("Unsupported disposition.");
+ }else if(!c.closureReview)throw Error("Human review is required before closure.");
+ rationale=window.prompt(action==="review"?"Explain evidence reviewed (minimum 12 characters):":"Closure rationale (minimum 12 characters):","");
+ if(!rationale)return;
+ if(rationale.trim().length<12)throw Error("Enter a rationale of at least 12 characters.");
+ if(action==="close"&&!window.confirm("Close this demonstration case and retain its history?"))return;
+ const at=new Date().toISOString();
+ c.reviewerEvents=Array.isArray(c.reviewerEvents)?c.reviewerEvents:[];
+ if(action==="review"){
+  c.closureReview={disposition,rationale:rationale.trim(),at};
+  c.reviewerEvents.push({type:"DEMO_HUMAN_REVIEWED",disposition,rationale:rationale.trim(),at});
+ }else{
+  c.status="CLOSED";c.closedAt=at;
+  c.reviewerEvents.push({type:"DEMO_CASE_CLOSED",disposition:c.closureReview.disposition,rationale:rationale.trim(),at});
+ }
+ localStorage.setItem("vd-demo-communication-v1",JSON.stringify(snap));
+ openDemoMessageCase(caseId);
+ notice(action==="close"?"Synthetic case closed and retained in history.":"Demo human review recorded.");
+}
 function openDemoMessageCase(caseId){
  const snap=state.demoCommunication,c=snap?.cases?.find(x=>x.caseId===caseId);
  if(!c)throw Error("Synthetic communication case not found.");
@@ -513,7 +540,7 @@ async function gmailCaseAction(action){
 function remoteCase360(){
  const r=state.remoteCase;if(!r)return "";
  const events=r.twin?.events||r.events||[],messages=r.messages||[],files=r.twin?.attachments||[],output=r.outputs?.outputs||[];
- return '<section class="card detail-card remote-360"><div class="case-header"><div class="micro">PERSISTENT POSTGRES CASE · SOURCE EVENT JOURNAL</div><h2>'+esc(r.case_id||r.twin?.case?.case_id)+'</h2><p>'+esc(r.vendor||"Vendor not classified")+' · '+esc(r.status||"Unknown status")+'</p><p class="muted tiny">This is a persistent communication/task record. Financial amount is not inferred from the email index.</p><button class="outline mini" data-action="CLOSE_REMOTE_CASE">Back to case explorer</button>'+(r.mailboxScope&&r.status!=="CLOSED"?'<button class="outline mini" data-action="REVIEW_GMAIL_CASE">Record human review</button><button class="outline mini" data-action="CLOSE_GMAIL_CASE">Close reviewed case</button>':"")+'</div><div class="case360-towers"><section><h3>Incoming correspondence</h3><p>'+messages.length+' indexed message(s) in current page</p></section><section><h3>Task state</h3><p>'+esc(r.twin?.taskSnapshot?.stage||r.tasks?.length+" task entries")+'</p></section><section><h3>Finance boundary</h3><p>Unconfirmed external settlement</p><span class="status-chip warning">Not projected</span></section></div><div class="case360-section"><h3>Case timeline</h3><ol class="case360-timeline">'+events.map((e,i)=>'<li><span class="case360-seq">'+esc(e.eventId||e.event_id||i+1)+'</span><div><strong>'+esc(e.type||"Event")+'</strong><p>'+esc(e.actor||"Unknown actor")+' · '+esc(e.at||e.created_at||"No time")+'</p></div></li>').join("")+'</ol><h3>Vendor messages</h3><div class="case-thread">'+messages.map(m=>'<article class="thread-message"><strong>'+esc(m.subject||"Untitled message")+'</strong><p>'+esc(m.summary||"No stored summary")+'</p><small>'+esc(m.message_id||"")+" · "+esc(m.thread_id||"")+'</small></article>').join("")+'</div><h3>Attachments</h3><div class="case-thread">'+files.map(a=>'<p>'+esc(a.filename||"Attachment")+' · '+esc(a.inspection_status||"Unverified")+'</p>').join("")+'</div><h3>Versioned outputs / mail</h3><div class="case-thread">'+output.map(o=>'<article class="thread-message"><strong>'+esc(o.subject||o.kind||"Output")+'</strong><span class="status-chip warning">'+esc(o.status||"UNKNOWN")+'</span><p>'+esc(o.body||"No stored body")+'</p></article>').join("")+'</div><p class="muted tiny">Live PostgreSQL view is read-only until a fully authorized workflow task is projected. Do not assume a debit amount or real posting from email evidence.</p></div></section>';
+ return '<section class="card detail-card remote-360"><div class="case-header"><div class="micro">'+esc(r.previewScope?"SYNTHETIC FIVE-EMAIL DEMONSTRATION":"PERSISTENT POSTGRES CASE · SOURCE EVENT JOURNAL")+'</div><h2>'+esc(r.case_id||r.twin?.case?.case_id)+'</h2><p>'+esc(r.vendor||"Vendor not classified")+' · '+esc(r.status||"Unknown status")+'</p><p class="muted tiny">'+esc(r.previewScope?"Browser-local synthetic communication history; no database or financial transaction is implied.":"This is a persistent communication/task record. Financial amount is not inferred from the email index.")+'</p><button class="outline mini" data-action="CLOSE_REMOTE_CASE">Back to case explorer</button>'+(r.mailboxScope&&r.status!=="CLOSED"?'<button class="outline mini" data-action="REVIEW_GMAIL_CASE">Record human review</button><button class="outline mini" data-action="CLOSE_GMAIL_CASE">Close reviewed case</button>':r.previewScope&&r.status!=="CLOSED"?'<button class="outline mini" data-action="REVIEW_DEMO_MESSAGE_CASE">Record human review</button><button class="outline mini" data-action="CLOSE_DEMO_MESSAGE_CASE">Close reviewed case</button>':"")+'</div><div class="case360-towers"><section><h3>Incoming correspondence</h3><p>'+messages.length+' indexed message(s) in current page</p></section><section><h3>Task state</h3><p>'+esc(r.twin?.taskSnapshot?.stage||r.tasks?.length+" task entries")+'</p></section><section><h3>Finance boundary</h3><p>Unconfirmed external settlement</p><span class="status-chip warning">Not projected</span></section></div><div class="case360-section"><h3>Case timeline</h3><ol class="case360-timeline">'+events.map((e,i)=>'<li><span class="case360-seq">'+esc(e.eventId||e.event_id||i+1)+'</span><div><strong>'+esc(e.type||"Event")+'</strong><p>'+esc(e.actor||"Unknown actor")+' · '+esc(e.at||e.created_at||"No time")+'</p></div></li>').join("")+'</ol><h3>Vendor messages</h3><div class="case-thread">'+messages.map(m=>'<article class="thread-message"><strong>'+esc(m.subject||"Untitled message")+'</strong><p>'+esc(m.summary||"No stored summary")+'</p><small>'+esc(m.message_id||"")+" · "+esc(m.thread_id||"")+'</small></article>').join("")+'</div><h3>Attachments</h3><div class="case-thread">'+files.map(a=>'<p>'+esc(a.filename||"Attachment")+' · '+esc(a.inspection_status||"Unverified")+'</p>').join("")+'</div><h3>Versioned outputs / mail</h3><div class="case-thread">'+output.map(o=>'<article class="thread-message"><strong>'+esc(o.subject||o.kind||"Output")+'</strong><span class="status-chip warning">'+esc(o.status||"UNKNOWN")+'</span><p>'+esc(o.body||"No stored body")+'</p></article>').join("")+'</div><p class="muted tiny">Live PostgreSQL view is read-only until a fully authorized workflow task is projected. Do not assume a debit amount or real posting from email evidence.</p></div></section>';
 }
 function demoHistoryCards(){
  const cases=state.order.map(k=>state.cases[k]).filter(c=>c?.status==="CLOSED");
@@ -796,6 +823,8 @@ async function handleAction(code){
  if(code==="REVIEW_DEMO_CASE"||code==="CLOSE_DEMO_CASE"){await syntheticClosure(code);return;}
  if(code==="OPEN_DEMO_HISTORY"){state.page="case360";render();return;}
  if(code==="LOAD_DEMO_SCENARIOS"){state.demoLoaded=true;saveDemoHistory();render();notice("Seven demonstration scenarios loaded.");return;}
+ if(code==="REVIEW_DEMO_MESSAGE_CASE"){previewMessageAction("review");return;}
+ if(code==="CLOSE_DEMO_MESSAGE_CASE"){previewMessageAction("close");return;}
  if(code==="REVIEW_GMAIL_CASE"){await gmailCaseAction("review");return;}
  if(code==="CLOSE_GMAIL_CASE"){await gmailCaseAction("close");return;}
  if(code==="REFRESH_GMAIL_CASES"){await loadGmailCases();render();return;}
