@@ -570,6 +570,41 @@ function labResults(f){
 async function refreshForecast(){
  state.forecastBusy=true;try{const result=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"FORECAST",segments:segments()})});state.forecast=result;if(state.page==="productivity")renderLab();}catch(e){notice(e.message,true);const container=$("#labResults");if(container)container.textContent="Forecast unavailable: "+e.message;}finally{state.forecastBusy=false;}
 }
+
+function loadDemoState(){try{const x=JSON.parse(localStorage.getItem("vd_demo_workflow_v1")||"{}");state.demoWorkflow=x&&typeof x==="object"&&!Array.isArray(x)?x:{};}catch{state.demoWorkflow={};}}
+function saveDemoState(){localStorage.setItem("vd_demo_workflow_v1",JSON.stringify(state.demoWorkflow));}
+function demoActivePack(){
+ state.cases=Object.fromEntries(state.demoSeed.map(c=>[c.key,c]));state.order=state.demoSeed.map(c=>c.key);
+ state.selected=state.order.find(k=>!state.demoWorkflow[state.cases[k]?.id]?.closed)||state.order[0];
+ sessionStorage.setItem("vd_demo_loaded","true");
+}
+async function refreshGmailCases({rerender=true}={}){
+ try{const data=await request("/api/gmail-oauth?action=cases&limit=200");
+  state.gmailCases=Array.isArray(data.cases)?data.cases:[];state.gmailConnected=true;state.gmailError="";
+ }catch(e){state.gmailCases=[];state.gmailConnected=false;state.gmailError=e.message;}
+ if(rerender)render();
+}
+function gmailVisibleCases(){
+ const from=state.gmailDateFrom?Date.parse(state.gmailDateFrom+"T00:00:00"):null,to=state.gmailDateTo?Date.parse(state.gmailDateTo+"T23:59:59"):null;
+ return state.gmailCases.filter(c=>{
+  if(state.gmailStatusFilter==="ACTIVE"&&c.status==="CLOSED")return false;
+  if(state.gmailStatusFilter==="HISTORY"&&c.status!=="CLOSED")return false;
+  const t=Date.parse(c.created_at||"");
+  return (from===null||t>=from)&&(to===null||t<=to);
+ });
+}
+function gmailPanel(){
+ const active=state.gmailCases.filter(c=>c.status!=="CLOSED").length,closed=state.gmailCases.length-active,cases=gmailVisibleCases();
+ const filters='<div class="filter-row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label>Status<select id="gmailStatusFilter"><option value="ACTIVE" '+(state.gmailStatusFilter==="ACTIVE"?"selected":"")+'>Active</option><option value="HISTORY" '+(state.gmailStatusFilter==="HISTORY"?"selected":"")+'>History</option><option value="ALL" '+(state.gmailStatusFilter==="ALL"?"selected":"")+'>All cases</option></select></label><label>From<input type="date" id="gmailDateFrom" value="'+esc(state.gmailDateFrom)+'"></label><label>To<input type="date" id="gmailDateTo" value="'+esc(state.gmailDateTo)+'"></label><button class="outline mini" data-action="REFRESH_GMAIL">Refresh Gmail cases</button></div>';
+ const cards=cases.map(c=>'<button type="button" class="command-item" data-remote-case="'+esc(c.case_id)+'"><span><strong>'+esc(c.vendor||"Unknown vendor")+'</strong><small>'+esc(c.case_id)+' · '+esc(c.first_subject||"Vendor correspondence")+'</small></span><span>'+chip(c.status)+'<small>Created '+esc(c.created_at?new Date(c.created_at).toLocaleString():"Unknown")+' · '+esc(c.message_count)+' messages</small></span></button>').join("");
+ const body=state.gmailConnected?(cards||'<p class="muted tiny">No cases match this filter. Closed cases remain available in History.</p>'):'<p class="muted tiny">Connect Gmail in Communication Intelligence to see persistent mailbox cases. '+esc(state.gmailError)+'</p>';
+ return '<section class="card wide-panel" id="gmailOperationalQueue"><div class="panel-headline"><div><h2>Gmail-origin case register</h2><p class="muted tiny">Persistent case records, separate from the optional demonstration pack · '+active+' active · '+closed+' historical</p></div><a class="outline mini" href="/vendor-debit/demo/communications.html">Communication Intelligence</a></div>'+filters+body+'</section>';
+}
+function demoHistoryPanel(){
+ const closed=allCases().filter(c=>state.demoWorkflow[c.id]?.closed);
+ return closed.length?'<section class="card wide-panel"><h2>Closed demonstration cases · browser-local history</h2>'+closed.map(c=>'<button class="command-item" data-case="'+esc(c.key)+'"><strong>'+esc(c.id)+' · '+esc(c.vendor)+'</strong><small>Closed '+esc(state.demoWorkflow[c.id]?.closedAt||"")+'</small></button>').join("")+'</section>':"";
+}
+
 function render(){
  updateRoleNav();
  if(state.page==="disputes"&&!isDisputeCase(getCase())){const first=all().find(isDisputeCase);if(first)state.selected=first.key;}
