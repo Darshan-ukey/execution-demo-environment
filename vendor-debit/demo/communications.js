@@ -14,7 +14,11 @@
   $("received").textContent=data.received;$("unique").textContent=data.uniqueMessages;$("groups").textContent=data.totalCases;
   $("review").textContent=data.cases.filter(c=>c.status==="HITL_CORRELATION").length;
   feed(messages);
-  $("cases").innerHTML=data.cases.map(c=>'<article class="case"><div class="case-head"><h3>'+safe(c.caseId)+' · '+safe(c.vendor)+'</h3><span class="tag '+(c.status==="HITL_CORRELATION"?"warn":"")+'">'+safe(c.status)+'</span></div><p>'+c.messageCount+' related message(s) · '+c.messageIds.map(safe).join(", ")+'</p><div class="refs">'+safe(JSON.stringify(c.references))+'</div><p>'+safe(c.summary)+'</p></article>').join("")||'<div class="empty">Case records appear as messages are processed.</div>';
+  if(messages.length&&Array.isArray(data.cases)&&Array.isArray(data.decisions)){
+   const snapshot={version:1,loadedAt:new Date().toISOString(),cases:data.cases,decisions:data.decisions};
+   try{const encoded=JSON.stringify(snapshot);if(encoded.length<120000)localStorage.setItem("vd-demo-communication-v1",encoded);}catch{ /* Synthetic preview remains available in the current tab. */ }
+  }
+  $("cases").innerHTML=data.cases.map(c=>'<article class="case"><div class="case-head"><h3>'+safe(c.caseId)+' · '+safe(c.vendor)+'</h3><span class="tag '+(c.status==="HITL_CORRELATION"?"warn":"")+'">'+safe(c.status)+'</span></div><p>'+c.messageCount+' related message(s) · '+c.messageIds.map(safe).join(", ")+'</p><div class="refs">'+safe(JSON.stringify(c.references))+'</div><p>'+safe(c.summary)+'</p><a class="btn secondary" style="display:inline-block;margin-top:10px" href="/vendor-debit/demo/workbench.html?demoCase='+encodeURIComponent(c.caseId)+'">Open synthetic Case 360°</a></article>').join("")||'<div class="empty">Case records appear as messages are processed.</div>';
   $("trace").innerHTML=data.decisions.map(d=>'<li><b>'+safe(d.decision)+'</b><span>'+safe(d.messageId)+' → '+safe(d.caseId)+(d.reasons.length?" · "+safe(d.reasons.join(", ")):"")+'</span></li>').join("")||'<li class="muted">No decisions yet.</li>';
  }
  async function request(url,options={}){

@@ -22,7 +22,7 @@ const server=http.createServer((req,res)=>{
 (async()=>{await new Promise(ok=>server.listen(0,"127.0.0.1",ok));const browser=await chromium.launch({headless:true}),origin="http://127.0.0.1:"+server.address().port;
  try{for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
  const page=await browser.newPage({viewport}),errors=[];page.on("pageerror",e=>errors.push(e.message));
- await page.goto(origin+"/vendor-debit/demo/communications.html");await page.locator("#loadDemo").click();await page.waitForFunction(()=>document.querySelector("#received")?.textContent==="5");assert.equal(await page.locator("#groups").textContent(),"2");assert.equal(await page.locator("#unique").textContent(),"5");assert.equal(errors.length,0);
+ await page.goto(origin+"/vendor-debit/demo/communications.html");await page.locator("#loadDemo").click();await page.waitForFunction(()=>document.querySelector("#received")?.textContent==="5");assert.equal(await page.locator("#groups").textContent(),"2");assert.equal(await page.locator("#unique").textContent(),"5");const preview=await page.evaluate(()=>JSON.parse(localStorage.getItem("vd-demo-communication-v1")||"null"));assert.equal(preview.cases.length,2);assert.equal(preview.decisions.length,5);assert.equal(await page.locator('a[href*="?demoCase="]').count(),2);assert.equal(errors.length,0);
  const over=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);assert.equal(over,0,"communications overflow");
  // Shared intake: the demo's fifth email is not a cap; process a sixth without resending the previous five.
  page.once("dialog",dialog=>dialog.accept("browser-test-token"));

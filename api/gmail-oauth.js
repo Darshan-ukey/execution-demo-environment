@@ -97,9 +97,17 @@ function createHandler({env=process.env,service=gmail}={}){
     const store=new PostgresCaseLedger(service.db(env),{workspaceId:env.VD_WORKSPACE_ID||"demo"});
     const caseId=String(req.body?.caseId||"");
     const rationale=String(req.body?.rationale||"");
-    if(req.body?.action==="review")return res.status(200).json(await store.reviewGmailCase(caseId,{actor:mailboxSession,rationale,decision:req.body?.decision}));
-    if(req.body?.action==="close")return res.status(200).json(await store.closeGmailCase(caseId,{actor:mailboxSession,rationale}));
-    return res.status(422).json({error:"INVALID_CASE_ACTION"});
+    try{
+     if(req.body?.action==="review")return res.status(200).json(await store.reviewGmailCase(caseId,{actor:mailboxSession,rationale,decision:req.body?.decision}));
+     if(req.body?.action==="close")return res.status(200).json(await store.closeGmailCase(caseId,{actor:mailboxSession,rationale}));
+     return res.status(422).json({error:"INVALID_CASE_ACTION"});
+    }catch(error){
+     const code=String(error.message||"");
+     const known=new Set(["INVALID_CASE_ID","INVALID_REVIEW_DECISION","REVIEW_RATIONALE_REQUIRED","REVIEWER_REQUIRED","CASE_NOT_FOUND","CASE_ALREADY_CLOSED","NOT_GMAIL_CASE","CLOSURE_RATIONALE_REQUIRED","CLOSURE_REQUIRES_TERMINAL_HUMAN_REVIEW"]);
+     if(!known.has(code))throw error;
+     const status=code==="CASE_NOT_FOUND"?404:code==="CASE_ALREADY_CLOSED"?409:422;
+     return res.status(status).json({error:code});
+    }
    }
    if(route==="outbox"&&req.method==="GET"){
     if(!mailboxSession)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});

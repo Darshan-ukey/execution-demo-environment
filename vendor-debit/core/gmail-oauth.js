@@ -220,8 +220,15 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
   const refs=references(subject,body+"\n"+evidence.referenceText);
   const businessSignal=/\b(?:DEBIT|CLAIM|DISPUTE|SHORTAGE|INVOICE|PURCHASE ORDER|PRICING|PRICE PROTECTION|IMEI|SERIAL|RMA|VENDOR RETURN|RECONCILIATION|REBATE|PROMOTION|QUANTITY MISMATCH)\b/i.test(subject+" "+body+" "+evidence.referenceText);
   if(!Object.keys(refs).length&&!businessSignal){
-   results.push({messageId:m.id,status:"UNRELATED_MESSAGE",reason:"NO_VENDOR_DEBIT_INDICATOR",caseId:null});
-   continue;
+   // A short vendor reply such as "Accepted, thanks" may contain no claim vocabulary,
+   // yet belong to a previously indexed debit thread. Never discard that follow-up.
+   const known=m.threadId?await store.pool.query(
+    "SELECT 1 FROM vd_messages WHERE workspace_id=$1 AND source='GMAIL' AND thread_id=$2 LIMIT 1",
+    [store.workspace,m.threadId]):{rows:[]};
+   if(!known.rows.length){
+    results.push({messageId:m.id,status:"UNRELATED_MESSAGE",reason:"NO_VENDOR_DEBIT_INDICATOR_OR_KNOWN_THREAD",caseId:null});
+    continue;
+   }
   }
   const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),vendorSource,senderAddress:from.slice(0,254),refs,attachments:evidence.metadata};
   try{results.push(await store.ingestMessage(raw));}catch{results.push({messageId:m.id,status:"INGEST_FAILED",reason:"CASE_PERSISTENCE_NOT_CONFIRMED",caseId:null});}
