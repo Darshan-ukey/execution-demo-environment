@@ -361,3 +361,17 @@ body{background:var(--vd-bg)}
 
 /* Keep all workspace destinations accessible on short laptop viewports. */
 @media(min-width:721px){.sidebar{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#7896a4 transparent}.main-nav{display:flex;flex-direction:column;flex-shrink:0}.sidebar-bottom{margin-top:auto;flex-shrink:0}.sidebar .nav-link{flex-shrink:0}}
+
+/* Workspace navigation: scroll the links, not the entire page or the footer. */
+@media (min-width:721px) {
+ .sidebar { overflow:hidden; min-height:0; }
+ .sidebar-label { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:5px; }
+ .sidebar-scroll-hint { font-size:9px; font-weight:600; letter-spacing:0; color:#6a8999; white-space:nowrap; }
+ .main-nav { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scrollbar-width:auto; scrollbar-color:#83a5b3 #e7eff2; padding-right:5px; padding-bottom:12px; }
+ .main-nav::-webkit-scrollbar { width:8px; }
+ .main-nav::-webkit-scrollbar-track { background:#e7eff2; border-radius:6px; }
+ .main-nav::-webkit-scrollbar-thumb { background:#83a5b3; border-radius:6px; }
+ .main-nav .nav-link { flex:0 0 auto; min-height:42px; }
+ .sidebar-bottom { flex:0 0 auto; margin-top:0; padding-top:12px; }
+}
+@media (max-width:720px) { .sidebar-scroll-hint {display:none} }
