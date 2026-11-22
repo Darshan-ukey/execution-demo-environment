@@ -1,7 +1,7 @@
 "use strict";
 /** Process-first MVP console. All state-changing steps are recomputed by api/workbench.js. */
 (function(){
-const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,roleLocked:false,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},postingVerifications:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteWorklist:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:""};
+const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,roleLocked:false,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},postingVerifications:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteWorklist:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:"",gmailCases:[],gmailConnected:false,gmailError:"",gmailStatusFilter:"ACTIVE",gmailDateFrom:"",gmailDateTo:"",demoSeed:[],demoWorkflow:{}};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
  AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
@@ -73,7 +73,8 @@ async function restoreSharedCase(c){
  state.actions[c.key]=saved.actions;state.cases[c.key]=next;state.savedRevisions[c.key]=saved.replayRevision;
  state.savedCases[c.key]=saved;state.eventIndex=null;render();notice("Restored verified demonstration checkpoint v"+saved.replayRevision+".");
 }
-function all(){return state.order.map(k=>state.cases[k]).filter(Boolean);}
+function allCases(){return state.order.map(k=>state.cases[k]).filter(Boolean);}
+function all(){return allCases().filter(c=>!state.demoWorkflow[c.id]?.closed);}
 function isDisputeCase(c){return !!(c&&(Number(c.disputeCycles)>0||/DISPUTE|REJECT|PARTIAL/.test(c.status||"")||/IMEI|RETURN|PRICE/.test(c.type||"")));}
 function hasException(c){return !!(c.tasks&&c.tasks.length)||(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE"&&c.money.openMinor>0)||["ESCALATION_REJECTED","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status);}
 function caseFiltered(c){const f=state.filter;if(state.page==="exceptions"&&!hasException(c))return false;if(state.page==="disputes"&&!isDisputeCase(c))return false;if(f.region!=="ALL"&&c.region!==f.region)return false;if(f.status!=="ALL"&&((f.status==="EXCEPTION")!==hasException(c)))return false;const q=f.query.toLowerCase();return !q||[c.id,c.vendor,c.country,c.type,c.owner].some(x=>String(x||"").toLowerCase().includes(q));}
@@ -82,8 +83,8 @@ const ROLE_MENU={
  operator:["operations","disputes","case360","exceptions","outputs"],
  specialist:["disputes","operations","case360","exceptions","outputs"],
  supervisor:["command","operations","disputes","case360","exceptions","twin","outputs","agents"],
- manager:["manager","command","case360","twin","productivity","outputs"],
- admin:["platform","case360","twin","agents","command"]
+ manager:["manager","command","case360","exceptions","operations","disputes","twin","productivity","outputs"],
+ admin:["platform","case360","exceptions","operations","disputes","twin","agents","command"]
 };
 function roleLanding(role){return ({operator:"operations",specialist:"disputes",supervisor:"command",manager:"manager",admin:"platform"})[role]||"operations";}
 function updateRoleNav(){
@@ -573,7 +574,7 @@ function render(){
  updateRoleNav();
  if(state.page==="disputes"&&!isDisputeCase(getCase())){const first=all().find(isDisputeCase);if(first)state.selected=first.key;}
   if(state.page==="exceptions"&&!hasException(getCase()||{})){const first=all().find(hasException);if(first)state.selected=first.key;}
- if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the workflow API.</p></div>';return;}
+ if(!state.order.length){setHeading();root.innerHTML=heading("Case workspace","No scenarios loaded. Gmail-origin cases appear below.",'<button class="primary" data-action="LOAD_DEMO_PACK">Load 7 demonstration scenarios</button>')+'<section class="card wide-panel"><h2>0 demonstration cases</h2><p>Start with an empty workspace, synchronize Gmail, or optionally load controlled demonstration scenarios.</p></section>'+gmailPanel();return;}
  setHeading();
  if(state.page==="command")renderCommand();
  else if(state.page==="operations"||state.page==="exceptions")renderOperations();
@@ -585,6 +586,8 @@ function render(){
  else if(state.page==="outputs")renderOutputs();
  else if(state.page==="productivity")renderLab();
  else renderAgents();
+ root.insertAdjacentHTML("afterbegin",gmailPanel());
+ if(state.page==="case360")root.insertAdjacentHTML("beforeend",demoHistoryPanel());
 }
 function renderQueueList(){
  const n=$("#caseList");if(!n)return;
@@ -684,6 +687,8 @@ async function importJSON(file){
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
+ if(code==="REFRESH_GMAIL"){await refreshGmailCases();notice("Gmail case register refreshed.");return;}
+ if(code==="LOAD_DEMO_PACK"){demoActivePack();render();notice("Seven demonstration scenarios loaded on demand.");return;}
  if(code==="SUGGEST_EMAIL"){await suggestCaseEmail();return;}
  if(code==="SEARCH_V4"){const field=document.getElementById("v4Query");state.v4Query=String(field?.value||"").trim().slice(0,120);render();return;}
  if(code==="SAVE_FOR_POSTING"){await saveSharedCase(getCase());delete state.linkedPosting[getCase().id];await loadLinkedCaseData(getCase(),"posting");return;}
@@ -721,7 +726,12 @@ async function handleAction(code){
 }
 async function boot(){
  try{
-  const data=await request("/api/workbench");state.cases=Object.fromEntries(data.cases.map(c=>[c.key,c]));state.order=data.cases.map(c=>c.key);state.personas=data.personas;state.selected=state.cases.S1?"S1":state.order[0];render();
+  loadDemoState();
+  const data=await request("/api/workbench");state.demoSeed=data.cases;state.personas=data.personas;
+  const params=new URLSearchParams(location.search);
+  if(window.sessionStorage.getItem("vd_demo_loaded")==="true"||params.get("demo")==="load")demoActivePack();
+  await refreshGmailCases({rerender:false});
+  if(params.get("case")){render();await loadRemoteCase(params.get("case"));}else render();
  }catch(e){root.innerHTML='<div class="card empty-state"><div class="empty-icon">◇</div><h3>Unable to open the case workspace</h3><p>'+esc(e.message)+'</p><p>The demo requires the connected server-side workflow API.</p><button class="outline" data-action="RETRY">Retry connection</button></div>';}
 }
 document.addEventListener("click",event=>{
@@ -742,6 +752,9 @@ document.addEventListener("change",event=>{
  if(event.target.matches("[data-posting-check]")){const cc=getCase(),status=state.linkedPosting[cc.id]||{},key=postingReviewKey(cc,status);state.postingVerifications[key]={...(state.postingVerifications[key]||{}),[event.target.dataset.postingCheck]:event.target.checked};renderCase360();return;}
  if(event.target.id==="v4StageSelect"){state.v4Stage=event.target.value;state.v4Query="";render();return;}
   if(event.target.id==="demoRole"){if(state.roleLocked){notice("Server-assigned role cannot be changed in the demo selector.",true);return;}state.role=event.target.value;state.page=roleLanding(state.role);render();}
+ if(event.target.id==="gmailStatusFilter"){state.gmailStatusFilter=event.target.value;render();return;}
+ if(event.target.id==="gmailDateFrom"){state.gmailDateFrom=event.target.value;render();return;}
+ if(event.target.id==="gmailDateTo"){state.gmailDateTo=event.target.value;render();return;}
  if(event.target.id==="regionFilter"){state.filter.region=event.target.value;renderQueueList();}
  if(event.target.id==="workFilter"){state.filter.status=event.target.value;renderQueueList();}
  if(event.target.id==="mobileNav"){const value=event.target.value;if(value.startsWith("/")){location.assign(value);return;}state.page=value;state.eventIndex=null;render();}
