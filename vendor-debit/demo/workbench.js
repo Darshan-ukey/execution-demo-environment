@@ -510,11 +510,15 @@ async function loadLinkedCaseData(c,kind,more=false){
 async function loadRemoteCase(caseId){
  if(!state.ledgerToken&&!state.gmailCases.some(c=>c.case_id===caseId))throw Error("Gmail session or shared ledger required.");
  if(!/^[A-Za-z0-9_-]{2,200}$/.test(caseId))throw Error("Invalid case ID.");
- const [c,twin,outputs]=state.ledgerToken?await Promise.all([
-  request("/api/case-ledger?caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()}),
-  request("/api/case-ledger?view=twin&caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()}),
-  request("/api/case-ledger?view=outputs&caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()})
- ]):await (async()=>{const g=await request("/api/gmail-oauth/case?caseId="+encodeURIComponent(caseId));return [g,g.twin,g.outputs];})();
+ // Preserve Gmail review controls regardless of whether a shared-ledger token exists.
+ const gmailOrigin=state.gmailCases.some(item=>item.case_id===caseId);
+ const [c,twin,outputs]=gmailOrigin
+  ?await (async()=>{const g=await request("/api/gmail-oauth/case?caseId="+encodeURIComponent(caseId));return [g,g.twin,g.outputs];})()
+  :await Promise.all([
+    request("/api/case-ledger?caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()}),
+    request("/api/case-ledger?view=twin&caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()}),
+    request("/api/case-ledger?view=outputs&caseId="+encodeURIComponent(caseId),{headers:ledgerHeaders()})
+   ]);
  if(!c||!twin?.case)throw Error("Case not found in the shared ledger.");
  state.remoteCase={...c,twin,outputs};state.page="case360";render();
 }
