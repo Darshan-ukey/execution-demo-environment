@@ -4,12 +4,12 @@
 const state={cases:{},order:[],actions:{},batches:{},personas:[],selected:"S1",page:"operations",tab:"overview",case360Tab:"timeline",role:"operator",filter:{query:"",region:"ALL",status:"ALL"},eventIndex:null,agentResults:{},forecast:null,forecastBusy:false,lab:{apac:160,emea:240,residual:58},ledgerToken:null,roleLocked:false,savedRevisions:{},savedCases:{},linkedMessages:{},linkedOutputs:{},linkedPosting:{},postingVerifications:{},gmailStatus:null,agentQuality:null,agentQualityLoading:false,remoteCases:[],remoteWorklist:[],remoteCase:null,v4Reference:null,v4Loading:false,v4Error:null,v4Stage:"VD-01",v4Query:"",gmailCases:[],gmailConnected:false,gmailError:"",gmailStatusFilter:"ACTIVE",gmailDateFrom:"",gmailDateTo:"",demoSeed:[],demoWorkflow:{}};
 const root=document.getElementById("app"),toast=document.getElementById("toast"),modalHost=document.getElementById("modalHost");
 const LABELS={
- AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
+ CLOSED:"Closed",AWAIT_VENDOR:"Awaiting vendor",ESCALATED_HITL:"Review required",SOURCE_OR_RULE_HOLD:"Source / rule hold",
  INTAKE_HOLD:"Intake hold",DISPUTE_INVESTIGATION:"Dispute investigation",AP_HANDED_OVER:"AP handed over",
  AP_PARTIAL_HANDOVER_OPEN_BALANCE:"Partial handover",ESCALATION_REJECTED:"Review rejected",
  ESCALATION_APPROVED_REQUIRES_RESOLUTION:"Resolution required",IN_PROGRESS:"In progress"
 };
-const colorFor=s=>/HANDOVER/.test(s)?"success":/ESCALAT|HOLD|REJECTED/.test(s)?"warning":/DISPUTE/.test(s)?"danger":/AWAIT/.test(s)?"wait":"muted";
+const colorFor=s=>/CLOSED|HANDOVER/.test(s)?"success":/ESCALAT|HOLD|REJECTED/.test(s)?"warning":/DISPUTE/.test(s)?"danger":/AWAIT/.test(s)?"wait":"muted";
 const esc=x=>String(x===null||x===undefined?"":x).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const $=s=>document.querySelector(s);
 const money=(minor,currency="USD")=>new Intl.NumberFormat("en-US",{style:"currency",currency:currency||"USD",minimumFractionDigits:2}).format((minor||0)/100);
@@ -236,7 +236,7 @@ async function loadAgentQuality(){
 
 function caseDetail(c){
  if(!c)return '<div class="card empty-state">Select a case to inspect its executed process.</div>';
- return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+actionButton("Reset case","RESET_CASE","subtle")+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
+ return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+demoClosureButton(c)+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
  ["Total debit",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Case owner",c.owner]
  ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+caseHandoff(c)+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
  ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"],["agent","Agent analysis"]
@@ -500,7 +500,7 @@ function renderPlatform(){
 
 function renderOperations(){
  const sub=state.page==="exceptions"?"Only cases with a recorded exception, active dispute or escalation are shown.":"Operate demonstration vendor debit cases from source intake to AP-ready handover.";
- root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="CONNECT_SHARED_LEDGER">'+(state.ledgerToken?"● Shared ledger connected":"Connect shared ledger")+'</button><button class="outline" data-action="SYNC_SHARED" '+(state.ledgerToken?"":"disabled")+'>Refresh shared cases</button><button class="outline" data-action="IMPORT_EXCEL">+ Import Excel</button><a class="outline" href="/api/excel-template" download="vendor-debit-intake-template.xlsx">Excel template</a><button class="outline" data-action="IMPORT_JSON">Import JSON</button><button class="subtle" data-action="RESET_ALL">Reset session</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
+ root.innerHTML=heading(state.page==="exceptions"?"Exception workbench":"Vendor debit operations",sub,'<button class="outline" data-action="CONNECT_SHARED_LEDGER">'+(state.ledgerToken?"● Shared ledger connected":"Connect shared ledger")+'</button><button class="outline" data-action="SYNC_SHARED" '+(state.ledgerToken?"":"disabled")+'>Refresh shared cases</button><button class="outline" data-action="IMPORT_EXCEL">+ Import Excel</button><a class="outline" href="/api/excel-template" download="vendor-debit-intake-template.xlsx">Excel template</a><button class="outline" data-action="IMPORT_JSON">Import JSON</button><button class="outline" data-action="OPEN_CASE360">Case history</button><button class="outline" data-action="LOAD_DEMO_PACK">Load scenarios</button>')+stats()+'<div class="queue-shell">'+inbox()+caseDetail(getCase())+'</div>';
 }
 function renderCommand(){
  const cs=all(),needs=cs.filter(c=>c.hasHumanTask),exceptions=cs.filter(hasException),ap=cs.filter(c=>c.states?.ap==="HANDED_OVER");
@@ -612,7 +612,7 @@ function gmailPanel(){
  return '<section class="card wide-panel" id="gmailOperationalQueue"><div class="panel-headline"><div><h2>Gmail-origin case register</h2><p class="muted tiny">Persistent case records, separate from the optional demonstration pack · '+active+' active · '+closed+' historical</p></div><a class="outline mini" href="/vendor-debit/demo/communications.html">Communication Intelligence</a></div>'+filters+body+'</section>';
 }
 function demoHistoryPanel(){
- const closed=allCases().filter(c=>state.demoWorkflow[c.id]?.closed);
+ const closed=allCases().filter(c=>{const w=state.demoWorkflow[c.id];if(!w?.closed)return false;const t=Date.parse(w.closedAt||"");return (!state.gmailDateFrom||t>=Date.parse(state.gmailDateFrom+"T00:00:00"))&&(!state.gmailDateTo||t<=Date.parse(state.gmailDateTo+"T23:59:59"));});
  return closed.length?'<section class="card wide-panel"><h2>Closed demonstration cases · browser-local history</h2>'+closed.map(c=>'<button class="command-item" data-case="'+esc(c.key)+'"><strong>'+esc(c.id)+' · '+esc(c.vendor)+'</strong><small>Closed '+esc(state.demoWorkflow[c.id]?.closedAt||"")+'</small></button>').join("")+'</section>':"";
 }
 
