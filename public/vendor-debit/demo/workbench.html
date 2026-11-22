@@ -20,13 +20,15 @@
       <nav class="main-nav" aria-label="Workspaces">
         <button class="nav-link" data-nav="command"><span class="nav-icon">◫</span>Command center <span class="nav-shortcut">00</span></button>
         <button class="nav-link active" data-nav="operations"><span class="nav-icon">▦</span>Operations <span class="nav-shortcut">01</span></button>
+        <a class="nav-link" href="/vendor-debit/demo/communications.html" aria-label="Communications Intelligence"><span class="nav-icon" aria-hidden="true">✉</span><span class="nav-label">Communications Intelligence</span></a>
         <button class="nav-link" data-nav="exceptions"><span class="nav-icon">◇</span>Exception work <span id="sideExceptionCount" class="sidebar-count">–</span></button>
         <button class="nav-link" data-nav="twin"><span class="nav-icon">⌁</span>Process twin <span class="nav-shortcut">03</span></button>
         <button class="nav-link" data-nav="productivity"><span class="nav-icon">▥</span>Productivity lab <span class="nav-shortcut">04</span></button>
-        <a class="nav-link" href="/vendor-debit/demo/communications.html"><span class="nav-icon">✉</span>Communications</a>\n        <a class="nav-link" href="/vendor-debit/demo/agent-workforce.html"><span class="nav-icon">◎</span>Agent execution</a>\n        <button class="nav-link" data-nav="agents"><span class="nav-icon">◎</span>Agent directory <span class="nav-shortcut">05</span></button>
+        <a class="nav-link" href="/vendor-debit/demo/agent-workforce.html"><span class="nav-icon">◎</span>Agent execution</a>\n        <button class="nav-link" data-nav="agents"><span class="nav-icon">◎</span>Agent directory <span class="nav-shortcut">05</span></button>
+
       </nav>
       <div class="sidebar-bottom">
-        <div class="env-card"><span class="env-led"></span><strong>Simulation active</strong><p>Illustrative records and vendor rules only. No ERP or vendor transactions.</p></div>
+        <div class="env-card"><span class="env-led"></span><strong>Demonstration mode</strong><p>Illustrative records and vendor rules only. No ERP or vendor transactions.</p></div>
         <div class="sidebar-meta">EXECUTION LAB · MVP DEMO<br>CASE STATE: BROWSER SESSION<br>ATLAS ADAPTER: NOT CONNECTED</div>
       </div>
     </aside>
@@ -34,21 +36,21 @@
       <header class="topbar">
         <div class="topbar-title"><div class="breadcrumbs">Execution Lab <span>/</span> Ingram Micro <span>/</span> <strong>Vendor Debit</strong></div><div id="viewHeading">Operations workspace</div></div>
         <div class="topbar-right">
-          <span class="demo-pill"><span class="demo-dot"></span>SYNTHETIC DATA</span>
+          <span class="demo-pill"><span class="demo-dot"></span>DEMO ENVIRONMENT</span>
           <label class="role-switch" for="demoRole">Viewing as
             <select id="demoRole"><option value="operator">Debit processor</option><option value="specialist">Dispute specialist</option><option value="supervisor">Supervisor</option></select>
           </label>
         </div>
       </header>
       <main id="app" class="main-content" aria-label="Vendor debit operations workspace">
-        <div class="initial-loading"><div class="spinner"></div><h2>Loading executable cases</h2><p>Checking the synthetic case engine and source records.</p></div>
+        <div class="initial-loading"><div class="spinner"></div><h2>Loading executable cases</h2><p>Checking the case engine and source records.</p></div>
       </main>
       <footer class="footer-note">Execution-ready demonstration environment <span>·</span> Not the Atlas knowledge platform <span>·</span> No real financial settlement</footer>
     </div>
   </div>
   <div id="modalHost"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <input id="excelImport" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Upload synthetic vendor debit Excel workbook">
-  <input id="jsonImport" type="file" accept=".json,application/json" hidden aria-label="Upload synthetic structured case JSON">
+  <input id="excelImport" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Upload vendor debit Excel workbook">
+  <input id="jsonImport" type="file" accept=".json,application/json" hidden aria-label="Upload structured case JSON">
 </body>
 </html>
