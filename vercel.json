@@ -2,6 +2,18 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/api/gmail-oauth/case-action",
+      "destination": "/api/gmail-oauth?action=case-action"
+    },
+    {
+      "source": "/api/gmail-oauth/case",
+      "destination": "/api/gmail-oauth?action=case"
+    },
+    {
+      "source": "/api/gmail-oauth/cases",
+      "destination": "/api/gmail-oauth?action=cases"
+    },
+    {
       "source": "/api/agent-personas",
       "destination": "/api/agent-tasks?view=personas"
     },
