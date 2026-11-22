@@ -66,6 +66,41 @@ function createHandler({env=process.env,service=gmail}={}){
     if(!operator)return res.status(403).json({error:"OPERATOR_REQUIRED"});
     return res.status(200).json(await service.approveReply({...req.body,reviewer:env.VD_EMAIL_REVIEWER_LABEL||"Authorized Demo Operator"},env));
    }
+   // Mailbox-scoped read only projection. An OAuth browser session is not an operator token.
+   if(route==="cases"&&req.method==="GET"){
+    if(!mailboxSession&&!viewer)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
+    const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
+    const store=new PostgresCaseLedger(service.db(env),{workspaceId:env.VD_WORKSPACE_ID||"demo"});
+    const limit=Math.min(Math.max(Number(req.query?.limit)||50,1),100);
+    const rows=await store.pool.query(`SELECT c.case_id,c.vendor,c.status,c.message_count,c.created_at,c.updated_at,
+      (SELECT m.subject FROM vd_messages m WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND m.source='GMAIL' ORDER BY m.message_seq LIMIT 1) AS subject
+      FROM vd_cases c WHERE c.workspace_id=$1 AND EXISTS
+      (SELECT 1 FROM vd_messages m WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND m.source='GMAIL')
+      ORDER BY c.updated_at DESC,c.case_id LIMIT $2`,[store.workspace,limit]);
+    return res.status(200).json({cases:rows.rows,source:"GMAIL_POSTGRES",readOnly:true});
+   }
+   if(route==="case"&&req.method==="GET"){
+    if(!mailboxSession&&!viewer)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
+    const caseId=String(req.query?.caseId||"");
+    if(!/^VD-[A-Za-z0-9-]{5,80}$/.test(caseId))return res.status(422).json({error:"INVALID_CASE_ID"});
+    const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
+    const store=new PostgresCaseLedger(service.db(env),{workspaceId:env.VD_WORKSPACE_ID||"demo"});
+    const scoped=await store.pool.query("SELECT 1 FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' LIMIT 1",[store.workspace,caseId]);
+    if(!scoped.rows.length)return res.status(404).json({error:"GMAIL_CASE_NOT_FOUND"});
+    const [details,twin]=await Promise.all([store.getCase(caseId),store.caseTwin(caseId)]);
+    if(!details)return res.status(404).json({error:"CASE_NOT_FOUND"});
+    return res.status(200).json({...details,twin,outputs:{outputs:[]},mailboxScope:true,readOnly:true});
+   }
+   if(route==="case-action"&&req.method==="POST"){
+    if(!mailboxSession||!sameOrigin(req,env))return res.status(403).json({error:"MAILBOX_REVIEW_SESSION_REQUIRED"});
+    const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
+    const store=new PostgresCaseLedger(service.db(env),{workspaceId:env.VD_WORKSPACE_ID||"demo"});
+    const caseId=String(req.body?.caseId||"");
+    const rationale=String(req.body?.rationale||"");
+    if(req.body?.action==="review")return res.status(200).json(await store.reviewGmailCase(caseId,{actor:mailboxSession,rationale,decision:req.body?.decision}));
+    if(req.body?.action==="close")return res.status(200).json(await store.closeGmailCase(caseId,{actor:mailboxSession,rationale}));
+    return res.status(422).json({error:"INVALID_CASE_ACTION"});
+   }
    if(route==="outbox"&&req.method==="GET"){
     if(!mailboxSession)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
     return res.status(200).json(await service.listOutbox(mailboxSession,env));

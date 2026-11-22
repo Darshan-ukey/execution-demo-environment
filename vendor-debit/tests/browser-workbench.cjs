@@ -109,6 +109,9 @@ async function action(page,code,reason){
   assert.equal(await page.locator('a[href="/admin/models.html"]').count(),1);
   assert.equal((await page.locator(".main-nav").innerText()).includes("\\n"),false,"No visible literal escaped-newline artifacts in navigation");
 
+  // Operational workbench starts without automatically loaded scenarios.
+  assert.equal(await page.locator("#caseDetail").count(),0);
+  await page.locator('[data-action="LOAD_DEMO_SCENARIOS"]').click();
   assert.match(await page.locator("#caseDetail").innerText(),/Vendor Alpha/);
   assert.match(await page.locator("#caseDetail").innerText(),/Debit submitted. Awaiting vendor response/);
   assert.equal(await page.locator('#caseDetail [data-action="SUP_APPROVE"]').count(),0);
@@ -169,12 +172,11 @@ async function action(page,code,reason){
   await page.waitForFunction(()=>document.querySelector('[data-action="RESTORE_SHARED_CASE"]'));
   assert.equal(sharedReplays.get("S1-DOC")?.replayRevision,1);
   assert.equal(sharedReplays.get("S1-DOC")?.actions.length,1);
-  await page.locator('#caseDetail [data-action="RESET_CASE"]').click();
-  await activeStatus(page,"Awaiting vendor");
+  // Routine reset was intentionally removed; restore a saved checkpoint without discarding the case.
   await page.locator('#caseDetail [data-action="RESTORE_SHARED_CASE"]').click();
   await activeStatus(page,"AP handed over");
   assert.equal(sharedReplays.get("S1-DOC")?.replayRevision,1);
-  outcomes.push({scenario:"SYNTHETIC_PERSISTENCE_SAVE_RESET_RESTORE",status:"PASS"});
+  outcomes.push({scenario:"SYNTHETIC_PERSISTENCE_SAVE_RESTORE_NO_RESET",status:"PASS"});
   await page.locator('#caseDetail [data-tab="agent"]').click();
   await page.locator("#agentPersonaSelect").selectOption("vendor_response");
   await page.locator('[data-action="RUN_SELECTED_AGENT"]').click();
@@ -380,6 +382,7 @@ async function action(page,code,reason){
    const width=await mobile.evaluate(()=>({document:document.documentElement.scrollWidth,viewport:window.innerWidth}));
    if(width.document>width.viewport+2){const offenders=await mobile.evaluate(()=>[...document.querySelectorAll("body *")].map(el=>({tag:el.tagName,cls:String(el.className||"").slice(0,80),id:el.id,left:Math.round(el.getBoundingClientRect().left),right:Math.round(el.getBoundingClientRect().right),width:Math.round(el.getBoundingClientRect().width)})).filter(x=>x.right>window.innerWidth+2||x.left<-2).sort((a,b)=>b.right-a.right).slice(0,20));console.error("MOBILE_OVERFLOW_OFFENDERS",JSON.stringify(offenders));}
    assert.ok(width.document<=width.viewport+2,"Unexpected mobile horizontal overflow: "+JSON.stringify(width));
+   await mobile.locator('[data-action="LOAD_DEMO_SCENARIOS"]').click();
    assert.match(await mobile.locator("#caseDetail").innerText(),/Awaiting vendor response/);
    assert.equal(await mobile.locator("#mobileNav").isVisible(),true);
    await mobile.locator("#demoRole").selectOption("supervisor");

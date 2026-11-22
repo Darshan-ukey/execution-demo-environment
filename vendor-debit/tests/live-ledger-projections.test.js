@@ -6,7 +6,7 @@ const pool={async connect(){throw Error("CONNECTION_NOT_EXPECTED");},async query
  if(sql.includes("GROUP BY 1 ORDER BY 1")&&sql.includes("vd_demo_replays"))return {rows:[{status:"OPEN",count:2},{status:"INTAKE_HOLD",count:1}]};
  if(sql.startsWith("SELECT count(*)::int AS count FROM vd_messages"))return {rows:[{count:4}]};
  if(sql.startsWith("SELECT count(*)::int AS count FROM vd_task_snapshots"))return {rows:[{count:1}]};
- if(sql.startsWith("SELECT case_id,state,updated_at FROM vd_task_snapshots"))return {rows:[{case_id:"VD-1",updated_at:"2026-11-20",state:{tasks:[{id:"H1",owner:"Reviewer",agentId:"case_management",state:"WAIT_HUMAN",inputRefs:["gmail-1"]}]}}]};
+ if(sql.includes("FROM vd_task_snapshots t JOIN vd_cases c")&&sql.includes("c.status<>'CLOSED'"))return {rows:[{case_id:"VD-1",updated_at:"2026-11-20",state:{tasks:[{id:"H1",owner:"Reviewer",agentId:"case_management",state:"WAIT_HUMAN",inputRefs:["gmail-1"]}]}}]};
  if(sql.includes("status IN ('INTAKE_HOLD'"))return {rows:[{case_id:"VD-1",status:"INTAKE_HOLD"}]};
  if(sql.includes("position(lower")){assert.equal(args[0],"demo");assert.equal(args[1],"INV-1");return {rows:[{case_id:"VD-1"}]};}
  throw Error("UNEXPECTED_TEST_SQL");

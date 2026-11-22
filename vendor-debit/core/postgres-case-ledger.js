@@ -34,7 +34,7 @@ class PostgresCaseLedger{
     return {caseId:prior.rows[0].case_id,messageId:m.id,source:m.source,decision:"DUPLICATE_DELIVERY",persistence:"POSTGRES"};
    }
    const pairs=JSON.stringify(Object.entries(m.refs).map(([type,value])=>({type,value})));
-   const found=await c.query(`SELECT c.case_id,c.vendor,c.vendor_key,c.first_subject
+   const found=await c.query(`SELECT c.case_id,c.vendor,c.vendor_key,c.first_subject,c.status
       FROM vd_cases c WHERE c.workspace_id=$1 AND c.vendor_key=$2
        AND (EXISTS(SELECT 1 FROM vd_case_refs r
             JOIN jsonb_to_recordset($3::jsonb) AS f(type text,value text)
@@ -53,15 +53,21 @@ class PostgresCaseLedger{
     for(const r of rr.rows){const g=map.get(r.case_id);if(!g.refSets.has(r.ref_type))g.refSets.set(r.ref_type,new Set());g.refSets.get(r.ref_type).add(r.ref_value);}
     for(const t of tt.rows)map.get(t.case_id).threadIds.add(t.thread_id);
    }
-   const recommendation=found.rows.length>LIMIT_CANDIDATES
+   let recommendation=found.rows.length>LIMIT_CANDIDATES
     ?{decision:"HUMAN_REVIEW",candidate:null,score:0,reasons:["TOO_MANY_CANDIDATES"],relatedCases:ids}
     :decide(m,candidates);
+   // A new message must not silently reactivate or mutate a closed case.
+   if(recommendation.candidate&&found.rows.find(x=>x.case_id===recommendation.candidate.id)?.status==="CLOSED"){
+    recommendation={decision:"HUMAN_REVIEW",candidate:null,score:recommendation.score,
+     reasons:[...(recommendation.reasons||[]),"CLOSED_CASE_FOLLOW_UP_REVIEW"],
+     relatedCases:[recommendation.candidate.id]};
+   }
    const caseId=recommendation.candidate?.id||"VD-"+crypto.randomUUID();
    const gmailIntake=m.source==="GMAIL";
    if(!recommendation.candidate){
     await c.query("INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,status,first_subject) VALUES($1,$2,$3,$4,$5,$6)",
      [workspace,caseId,m.vendor,m.vendorKey,recommendation.decision==="HUMAN_REVIEW"?"HITL_CORRELATION":gmailIntake?"INTAKE_HOLD":"OPEN",m.subject]);
-    await this._event(c,caseId,"CASE_CREATED","CORRELATION_ENGINE",caseId+":CREATE",{decision:recommendation.decision});
+    await this._event(c,caseId,"CASE_CREATED","CORRELATION_ENGINE",caseId+":CREATE",{decision:recommendation.decision,vendorSource:raw.vendorSource||"UNSPECIFIED",senderAddress:raw.senderAddress||null});
    }
    await c.query(`INSERT INTO vd_messages(workspace_id,source,message_id,case_id,content_hash,vendor_key,subject,body,summary,refs,thread_id,sent_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12)`,
@@ -79,7 +85,7 @@ class PostgresCaseLedger{
      await this._event(c,caseId,"ATTACHMENT_REGISTERED","GMAIL_INTAKE",workspace+":"+m.id+":ATTACH:"+a.id,{filename:a.name,mimeType:a.mime,sizeBytes:a.size,sha256:a.hash,status:a.status,verifiedEvidence:false});
     }
    }
-   await this._event(c,caseId,"EMAIL_INDEXED","CORRELATION_ENGINE",workspace+":"+messageKey+":INDEXED",{messageId:m.id,source:m.source,decision:recommendation.decision,referenceTypes:Object.keys(m.refs),reasons:recommendation.reasons});
+   await this._event(c,caseId,"EMAIL_INDEXED","CORRELATION_ENGINE",workspace+":"+messageKey+":INDEXED",{messageId:m.id,source:m.source,decision:recommendation.decision,referenceTypes:Object.keys(m.refs),reasons:recommendation.reasons,vendorSource:raw.vendorSource||"UNSPECIFIED",senderAddress:raw.senderAddress||null});
    if(recommendation.decision==="HUMAN_REVIEW"||(gmailIntake&&!recommendation.candidate)){
     const intakeHold=gmailIntake&&recommendation.decision!=="HUMAN_REVIEW";
     const id=caseId+(intakeHold?":INTAKE":":CORRELATION");
@@ -101,6 +107,40 @@ class PostgresCaseLedger{
     await this._event(c,caseId,intakeHold?"INTAKE_EVIDENCE_REQUIRED":"HITL_CORRELATION_OPENED","CASE_MANAGEMENT",id+":OPEN",{taskId:intakeHold?caseId+":EVIDENCE":id,reason:intakeHold?"UNVERIFIED_TRADE_EVIDENCE":"AMBIGUOUS_CASE_CORRELATION",relatedCases:recommendation.relatedCases||[]});
    }
    return {caseId,messageId:m.id,source:m.source,decision:recommendation.decision,score:recommendation.score,reasons:recommendation.reasons,caseStatus:upd.rows[0].status,messageCount:Number(upd.rows[0].message_count),persistence:"POSTGRES"};
+  });
+ }
+ // Human-only demo disposition journal. No approval, vendor acceptance or financial posting is implied.
+ async reviewGmailCase(caseId,{actor,rationale,decision}={}){
+  if(!/^VD-[A-Za-z0-9-]{5,80}$/.test(String(caseId||"")))throw Error("INVALID_CASE_ID");
+  if(!["CONTINUE_REVIEW","REQUEST_EVIDENCE","NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(decision))throw Error("INVALID_REVIEW_DECISION");
+  if(typeof rationale!=="string"||rationale.trim().length<12||rationale.length>600)throw Error("REVIEW_RATIONALE_REQUIRED");
+  if(typeof actor!=="string"||actor.length<5||actor.length>254)throw Error("REVIEWER_REQUIRED");
+  return this._tx(async db=>{
+   const rows=await db.query("SELECT status FROM vd_cases WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   if(!rows.rows.length)throw Error("CASE_NOT_FOUND");
+   if(rows.rows[0].status==="CLOSED")throw Error("CASE_ALREADY_CLOSED");
+   const gmail=await db.query("SELECT 1 FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' LIMIT 1",[this.workspace,caseId]);
+   if(!gmail.rows.length)throw Error("NOT_GMAIL_CASE");
+   const key=this.workspace+":"+caseId+":HUMAN_REVIEW:"+crypto.randomUUID();
+   await this._event(db,caseId,"HUMAN_CASE_REVIEWED",actor,key,{decision,rationale:rationale.trim(),financialEffect:false,verifiedVendorAcceptance:false});
+   return {caseId,decision,reviewed:true,closed:false};
+  });
+ }
+ async closeGmailCase(caseId,{actor,rationale}={}){
+  if(!/^VD-[A-Za-z0-9-]{5,80}$/.test(String(caseId||"")))throw Error("INVALID_CASE_ID");
+  if(typeof rationale!=="string"||rationale.trim().length<12||rationale.length>600)throw Error("CLOSURE_RATIONALE_REQUIRED");
+  if(typeof actor!=="string"||actor.length<5||actor.length>254)throw Error("REVIEWER_REQUIRED");
+  return this._tx(async db=>{
+   const rows=await db.query("SELECT status FROM vd_cases WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   if(!rows.rows.length)throw Error("CASE_NOT_FOUND");
+   if(rows.rows[0].status==="CLOSED")return {caseId,status:"CLOSED",idempotent:true};
+   const gmail=await db.query("SELECT 1 FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' LIMIT 1",[this.workspace,caseId]);
+   if(!gmail.rows.length)throw Error("NOT_GMAIL_CASE");
+   const review=await db.query("SELECT payload FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND type='HUMAN_CASE_REVIEWED' ORDER BY event_id DESC LIMIT 1",[this.workspace,caseId]);
+   if(!review.rows.length||!["NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(review.rows[0].payload?.decision))throw Error("CLOSURE_REQUIRES_TERMINAL_HUMAN_REVIEW");
+   await db.query("UPDATE vd_cases SET status='CLOSED',updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
+   await this._event(db,caseId,"CASE_CLOSED",actor,this.workspace+":"+caseId+":CLOSED",{rationale:rationale.trim(),disposition:review.rows[0].payload.decision,financialEffect:false,externalSettlement:false});
+   return {caseId,status:"CLOSED",closed:true};
   });
  }
  async executeTask(caseId,event){
@@ -310,7 +350,7 @@ class PostgresCaseLedger{
  }
  async worklist({limit=50}={}){
   if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error("INVALID_PAGE");
-  const q=await this.pool.query("SELECT case_id,state,updated_at FROM vd_task_snapshots WHERE workspace_id=$1 ORDER BY updated_at DESC LIMIT $2",[this.workspace,limit]);
+  const q=await this.pool.query("SELECT t.case_id,t.state,t.updated_at FROM vd_task_snapshots t JOIN vd_cases c ON c.workspace_id=t.workspace_id AND c.case_id=t.case_id WHERE t.workspace_id=$1 AND c.status<>'CLOSED' ORDER BY t.updated_at DESC LIMIT $2",[this.workspace,limit]);
   const tasks=[];
   for(const row of q.rows)for(const task of row.state?.tasks||[]){
    if(task.state!=="COMPLETED")tasks.push({caseId:row.case_id,taskId:task.id,owner:task.owner,agentId:task.agentId,state:task.state,inputRefs:task.inputRefs,updatedAt:row.updated_at});
