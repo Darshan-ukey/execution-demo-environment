@@ -95,11 +95,11 @@ function gmailCaseCards(onlyExceptions=false){
  '<div class="section-actions"><label>View <select id="gmailHistoryView">'+options+'</select></label><label>From <input type="date" id="gmailHistoryFrom" value="'+esc(from)+'"></label><label>To <input type="date" id="gmailHistoryTo" value="'+esc(to)+'"></label><label>Search <input id="gmailHistoryQuery" placeholder="Case ID / vendor / subject" value="'+esc(state.historyQuery)+'"></label><button class="outline mini" data-action="FILTER_GMAIL_CASES">Apply filters</button></div>'+
  (state.gmailLoaded?(rows||'<div class="empty-state">No Gmail cases match these filters.</div>'):'<p class="muted tiny">Gmail cases unavailable'+(state.gmailError?': '+esc(state.gmailError):"")+'</p>')+'</section>';
 }
-function all(){return state.demoLoaded?state.order.map(k=>state.cases[k]).filter(Boolean):[];}
+function all(){return state.demoLoaded?state.order.map(k=>state.cases[k]).filter(c=>c&&c.status!=="CLOSED"):[];}
 function isDisputeCase(c){return !!(c&&(Number(c.disputeCycles)>0||/DISPUTE|REJECT|PARTIAL/.test(c.status||"")||/IMEI|RETURN|PRICE/.test(c.type||"")));}
 function hasException(c){return !!(c.tasks&&c.tasks.length)||(c.status==="AP_PARTIAL_HANDOVER_OPEN_BALANCE"&&c.money.openMinor>0)||["ESCALATION_REJECTED","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(c.status);}
 function caseFiltered(c){const f=state.filter;if(state.page==="exceptions"&&!hasException(c))return false;if(state.page==="disputes"&&!isDisputeCase(c))return false;if(f.region!=="ALL"&&c.region!==f.region)return false;if(f.status!=="ALL"&&((f.status==="EXCEPTION")!==hasException(c)))return false;const q=f.query.toLowerCase();return !q||[c.id,c.vendor,c.country,c.type,c.owner].some(x=>String(x||"").toLowerCase().includes(q));}
-function getCase(){return state.demoLoaded?(state.cases[state.selected]||all()[0]):null;}
+function getCase(){if(!state.demoLoaded)return null;const selected=state.cases[state.selected];return state.page==="case360"&&selected?selected:(selected?.status!=="CLOSED"?selected:all()[0]);}
 const ROLE_MENU={
  operator:["operations","disputes","case360","exceptions","outputs"],
  specialist:["disputes","operations","case360","exceptions","outputs"],
@@ -257,7 +257,7 @@ async function loadAgentQuality(){
 
 function caseDetail(c){
  if(!c)return '<div class="card empty-state">Select a case to inspect its executed process.</div>';
- return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+actionButton("Reset case","RESET_CASE","subtle")+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
+ return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+(c.status==="CLOSED"?"":c.closureReview?actionButton("Close reviewed case","CLOSE_DEMO_CASE","outline"):actionButton("Review case closure","REVIEW_DEMO_CASE","outline"))+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
  ["Total debit",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Case owner",c.owner]
  ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+caseHandoff(c)+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
  ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"],["agent","Agent analysis"]
@@ -441,7 +441,7 @@ function case360Body(c){
   body='<section class="case360-section"><h2>Process knowledge & current governing controls</h2><p class="muted tiny">Source: executable illustrative rule catalog and recorded workflow projection. This is not a replacement for the full V4 A5 reference or approved OEM procedures.</p><div class="posting-checklist"><div><span>Applicable rule</span><strong>'+esc(rule?.id||"No rule resolved — source hold")+'</strong></div><div><span>Country/vendor agreement</span><strong>'+esc(c.country+" / "+c.vendor+" / "+(c.agreement||"Unresolved"))+'</strong></div><div><span>Effective dates</span><strong>'+esc(rule?(rule.effectiveFrom+" → "+rule.effectiveTo):"Unresolved")+'</strong></div><div><span>Review threshold (illustrative)</span><strong>'+esc(rule?String(rule.threshold)+" rule-currency units":"Not identified")+'</strong></div></div><h3>Required evidence under this rule</h3>'+(docs||'<p class="muted tiny">Rule cannot be resolved until agreement and source conditions are valid.</p>')+'<h3>Lifecycle stages and branch control</h3><ol class="sop-stages">'+steps+'</ol><p class="muted tiny">When an IMEI mismatch, missing evidence or repeated vendor rejection occurs, the case must hold or escalate according to the deterministic runtime. Finance execution always requires a separate human approval. Original V4 is stored as read-only reference data with source provenance and does not define executable case state.</p>'+v4KnowledgePanel()+'</section>';
  }
  else body=caseAudit(c);
- return '<section class="card detail-card case360-card" id="case360Detail"><div class="case-header"><div class="case-header-top"><div><div class="micro">CANONICAL CASE · '+esc(c.region+' / '+c.country)+'</div><div class="case-header-title"><h2>'+esc(c.id)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.vendor+' · '+c.type.replace(/_/g," ")+' · '+c.source)+'</p></div></div><div class="case-summary">'+[["Claim",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Current owner",c.owner]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+lifecycleSummary(c)+'<div class="detail-tabs" role="tablist" aria-label="Case 360 lifecycle information">'+tabs.map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.case360Tab===k?"true":"false")+'" class="tab-button '+(state.case360Tab===k?"active":"")+'" data-case360-tab="'+k+'">'+label+'</button>').join("")+'</div>'+body+'</section>';
+ return '<section class="card detail-card case360-card" id="case360Detail"><div class="case-header"><div class="case-header-top"><div><div class="micro">CANONICAL CASE · '+esc(c.region+' / '+c.country)+'</div><div class="case-header-title"><h2>'+esc(c.id)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.vendor+' · '+c.type.replace(/_/g," ")+' · '+c.source)+'</p></div></div><div class="case-summary">'+[["Claim",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Current owner",c.owner]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+(c.status==="CLOSED"?'<div class="section-actions"><span class="status-chip success">Closed · retained in history</span></div>':'<div class="section-actions">'+(c.closureReview?actionButton("Close reviewed case","CLOSE_DEMO_CASE","outline"):actionButton("Review case closure","REVIEW_DEMO_CASE","outline"))+'</div>')+lifecycleSummary(c)+'<div class="detail-tabs" role="tablist" aria-label="Case 360 lifecycle information">'+tabs.map(([k,label])=>'<button type="button" role="tab" aria-selected="'+(state.case360Tab===k?"true":"false")+'" class="tab-button '+(state.case360Tab===k?"active":"")+'" data-case360-tab="'+k+'">'+label+'</button>').join("")+'</div>'+body+'</section>';
 }
 
 async function loadLinkedCaseData(c,kind,more=false){
@@ -495,8 +495,44 @@ function remoteCase360(){
  const events=r.twin?.events||r.events||[],messages=r.messages||[],files=r.twin?.attachments||[],output=r.outputs?.outputs||[];
  return '<section class="card detail-card remote-360"><div class="case-header"><div class="micro">PERSISTENT POSTGRES CASE · SOURCE EVENT JOURNAL</div><h2>'+esc(r.case_id||r.twin?.case?.case_id)+'</h2><p>'+esc(r.vendor||"Vendor not classified")+' · '+esc(r.status||"Unknown status")+'</p><p class="muted tiny">This is a persistent communication/task record. Financial amount is not inferred from the email index.</p><button class="outline mini" data-action="CLOSE_REMOTE_CASE">Back to case explorer</button>'+(r.mailboxScope&&r.status!=="CLOSED"?'<button class="outline mini" data-action="REVIEW_GMAIL_CASE">Record human review</button><button class="outline mini" data-action="CLOSE_GMAIL_CASE">Close reviewed case</button>':"")+'</div><div class="case360-towers"><section><h3>Incoming correspondence</h3><p>'+messages.length+' indexed message(s) in current page</p></section><section><h3>Task state</h3><p>'+esc(r.twin?.taskSnapshot?.stage||r.tasks?.length+" task entries")+'</p></section><section><h3>Finance boundary</h3><p>Unconfirmed external settlement</p><span class="status-chip warning">Not projected</span></section></div><div class="case360-section"><h3>Case timeline</h3><ol class="case360-timeline">'+events.map((e,i)=>'<li><span class="case360-seq">'+esc(e.eventId||e.event_id||i+1)+'</span><div><strong>'+esc(e.type||"Event")+'</strong><p>'+esc(e.actor||"Unknown actor")+' · '+esc(e.at||e.created_at||"No time")+'</p></div></li>').join("")+'</ol><h3>Vendor messages</h3><div class="case-thread">'+messages.map(m=>'<article class="thread-message"><strong>'+esc(m.subject||"Untitled message")+'</strong><p>'+esc(m.summary||"No stored summary")+'</p><small>'+esc(m.message_id||"")+" · "+esc(m.thread_id||"")+'</small></article>').join("")+'</div><h3>Attachments</h3><div class="case-thread">'+files.map(a=>'<p>'+esc(a.filename||"Attachment")+' · '+esc(a.inspection_status||"Unverified")+'</p>').join("")+'</div><h3>Versioned outputs / mail</h3><div class="case-thread">'+output.map(o=>'<article class="thread-message"><strong>'+esc(o.subject||o.kind||"Output")+'</strong><span class="status-chip warning">'+esc(o.status||"UNKNOWN")+'</span><p>'+esc(o.body||"No stored body")+'</p></article>').join("")+'</div><p class="muted tiny">Live PostgreSQL view is read-only until a fully authorized workflow task is projected. Do not assume a debit amount or real posting from email evidence.</p></div></section>';
 }
+function demoHistoryCards(){
+ const cases=state.order.map(k=>state.cases[k]).filter(c=>c?.status==="CLOSED");
+ const filtered=cases.filter(c=>{
+  const date=String(c.closedAt||"").slice(0,10);
+  return (!state.historyFrom||date>=state.historyFrom)&&(!state.historyTo||date<=state.historyTo)&&(!state.historyQuery||[c.id,c.vendor,c.type].some(v=>String(v||"").toLowerCase().includes(state.historyQuery.toLowerCase())));
+ });
+ return '<section class="card wide-panel"><div class="panel-headline"><h2>Closed demonstration cases</h2><span class="counter">'+cases.length+' in history</span></div>'+(filtered.map(c=>'<div class="detail-pair"><div><strong>'+esc(c.vendor)+'</strong><small>'+esc(c.id)+' · Closed '+esc(c.closedAt||"date unrecorded")+'</small></div><button class="outline mini" data-demo-history="'+esc(c.key)+'">Open history</button></div>').join("")||'<p class="muted tiny">No closed demo cases match the history filters.</p>')+'</section>';
+}
+function saveDemoHistory(){
+ try{localStorage.setItem("vd-synthetic-actions-v1",JSON.stringify(state.actions));localStorage.setItem("vd-synthetic-loaded-v1",state.demoLoaded?"true":"false");}catch{notice("Local demonstration history is available only for this browser session.",true);}
+}
+async function syntheticClosure(code){
+ const cc=getCase();if(!cc||cc.status==="CLOSED"||cc.key==="CUSTOM")throw Error("Select an open seeded case.");
+ let action;
+ if(code==="REVIEW_DEMO_CASE"){
+  const disposition=window.prompt("Disposition: WORK_COMPLETE (full AP-ready handoff), or NO_CLAIM_REQUIRED (human withdrawal)",cc.status==="AP_HANDED_OVER"&&cc.money.openMinor===0?"WORK_COMPLETE":"NO_CLAIM_REQUIRED");
+  if(!disposition)return;
+  const rationale=window.prompt("Evidence-based review rationale (minimum 12 characters):","");
+  if(!rationale)return;
+  action={type:"REVIEW_CLOSURE",disposition:disposition.trim().toUpperCase(),rationale:rationale.trim(),at:new Date().toISOString()};
+ }else{
+  if(!cc.closureReview)throw Error("Record a human closure review first.");
+  const rationale=window.prompt("Closure reason (minimum 12 characters):","");
+  if(!rationale)return;
+  if(!window.confirm("Move this synthetic case to history? No vendor acceptance or external settlement is implied."))return;
+  action={type:"CLOSE",rationale:rationale.trim(),at:new Date().toISOString()};
+ }
+ const actions=[...(state.actions[cc.key]||[]),action];
+ const next=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:cc.key,actions})});
+ if(state.ledgerToken){
+  const stored=await request("/api/case-ledger",{method:"POST",headers:ledgerHeaders(),body:JSON.stringify({type:"SYNTHETIC_REPLAY",key:cc.key,actions,expectedRevision:state.savedRevisions[cc.key]||0})});
+  state.savedRevisions[cc.key]=Number(stored.replayRevision);
+ }
+ state.actions[cc.key]=actions;state.cases[cc.key]=next;state.page="case360";state.eventIndex=null;saveDemoHistory();render();
+ notice(code==="CLOSE_DEMO_CASE"?"Case moved to searchable demonstration history.":"Review disposition recorded; closure requires a separate action.");
+}
 function renderCase360(){
- root.innerHTML=heading("Case 360°","One case ID · both operating workflows · evidence, decisions and full recorded lifecycle",'<button class="outline" data-action="OPEN_DEBIT">Debit Operations</button><button class="outline" data-action="OPEN_DISPUTE">Dispute Resolution</button>')+gmailCaseCards()+(state.ledgerToken?'<section class="remote-explorer"><h3>Persisted case records</h3><div class="remote-case-buttons">'+state.remoteCases.filter(x=>!state.order.some(k=>state.cases[k]?.id===x.case_id)).slice(0,12).map(x=>'<button class="outline mini" data-remote-case="'+esc(x.case_id)+'">'+esc(x.case_id+" · "+x.vendor)+'</button>').join("")+'</div></section>':"")+(state.remoteCase?remoteCase360():'<div class="queue-shell">'+inbox()+case360Body(getCase())+'</div>');
+ root.innerHTML=heading("Case 360°","One case ID · both operating workflows · evidence, decisions and full recorded lifecycle",'<button class="outline" data-action="OPEN_DEBIT">Debit Operations</button><button class="outline" data-action="OPEN_DISPUTE">Dispute Resolution</button>')+gmailCaseCards()+demoHistoryCards()+(state.ledgerToken?'<section class="remote-explorer"><h3>Persisted case records</h3><div class="remote-case-buttons">'+state.remoteCases.filter(x=>!state.order.some(k=>state.cases[k]?.id===x.case_id)).slice(0,12).map(x=>'<button class="outline mini" data-remote-case="'+esc(x.case_id)+'">'+esc(x.case_id+" · "+x.vendor)+'</button>').join("")+'</div></section>':"")+(state.remoteCase?remoteCase360():'<div class="queue-shell">'+inbox()+case360Body(getCase())+'</div>');
  const current=getCase();
  if(state.case360Tab==="knowledge"&&state.ledgerToken&&!state.v4Reference&&!state.v4Loading&&!state.v4Error)loadV4Knowledge();
  if(current&&state.ledgerToken&&state.case360Tab==="communication"&&!Object.prototype.hasOwnProperty.call(state.linkedMessages,current.id)){
@@ -614,10 +650,15 @@ function render(){
  updateRoleNav();
  if(state.page==="disputes"&&!isDisputeCase(getCase())){const first=all().find(isDisputeCase);if(first)state.selected=first.key;}
   if(state.page==="exceptions"&&!hasException(getCase()||{})){const first=all().find(hasException);if(first)state.selected=first.key;}
+ if(state.demoLoaded&&!all().length&&!state.remoteCase&&["command","operations","disputes","exceptions"].includes(state.page)){
+  setHeading();root.innerHTML=heading("All active work completed","No active demonstration cases. Closed cases remain in Case 360° history.")+
+  '<section class="card wide-panel"><h2>Zero active demonstration cases</h2><button class="outline" data-action="OPEN_DEMO_HISTORY">View historical cases</button></section>'+gmailCaseCards();
+  return;
+ }
  if(!state.demoLoaded&&!state.remoteCase&&["command","operations","disputes","case360","exceptions"].includes(state.page)){
   setHeading();
   root.innerHTML=heading(state.page==="case360"?"Case 360°":"Vendor Debit Operations","No demonstration scenarios loaded. Gmail cases are retrieved independently from PostgreSQL.")+
-  '<section class="card wide-panel"><h2>Clean operational workspace</h2><p class="muted tiny">No synthetic scenarios are loaded. Real Gmail-originated cases, if any, appear below. Loading demo cases is optional.</p><div class="section-actions"><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+gmailCaseCards(state.page==="exceptions");
+  '<section class="card wide-panel"><h2>Clean operational workspace</h2><p class="muted tiny">No synthetic scenarios are loaded. Real Gmail-originated cases, if any, appear below. Loading demo cases is optional.</p><div class="section-actions"><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+gmailCaseCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
   return;
  }
  if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the workflow API.</p></div>';return;}
@@ -687,7 +728,7 @@ async function submitModal(event){
   const stored=await request("/api/case-ledger",{method:"POST",headers:ledgerHeaders(),body:JSON.stringify({type:"SYNTHETIC_REPLAY",key:c.key,actions,expectedRevision:state.savedRevisions[c.key]||0})});
   state.savedRevisions[c.key]=Number(stored.replayRevision);state.savedCases[c.key]={caseId:c.id,key:c.key,replayRevision:Number(stored.replayRevision)};
  }
- state.actions[c.key]=actions;state.cases[c.key]=next;delete state.agentResults[c.key];delete state.linkedMessages[c.id];delete state.linkedOutputs[c.id];delete state.linkedPosting[c.id];state.eventIndex=null;state.forecast=null;closeModal();render();notice(state.ledgerToken?"Case action committed to shared ledger.":"Synthetic event executed and case twin updated.");
+ state.actions[c.key]=actions;state.cases[c.key]=next;saveDemoHistory();delete state.agentResults[c.key];delete state.linkedMessages[c.id];delete state.linkedOutputs[c.id];delete state.linkedPosting[c.id];state.eventIndex=null;state.forecast=null;closeModal();render();notice(state.ledgerToken?"Case action committed to shared ledger.":"Synthetic event executed and case twin updated.");
 }
 function downloadAP(c){
  if(!c.apPacket){notice("AP-ready output not available.",true);return;}
@@ -732,7 +773,9 @@ async function importJSON(file){
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
- if(code==="LOAD_DEMO_SCENARIOS"){state.demoLoaded=true;render();notice("Seven demonstration cases loaded into this session.");return;}
+ if(code==="REVIEW_DEMO_CASE"||code==="CLOSE_DEMO_CASE"){await syntheticClosure(code);return;}
+ if(code==="OPEN_DEMO_HISTORY"){state.page="case360";render();return;}
+ if(code==="LOAD_DEMO_SCENARIOS"){state.demoLoaded=true;saveDemoHistory();render();notice("Seven demonstration scenarios loaded.");return;}
  if(code==="REVIEW_GMAIL_CASE"){await gmailCaseAction("review");return;}
  if(code==="CLOSE_GMAIL_CASE"){await gmailCaseAction("close");return;}
  if(code==="REFRESH_GMAIL_CASES"){await loadGmailCases();render();return;}
@@ -781,6 +824,7 @@ document.addEventListener("click",event=>{
  if(event.target.closest("#collapseNav")){const collapsed=document.body.classList.toggle("nav-collapsed");const toggle=document.getElementById("collapseNav");toggle.setAttribute("aria-expanded",String(!collapsed));toggle.setAttribute("aria-label",collapsed?"Expand left navigation":"Collapse left navigation");return;}
   const nav=event.target.closest("[data-nav]");if(nav){state.page=nav.dataset.nav;state.eventIndex=null;state.forecast=null;render();return;}
  const out=event.target.closest("[data-export-case]");if(out){const item=state.cases[out.dataset.exportCase];if(item)downloadAP(item);return;}
+ const demoHistory=event.target.closest("[data-demo-history]");if(demoHistory){state.selected=demoHistory.dataset.demoHistory;state.page="case360";state.remoteCase=null;render();return;}
  const row=event.target.closest("[data-case]");if(row){state.remoteCase=null;state.selected=row.dataset.case;if(["command","outputs"].includes(state.page))state.page="operations";state.tab="overview";state.eventIndex=null;render();return;}
  const em=event.target.closest("[data-email-action]");if(em){emailAction(em.dataset.emailAction,em.dataset.emailId).catch(err=>notice(err.message,true));return;}
   const remote=event.target.closest("[data-remote-case]");if(remote){loadRemoteCase(remote.dataset.remoteCase).catch(e=>notice(e.message,true));return;}
