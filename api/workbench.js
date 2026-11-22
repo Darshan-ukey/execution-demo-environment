@@ -50,8 +50,27 @@ function correction(runtime,action){
 }
 function apply(runtime,action){
  if(!action||typeof action!=="object"||Array.isArray(action))throw Error("INVALID_ACTION");
+ if(runtime.closed)throw Error("CASE_ALREADY_CLOSED");
  const keys=Object.keys(action);
  if(keys.length>5||typeof action.type!=="string")throw Error("INVALID_ACTION");
+ if(action.type==="REVIEW_CLOSURE"){
+  const disposition=String(action.disposition||"");
+  const rationale=String(action.rationale||"").trim();
+  const at=String(action.at||"");
+  if(!["WORK_COMPLETE","NO_CLAIM_REQUIRED"].includes(disposition)||rationale.length<12||rationale.length>300||!Number.isFinite(Date.parse(at))||at.length>40)throw Error("INVALID_CLOSURE_REVIEW");
+  const complete=runtime.status==="AP_HANDED_OVER"&&Number(runtime.snapshot?.record?.balances?.open||0)===0&&!(runtime.tasks||[]).some(t=>t.requiresApproval);
+  if(disposition==="WORK_COMPLETE"&&!complete)throw Error("WORK_COMPLETION_NOT_EVIDENCED");
+  if(runtime.closureReview)throw Error("CLOSURE_REVIEW_ALREADY_RECORDED");
+  const e={type:"HUMAN_CLOSURE_REVIEW",actor:"SYNTHETIC_HUMAN_REVIEWER",reason:rationale,at,disposition,mock:true};
+  return {...runtime,closureReview:{disposition,rationale,at},closureEvents:[...(runtime.closureEvents||[]),e]};
+ }
+ if(action.type==="CLOSE"){
+  const rationale=String(action.rationale||"").trim(),at=String(action.at||"");
+  if(rationale.length<12||rationale.length>300||!Number.isFinite(Date.parse(at))||at.length>40)throw Error("INVALID_CASE_CLOSURE");
+  if(!runtime.closureReview)throw Error("CLOSURE_REVIEW_REQUIRED");
+  const e={type:"CASE_CLOSED",actor:"SYNTHETIC_HUMAN_REVIEWER",reason:rationale,at,disposition:runtime.closureReview.disposition,mock:true};
+  return {...runtime,status:"CLOSED",detail:"Human reviewed and closed as "+runtime.closureReview.disposition,closed:true,closedAt:at,closureReason:rationale,closureEvents:[...(runtime.closureEvents||[]),e],tasks:[]};
+ }
  if(action.type==="SUPERVISOR"){
   if(!["boolean"].includes(typeof action.approved)||typeof action.rationale!=="string"||action.rationale.trim().length<6||action.rationale.length>300)throw Error("INVALID_SUPERVISOR_DECISION");
   return workflow.supervisorDecision(runtime,{approved:action.approved,rationale:action.rationale.trim(),actor:"Synthetic Supervisor"});
@@ -91,6 +110,7 @@ function stages(runtime){
 function nextActions(runtime){
  const s=runtime.snapshot;if(!s)return [];
  const status=runtime.status,out=[];
+ if(runtime.closed)return out;
  if(status==="ESCALATED_HITL")out.push("SUPERVISOR");
  if(status==="AWAIT_VENDOR")out.push("VENDOR");
  if(["SOURCE_OR_RULE_HOLD","DISPUTE_INVESTIGATION","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(status)){
@@ -110,8 +130,9 @@ function view(runtime,key){
  for(const type of expected)if(!documents.some(d=>d.type===type))documents.push({type,ref:null,fields:{},present:false});
  const money=record?{claimMinor:record.amount,currency:record.currency,acceptedMinor:record.balances.accepted,openMinor:record.balances.open,rejectedMinor:record.balances.rejected}:{claimMinor:runtime.intake?.trigger?.amountMinor||0,currency:source?.currency||"USD",acceptedMinor:0,openMinor:runtime.intake?.trigger?.amountMinor||0,rejectedMinor:0};
  const events=record?.events.map(e=>({sequence:e.sequence,type:e.type,actor:e.actor,reason:e.reason,evidenceRefs:e.evidenceRefs,before:e.before,after:e.after,revision:e.revision,mock:e.mock}))||[];
+ for(const [i,e] of (runtime.closureEvents||[]).entries())events.push({sequence:events.length+1,type:e.type,actor:e.actor,reason:e.reason,at:e.at,disposition:e.disposition,revision:(s?.revision||0)+i+1,mock:true});
  const tasks=runtime.tasks||[];
- return {key,id:caseInfo.id,country:caseInfo.country,region:["SG","IN","HK","AU","JP"].includes(caseInfo.country)?"APAC":"EMEA",vendor:caseInfo.vendor,type:caseInfo.type,agreement:caseInfo.agreement||null,date:caseInfo.date,baselineMinutes:s?.case?.baselineMinutes||source?.baselineMinutes||40,status:runtime.status,details:runtime.detail,owner:s?.assignment?.owner||"Unassigned",queue:s?.assignment?.queue||"Pending routing",ruleId:s?.resolution?.rule?.id||null,ruleContext:s?.resolution?.rule?{id:s.resolution.rule.id,effectiveFrom:s.resolution.rule.from,effectiveTo:s.resolution.rule.to,threshold:s.resolution.rule.threshold,requiredEvidence:s.resolution.rule.evidence,queue:s.resolution.rule.queue,source:"SYNTHETIC_DOMAIN_RULES"}:null,ruleStatus:s?.resolution?.status||"NOT_EVALUATED",blocker:s?.blocker||runtime.detail||null,revision:s?.revision||0,disputeCycles:s?.disputeCycles||0,states:record?.state||null,quantities: s?{ordered:s.case.ordered,invoiced:s.case.invoicedQuantity,received:s.case.received,returned:s.case.returnQuantity??null}:null,trigger:s?.trigger||runtime.intake?.trigger||null,money,documents,identifiers:s?.case.identifiers||null,tasks,hasHumanTask:tasks.some(t=>t.requiresApproval),stages:stages(runtime),events,advisory:advisory.plan(runtime),availableActions:nextActions(runtime),apPacket:s&&s.record.state.ap==="HANDED_OVER"?ops.packet(s):null,reviewRationale:s?.reviewRationale||null,settlement:"EXTERNAL_UNCONFIRMED",synthetic:true,nonPersistent:true,source:"EXECUTED_FROM_CANONICAL_ENGINE",conformance:inspectConformance(events)};
+ return {key,id:caseInfo.id,country:caseInfo.country,region:["SG","IN","HK","AU","JP"].includes(caseInfo.country)?"APAC":"EMEA",vendor:caseInfo.vendor,type:caseInfo.type,agreement:caseInfo.agreement||null,date:caseInfo.date,baselineMinutes:s?.case?.baselineMinutes||source?.baselineMinutes||40,status:runtime.status,details:runtime.detail,closedAt:runtime.closedAt||null,closureReason:runtime.closureReason||null,closureReview:runtime.closureReview||null,owner:s?.assignment?.owner||"Unassigned",queue:s?.assignment?.queue||"Pending routing",ruleId:s?.resolution?.rule?.id||null,ruleContext:s?.resolution?.rule?{id:s.resolution.rule.id,effectiveFrom:s.resolution.rule.from,effectiveTo:s.resolution.rule.to,threshold:s.resolution.rule.threshold,requiredEvidence:s.resolution.rule.evidence,queue:s.resolution.rule.queue,source:"SYNTHETIC_DOMAIN_RULES"}:null,ruleStatus:s?.resolution?.status||"NOT_EVALUATED",blocker:s?.blocker||runtime.detail||null,revision:s?.revision||0,disputeCycles:s?.disputeCycles||0,states:record?.state||null,quantities: s?{ordered:s.case.ordered,invoiced:s.case.invoicedQuantity,received:s.case.received,returned:s.case.returnQuantity??null}:null,trigger:s?.trigger||runtime.intake?.trigger||null,money,documents,identifiers:s?.case.identifiers||null,tasks,hasHumanTask:tasks.some(t=>t.requiresApproval),stages:stages(runtime),events,advisory:advisory.plan(runtime),availableActions:nextActions(runtime),apPacket:s&&s.record.state.ap==="HANDED_OVER"?ops.packet(s):null,reviewRationale:s?.reviewRationale||null,settlement:"EXTERNAL_UNCONFIRMED",synthetic:true,nonPersistent:true,source:"EXECUTED_FROM_CANONICAL_ENGINE",conformance:inspectConformance(events)};
 }
 function fixtureForView(runtime){return runtime.intake?.case?{country:runtime.intake.case.country,vendor:runtime.intake.case.vendor,claimType:runtime.intake.case.type,documents:[]}:null;}
 function result(key,actions,batch){
