@@ -582,6 +582,40 @@ async function refreshForecast(){
  state.forecastBusy=true;try{const result=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"FORECAST",segments:segments()})});state.forecast=result;if(state.page==="productivity")renderLab();}catch(e){notice(e.message,true);const container=$("#labResults");if(container)container.textContent="Forecast unavailable: "+e.message;}finally{state.forecastBusy=false;}
 }
 
+
+function demoClosureButton(c){
+ const w=state.demoWorkflow[c.id]||{};
+ if(w.closed)return actionButton("Reopen historical case","DEMO_REOPEN");
+ return actionButton(!w.reviewed?"Review for closure":!w.resolution?"Record disposition":"Close case",!w.reviewed?"DEMO_REVIEW":!w.resolution?"DEMO_RESOLVE":"DEMO_CLOSE");
+}
+function demoHumanTransition(code){
+ const c=getCase();if(!c)throw Error("Select a demonstration case.");
+ const action=code.slice(5),reason=window.prompt("Human "+action.toLowerCase()+" rationale (minimum 8 characters):");
+ if(reason===null)return;
+ if(reason.trim().length<8||reason.length>500)throw Error("Enter meaningful rationale of 8–500 characters.");
+ const prior=state.demoWorkflow[c.id]||{events:[]},w={...prior,events:[...(prior.events||[])]};
+ if(action==="REVIEW"){if(w.reviewed||w.closed)throw Error("Case already reviewed or closed.");w.reviewed=true;}
+ else if(action==="RESOLVE"){
+  if(!w.reviewed||w.resolution||w.closed)throw Error("Review evidence first.");
+  const choice=window.prompt("Disposition: AP_READY only after recorded AP handoff, otherwise NO_DEBIT.","NO_DEBIT");
+  if(choice===null)return;
+  if(!["AP_READY","NO_DEBIT"].includes(choice))throw Error("Choose AP_READY or NO_DEBIT.");
+  if(choice==="AP_READY"&&c.states?.ap!=="HANDED_OVER")throw Error("AP_READY requires recorded AP handover in the case engine.");
+  w.resolution=choice;
+ }else if(action==="CLOSE"){
+  if(!w.reviewed||!w.resolution||w.closed)throw Error("Review and resolve case before closure.");
+  w.closed=true;w.closedAt=new Date().toISOString();
+ }else if(action==="REOPEN"){
+  if(!w.closed)throw Error("Only closed cases can reopen.");
+  w.closed=false;w.reviewed=false;w.resolution=null;w.closedAt=null;
+ }else throw Error("Unsupported human action.");
+ w.events.push({action,reason:reason.trim(),at:new Date().toISOString(),actor:state.role,externalPosting:false});
+ state.demoWorkflow[c.id]=w;saveDemoState();
+ state.selected=action==="CLOSE"?(all()[0]?.key||c.key):c.key;
+ state.page=action==="CLOSE"?"operations":"case360";
+ render();notice("Demonstration "+action.toLowerCase()+" recorded in browser-local history.");
+}
+
 function loadDemoState(){try{const x=JSON.parse(localStorage.getItem("vd_demo_workflow_v1")||"{}");state.demoWorkflow=x&&typeof x==="object"&&!Array.isArray(x)?x:{};}catch{state.demoWorkflow={};}}
 function saveDemoState(){localStorage.setItem("vd_demo_workflow_v1",JSON.stringify(state.demoWorkflow));}
 function demoActivePack(){
@@ -733,6 +767,7 @@ async function importJSON(file){
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
+ if(code.startsWith("DEMO_")){demoHumanTransition(code);return;}
  if(code.startsWith("GMAIL_")){
   const c=state.remoteCase;if(!c||c.source!=="GMAIL")throw Error("Open a Gmail case.");
   const action=code.slice(6),reason=window.prompt("Human "+action.toLowerCase()+" — explain decision/evidence (minimum 8 characters):");
