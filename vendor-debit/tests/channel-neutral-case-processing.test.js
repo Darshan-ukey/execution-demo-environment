@@ -90,3 +90,38 @@ test("Human no-claim terminates without ever reaching posting, while invalid sou
  assert.equal(common.project(state).financialPosting.authorized,false);
  assert.throws(()=>common.register({channel:"GMAIL_ONLY",caseId:"VD-INVALID",sourceId:"id-123"}),/INVALID_INTAKE_CHANNEL/);
 });
+
+
+test("Operational closure requires recorded human mock posting and fully resolved vendor outcome",()=>{
+ let s=submission("MANUAL","VD-CLOSE-COMPLETE");
+ assert.throws(()=>common.applyHuman(s,action(s,"CLOSE_OPERATIONAL_CASE")),/OPERATIONAL_CLOSURE_NOT_ELIGIBLE/);
+ s=common.applyHuman(s,action(s,"AUTHORIZE_MOCK_POSTING",{role:"financial_processor"}));
+ assert.throws(()=>common.applyHuman(s,action(s,"CLOSE_OPERATIONAL_CASE")),/OPERATIONAL_CLOSURE_NOT_ELIGIBLE/);
+ s=common.applyHuman(s,action(s,"RECORD_VENDOR_RESPONSE",{role:"specialist",outcome:"ACCEPT",reference:"VENDOR-ACK-CLOSE"}));
+ assert.equal(s.stage,"AP_HANDED_OVER");
+ s=common.applyHuman(s,action(s,"CLOSE_OPERATIONAL_CASE"));
+ assert.equal(s.stage,"CLOSED");
+ assert.equal(common.project(s).financialPosting.authorized,true);
+ assert.equal(s.events.at(-1).type,"HUMAN_CLOSE_OPERATIONAL_CASE");
+});
+test("A human IMEI correction resumes the same governed dispute runtime, never inventing vendor acceptance",()=>{
+ const batch={...structuredClone(cases.S2),caseId:"VD-IMEI-CYCLE"};
+ let s=common.register({channel:"EMAIL",sourceId:"email-imei-001",caseId:batch.caseId,batch,
+  verifiedSourceRefs:batch.documents.map(d=>d.ref)});
+ assert.equal(s.stage,"RULE_OR_POLICY_HOLD");
+ s=common.applyHuman(s,action(s,"SUPERVISOR_REVIEW",{role:"supervisor",approved:true}));
+ assert.equal(s.stage,"POSTING_HUMAN_REQUIRED");
+ s=common.applyHuman(s,action(s,"AUTHORIZE_MOCK_POSTING",{role:"financial_processor"}));
+ s=common.applyHuman(s,action(s,"RECORD_VENDOR_RESPONSE",{
+  role:"specialist",outcome:"REJECT",reference:"VENDOR-REJECT-IMEI"}));
+ assert.equal(s.stage,"DISPUTE_INVESTIGATION");
+ assert.throws(()=>common.applyHuman(s,action(s,"CORRECT_DISPUTE",{
+  patch:{identifiers:{deviceIMEI:"MATCH",vendorIMEI:"MATCH",returnIMEI:"MATCH"}},sourceRefs:[]
+ })),/DISPUTE_CORRECTION_SOURCE_REQUIRED/);
+ s=common.applyHuman(s,action(s,"CORRECT_DISPUTE",{
+  patch:{identifiers:{deviceIMEI:"MATCH",vendorIMEI:"MATCH",returnIMEI:"MATCH"}},
+  sourceRefs:["SOURCE-IMEI-VERIFIED-002"]}));
+ assert.ok(["AWAIT_VENDOR","RULE_OR_POLICY_HOLD","POSTING_HUMAN_REQUIRED"].includes(s.stage));
+ assert.equal(s.events.at(-1).type,"HUMAN_CORRECT_DISPUTE");
+ assert.notEqual(s.stage,"AP_HANDED_OVER","A source correction cannot fabricate vendor acceptance");
+});
