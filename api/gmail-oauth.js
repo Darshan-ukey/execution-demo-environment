@@ -125,7 +125,7 @@ function createHandler({env=process.env,service=gmail}={}){
      [store.workspace,caseId]);
     if(!scoped.rows.length)return res.status(404).json({error:"GMAIL_CASE_NOT_FOUND"});
     const input=req.body?.decision||{};
-    if(!["CORRECT_EVIDENCE","VERIFY_EVIDENCE","REQUEST_EVIDENCE","NO_CLAIM_REQUIRED","ESCALATE","RECORD_VENDOR_RESPONSE"].includes(input.type))
+    if(!["CORRECT_EVIDENCE","VERIFY_EVIDENCE","REQUEST_EVIDENCE","NO_CLAIM_REQUIRED","ESCALATE","RECORD_VENDOR_RESPONSE","CORRECT_DISPUTE","CLOSE_OPERATIONAL_CASE"].includes(input.type))
      return res.status(403).json({error:"HUMAN_ACTION_NOT_PERMITTED"});
     try{
      return res.status(200).json(await store.advanceCaseProcessing(caseId,{
