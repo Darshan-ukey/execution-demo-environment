@@ -63,6 +63,12 @@ const server=http.createServer((req,res)=>{
   await page.locator(".main-nav [data-nav='operations']").click();
   await page.locator('[data-gmail-workbench="'+caseId+'"]').click();
   await page.locator(".gmail-operational-workbench").waitFor();
+  assert.equal(await page.locator(".remote-queue-shell").count(),1,"Persisted case must use the original queue and detail layout");
+  assert.equal(await page.locator(".remote-process-flow .flow-step").count(),6,"Source-neutral processing rail must be visible");
+  assert.match(await page.locator(".remote-process-flow").innerText(),/Evidence & rules/);
+  assert.equal(await page.locator(".gmail-operational-workbench [data-action=REVIEW_GMAIL_CASE]").count(),0,"Separate Gmail review must not bypass standard worksteps");
+  assert.equal(await page.locator(".gmail-operational-workbench [data-action=CLOSE_GMAIL_CASE]").count(),0,"Separate Gmail closure must not bypass standard worksteps");
+  assert.match(await page.locator(".remote-source-panel").innerText(),/Shortage vendor debit/);
   assert.match(await page.locator(".gmail-common-workstep").innerText(),/INTAKE HOLD/);
   assert.match(await page.locator(".gmail-common-workstep").innerText(),/What did automation complete/);
   await page.locator(".gmail-operational-workbench summary").first().click();
@@ -80,6 +86,8 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-action="COMMON_RESUME_EVIDENCE"]').click();
   await page.waitForFunction(()=>document.querySelector(".gmail-common-workstep")?.textContent.includes("POSTING HUMAN REQUIRED"));
   assert.equal(stage.stage,"POSTING_HUMAN_REQUIRED");
+  assert.match(await page.locator(".remote-process-flow .flow-step.active").innerText(),/Posting approval/);
+  assert.equal(await page.locator(".remote-activity-section").count(),1,"Agent task history must remain accessible");
   assert.equal(stage.runtime.snapshot.record.state.debit,"VALIDATED");
   assert.equal(stage.runtime.snapshot.record.state.vendor,"NOT_SUBMITTED");
   assert.equal(stage.runtime.postingAuthorization,null);
@@ -89,6 +97,12 @@ const server=http.createServer((req,res)=>{
   await page.locator("#toast.error").waitFor();
   assert.match(await page.locator("#toast").innerText(),/Connect the shared ledger/);
   assert.equal(stage.stage,"POSTING_HUMAN_REQUIRED","UI denial must not change stage");
+  await page.locator("[data-action=CLOSE_GMAIL_WORKBENCH]").first().click();
+  await page.locator("[data-action=LOAD_DEMO_SCENARIOS]").click();
+  await page.locator('[data-gmail-workbench="'+caseId+'"]').first().click();
+  await page.locator(".gmail-operational-workbench").waitFor();
+  assert.equal(await page.locator(".remote-queue-shell").count(),1,"Persisted case must retain processing screen when demo cases are loaded");
+  assert.match(await page.locator(".remote-process-flow .flow-step.active").innerText(),/Posting approval/);
   assert.equal(errors.length,0,errors.join("; "));
   console.log(JSON.stringify({scenario:"COMMON_HUMAN_RESUME",status:"PASS",
    source:"EMAIL",transport:"INJECTED_GMAIL",stage:stage.stage,
