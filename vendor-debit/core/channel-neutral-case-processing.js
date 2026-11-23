@@ -132,6 +132,24 @@ function applyHuman(state,action){
   if(!s.runtime||s.stage!=="AWAIT_VENDOR")throw Error("VENDOR_RESPONSE_NOT_EXPECTED");
   const r=workflow.vendorResponse(s.runtime,{outcome:action.outcome,reference:action.reference,acceptedMinor:action.acceptedMinor});
   s.runtime=r;s.stage=r.status;s.blocker=r.detail&&typeof r.detail==="string"?r.detail:null;
+ }else if(type==="CORRECT_DISPUTE"){
+  if(!s.runtime||s.stage!=="DISPUTE_INVESTIGATION")throw Error("DISPUTE_CORRECTION_NOT_ELIGIBLE");
+  const patch=action.patch;
+  if(!patch||typeof patch!=="object"||Array.isArray(patch)||
+    !Object.keys(patch).length||Object.keys(patch).some(k=>!["agreement","identifiers","evidence","country","vendor","date"].includes(k)))
+    throw Error("INVALID_DISPUTE_CORRECTION");
+  if(!Array.isArray(action.sourceRefs)||!action.sourceRefs.length||
+    action.sourceRefs.some(ref=>typeof ref!=="string"||ref.length<3||ref.length>120))
+    throw Error("DISPUTE_CORRECTION_SOURCE_REQUIRED");
+  const r=workflow.correctAndResubmit(s.runtime,patch,rationale);
+  s.runtime=r;s.evidenceRefs=[...new Set([...s.evidenceRefs,...action.sourceRefs])];
+  s.stage=r.status==="SOURCE_OR_RULE_HOLD"?"RULE_OR_POLICY_HOLD":r.status;
+  s.blocker=r.detail&&typeof r.detail==="string"?r.detail:null;
+ }else if(type==="CLOSE_OPERATIONAL_CASE"){
+  if(!s.runtime||s.stage!=="AP_HANDED_OVER"||
+    s.runtime.snapshot?.record?.balances?.open!==0)throw Error("OPERATIONAL_CLOSURE_NOT_ELIGIBLE");
+  if(!s.runtime.postingAuthorization?.actor)throw Error("HUMAN_FINANCIAL_CONTROL_NOT_RECORDED");
+  s.stage="CLOSED";s.blocker=null;
  }else if(type==="NO_CLAIM_REQUIRED"){
   if(!canHuman||s.runtime?.postingAuthorization)throw Error("NO_CLAIM_DISPOSITION_NOT_ELIGIBLE");
   s.stage="CLOSED";s.blocker=null;
