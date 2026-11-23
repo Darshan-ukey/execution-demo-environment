@@ -65,6 +65,16 @@ if(!process.env.VD_CI_DATABASE_URL){
     const noFinancialExternal=await pool.query("SELECT count(*)::int AS real_postings FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND type='ERP_POSTED'",[workspace,id]);
     assert.equal(noFinancialExternal.rows[0].real_postings,0);
    }
+   const incompleteId="VD-MANUAL-INCOMPLETE-PG";
+   let waiting=await store.startCaseProcessing({channel:"MANUAL",sourceId:"MANUAL-MISSING-SOURCE-001",
+    caseId:incompleteId,candidate:{vendor:"Vendor Alpha",claimType:"SHORTAGE",country:"SG"},batch:null,
+    verifiedSourceRefs:[],actor:"CI INTAKE"});
+   assert.equal(waiting.stage,"INTAKE_HOLD");
+   assert.equal((await store.getCase(incompleteId)).execution.blocker,"STRUCTURED_TRADE_DOCUMENTS_REQUIRED");
+   waiting=await store.advanceCaseProcessing(incompleteId,action(waiting,"CORRECT_EVIDENCE",{
+    batch:{...structuredClone(cases.S1),caseId:incompleteId},verifiedSourceRefs:docs}));
+   assert.equal(waiting.stage,"POSTING_HUMAN_REQUIRED");
+   assert.equal(waiting.financialPosting.authorized,false);
   }finally{await cleanup();}
  });
  test("Gmail intake produces the same common execution and human correction resumes to financial gate",async()=>{
