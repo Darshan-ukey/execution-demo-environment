@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{
   }
   if(p==="/api/gmail-oauth/cases"){
    return respond(res,200,{source:"BROWSER_FIXTURE",cases:[{case_id:caseId,vendor:"UAT Vendor",status,message_count:1,subject:"Shortage vendor debit",
-    created_at:stamp,updated_at:stamp,ageHours:1,stageHours:1,slaStatus:"NOT_CONFIGURED",dueAt:null}]});
+    created_at:stamp,updated_at:stamp,ageHours:1,stageHours:1,slaStatus:"NOT_CONFIGURED",dueAt:null,claimType:"SHORTAGE",humanTasks:status==="CLOSED"?0:1}]});
   }
   if(p==="/api/gmail-oauth/case"){
    return respond(res,200,{case_id:caseId,vendor:"UAT Vendor",status,mailboxScope:true,
@@ -70,6 +70,20 @@ const server=http.createServer((req,res)=>{
   await page.getByText(caseId,{exact:false}).first().waitFor();
   await page.locator('[data-action="RUN_GMAIL_AGENT"]').waitFor();
   assert.match(await page.locator(".remote-360").innerText(),/WAIT_HUMAN/);
+  // Same Gmail case appears for supervisor/manager and in the debit tower.
+  // A shortage must not be misrouted into the dispute tower before a dispute exists.
+  await page.locator("#demoRole").selectOption("supervisor");
+  assert.equal(await page.locator('[data-remote-case="'+caseId+'"]').count(),1);
+  await page.locator('.main-nav [data-nav="disputes"]').click();
+  assert.equal(await page.locator('[data-remote-case="'+caseId+'"]').count(),0);
+  await page.locator('.main-nav [data-nav="operations"]').click();
+  assert.equal(await page.locator('[data-remote-case="'+caseId+'"]').count(),1);
+  await page.locator("#demoRole").selectOption("manager");
+  assert.match(await page.locator(".manager-metrics").innerText(),/Gmail cases awaiting review\\s*1/);
+  await page.locator("#demoRole").selectOption("operator");
+  await page.locator('.main-nav [data-nav="case360"]').click();
+  await page.locator('[data-action="RUN_GMAIL_AGENT"]').waitFor();
+
   await page.locator('[data-action="RUN_GMAIL_AGENT"]').click();
   await page.waitForFunction(()=>document.querySelector(".remote-360")?.textContent.includes("AGENT_CASE_PROPOSAL"));
   assert.equal(agentCount,1);
