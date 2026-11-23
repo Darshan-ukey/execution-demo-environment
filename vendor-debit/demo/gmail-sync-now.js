@@ -11,27 +11,29 @@
   results.style.display="block";
   if(!items.length){results.textContent="No messages returned.";return;}
   const heading=document.createElement("strong");heading.textContent="Synchronization results";results.append(heading);
-  const counts={duplicates:0,created:0,followups:0,review:0};
+  const counts={duplicates:0,created:0,followups:0,review:0,conflicts:0,failed:0};
   for(const item of items){
    const d=String(item.status||item.decision||"");
    if(d==="DUPLICATE_DELIVERY")counts.duplicates++;
+   else if(d==="CONTENT_CONFLICT_REVIEW")counts.conflicts++;
+   else if(d==="INGEST_FAILED")counts.failed++;
    else if(d==="HUMAN_REVIEW"){counts.review++;if(item.caseId)counts.created++;}
    else if(d==="RELATED_MESSAGE")counts.followups++;
    else if(d==="NEW_CASE"&&item.caseId)counts.created++;
   }
   const summary=document.createElement("p");
-  summary.textContent="Checked "+items.length+" · New case outcomes (including correlation review) "+counts.created+" · Follow-up outcomes "+counts.followups+" · Correlation reviews "+counts.review+" · Duplicate deliveries "+counts.duplicates+". Review case IDs below; these are ingestion decisions, not verified agent runs.";
+  summary.textContent="Checked "+items.length+" · New case outcomes (including correlation review) "+counts.created+" · Follow-up outcomes "+counts.followups+" · Correlation reviews "+counts.review+" · Duplicate deliveries "+counts.duplicates+" · Existing-message conflicts "+counts.conflicts+" · Ingestion failures "+counts.failed+". Review case IDs below; these are ingestion decisions, not verified agent runs.";
   results.append(summary);
   for(const item of items){
    const line=document.createElement("div");line.className="feed-item";
    const outcome=item.status||item.decision||"Processed";
    const label=document.createElement("span");
-   label.textContent=[item.messageId||item.id||"Message",outcome,item.caseStatus||""].filter(Boolean).join(" · ");
+   label.textContent=[item.messageId||item.id||"Message",outcome,item.caseStatus||"",item.reason||""].filter(Boolean).join(" · ");
    line.append(label);
    if(item.caseId){
     const link=document.createElement("a");
     link.href="/vendor-debit/demo/workbench.html?gmailCase="+encodeURIComponent(item.caseId);
-    link.textContent="Open "+item.caseId+" in Case 360°";
+    link.textContent="Review "+item.caseId+" in Case 360°";
     link.style.marginLeft="10px";
     line.append(link);
    }
@@ -57,7 +59,7 @@
    for(const [key,value] of [["received",records.length],["unique",fresh],["groups",new Set(records.filter(x=>["NEW_CASE","HUMAN_REVIEW"].includes(x.status||x.decision)).map(x=>x.caseId)).size],["review",review]]){
     const el=document.getElementById(key);if(el)el.textContent=String(value);
    }
-   show("Sync completed: "+(data.processed??0)+" message(s) checked. Open the case queue to review newly indexed cases."+(data.nextPageToken?" More inbox messages remain; select Sync Now again to check the latest page.":""));
+   show("Sync completed: "+(data.processed??0)+" message(s) checked. "+records.filter(x=>(x.status||x.decision)==="INGEST_FAILED").length+" ingestion failure(s). Open the case queue to process indexed cases."+(data.nextPageToken?" More inbox messages remain; select Sync Now again to check the latest page.":""));
   }catch(error){show("Sync unavailable: "+error.message);}
   finally{button.disabled=false;}
  });
