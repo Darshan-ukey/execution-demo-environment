@@ -1,3 +1,21 @@
+## PRD v1.3 source-neutral processing — engineering checkpoint (2026-11-23)
+
+**Authority:** Product Requirements v1.3 §29, VD-25–31; traceability `PRD-CODE-TRACEABILITY.md`. **Development PR:** [#25](https://github.com/Darshan-ukey/execution-demo-environment/pull/25). Prior verified S1–S5 and earlier acceptance evidence are retained without reinterpretation.
+
+| Gate | Exact implementation | Test status / caveat |
+|---|---|---|
+| Channel-neutral processing | `channel-neutral-case-processing.js` wraps existing `workflow-runtime`, `domain-rules` and `demo-orchestrator` for manual, email, Excel. Portal/API/ERP intake contracts defined, not integrated. | Core contracts and disposable PG tests; no external connector claim |
+| Automatic case start / missing evidence | New Gmail ingestion creates common execution state; no source records fabricated. Manual creation and Excel registration require explicit authorized submission. | Email missing-evidence HOLD; human correction uses same engine |
+| AI ↔ human handoffs | Reuses task snapshots and immutable case events; supervisor review, source correction, revalidation, dispute response/correction, agent planning and human workstep readback. | Deterministic agent execution and planned advisory personas distinguished; **real LLM invocation not automatic or live verified** |
+| Human posting gate | New common path stops `POSTING_HUMAN_REQUIRED`; finance second-token check; authorized action produces MOCK-only debit, never ERP posting. | Native PG + API authorization negatives; **old S1–S5 demo engine path not yet migrated to mandatory posting** |
+| UI and provenance | Common workstep and five-question handoff on actual case, original email, verified document fields, status, planned vs completed agent tasks; optional activation of pre-existing Gmail cases without overwriting source history. | Chromium Gmail human correction → posting HOLD acceptance; live user acceptance pending |
+| Persisted status and history | `vd_task_snapshots.state.execution` and `vd_events`; no production-schema rewrite. | Isolated PostgreSQL 17 tests. Historical Gmail-case activation is explicit and idempotent |
+| End-to-end integrated acceptance | Latest full PR-head CI to be recorded after readback | **PENDING final green build and live manual acceptance** |
+
+**Last fully verified baseline before latest compatibility changes:** [CI run 45142551775](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/45142551775), **333/333 native PASS**, 0 skipped/fail, browser S1–S5, admin/AI, workbench, Gmail lifecycle, and new common human-resumption browser journey PASS. This baseline is not evidence that the latest PR head is also green. Live connected Gmail/provider, actual ERP, real financial settlement and named employee identity remain unverified.
+
+---
+
 ## CURRENT MVP Gmail / Human Review / Agent Contract / Integrated UAT — 2026-11-23
 
 **Canonical evidence:** [EVIDENCE-MVP-GMAIL-UAT-20261123.md](EVIDENCE-MVP-GMAIL-UAT-20261123.md). **Integrated CI:** [run 45120851703](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/45120851703), exact tested commit `81e58bd74b187dfc3dd9e1241638bd87a7cef062`. **319/319 native PASS; seven headless and all scripted Chromium S1–S5 / Admin / workbench / communications / Gmail lifecycle PASS**. The Gmail sync provider is mocked, but the integration uses an actual disposable PostgreSQL 17 database. This is not a live mailbox claim.
