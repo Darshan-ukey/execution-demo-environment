@@ -607,11 +607,17 @@ function commonWorkstepPanel(r){
  const finance=stage==="POSTING_HUMAN_REQUIRED"?
   '<div class="gmail-finance-boundary"><strong>Mandatory human financial posting</strong><p>Deterministic validation is ready. No debit may be issued until a separate authorized human reviews the mock posting. The Gmail session cannot authorize this step.</p>'+
   '<button class="outline" data-action="COMMON_AUTHORIZE_POSTING">Authorized finance review · Mock posting</button></div>':"";
+ const dispute=stage==="DISPUTE_INVESTIGATION"?
+  '<div class="gmail-finance-boundary"><strong>Human dispute resolution</strong><p>Review original source and vendor disagreement. A supported correction resumes revalidation and eligible agent work.</p>'+
+  '<button class="outline" data-action="COMMON_CORRECT_DISPUTE">Correct source discrepancy and resume</button></div>':"";
+ const closure=stage==="AP_HANDED_OVER"?
+  '<div class="gmail-finance-boundary"><strong>Ready for operational closure</strong><p>Human-authorized mock posting, vendor outcome and AP-ready handoff have been recorded. This does not assert external settlement.</p>'+
+  '<button class="outline" data-action="COMMON_CLOSE_OPERATIONAL">Close resolved case</button></div>':"";
  const vendor=stage==="AWAIT_VENDOR"?
   '<div class="gmail-finance-boundary"><strong>Awaiting documented vendor response</strong><p>Record a verified vendor response before reconciliation, dispute or AP handover.</p>'+
   '<button class="outline" data-action="COMMON_VENDOR_RESPONSE">Record vendor response</button></div>':"";
  return '<section class="gmail-common-workstep"><div class="panel-headline"><div><h3>Current processing stage</h3><strong>'+esc(stage.replace(/_/g," "))+'</strong></div><span class="status-chip warning">Human controlled</span></div>'+
-  '<div class="gmail-handoff-grid">'+q+'</div>'+fields+finance+vendor+
+  '<div class="gmail-handoff-grid">'+q+'</div>'+fields+finance+vendor+dispute+closure+
   '<p class="muted tiny">Source-neutral workflow state · '+esc(e.origin?.channel||"Unknown channel")+
   ' · Version '+esc(e.version||0)+' · No actual ERP or financial settlement is performed.</p></section>';
 }
@@ -988,6 +994,35 @@ async function handleAction(code){
   if(!rationale)return;
   if(!window.confirm("Record no-claim disposition without financial posting?"))return;
   await commonGmailDecision({type:"NO_CLAIM_REQUIRED",rationale});return;
+ }
+ if(code==="COMMON_CORRECT_DISPUTE"){
+  const current=state.remoteCase;
+  if(current?.execution?.stage!=="DISPUTE_INVESTIGATION")throw Error("No dispute correction work item is active.");
+  const kind=window.prompt("Correction type: IMEI or AGREEMENT","IMEI");
+  if(!kind)return;
+  const ref=window.prompt("Verified source document ID supporting this correction","");
+  if(!ref?.trim()||ref.trim().length<3)throw Error("Provide an actual source document ID.");
+  const rationale=window.prompt("Explain the discrepancy, verified correction, and supporting evidence","");
+  if(!rationale?.trim()||rationale.trim().length<12)throw Error("Correction rationale must be at least 12 characters.");
+  let patch;
+  if(kind.trim().toUpperCase()==="IMEI"){
+   const device=window.prompt("Verified device IMEI from the source document","");
+   const vendor=window.prompt("Verified vendor IMEI from the source document","");
+   const returned=window.prompt("Verified return IMEI from the source document","");
+   if(!device||!vendor||!returned)throw Error("All verified IMEI sources must be provided.");
+   patch={identifiers:{deviceIMEI:device.trim(),vendorIMEI:vendor.trim(),returnIMEI:returned.trim()}};
+  }else if(kind.trim().toUpperCase()==="AGREEMENT"){
+   const agreement=window.prompt("Verified agreement reference","");
+   if(!agreement?.trim())throw Error("Agreement reference is required.");
+   patch={agreement:agreement.trim()};
+  }else throw Error("Choose IMEI or AGREEMENT.");
+  await commonGmailDecision({type:"CORRECT_DISPUTE",patch,sourceRefs:[ref.trim()],rationale:rationale.trim()});return;
+ }
+ if(code==="COMMON_CLOSE_OPERATIONAL"){
+  const rationale=window.prompt("Operational closure evidence and rationale (minimum 12 characters)","");
+  if(!rationale)return;
+  if(!window.confirm("Close this case operationally? External AP settlement remains unconfirmed."))return;
+  await commonGmailDecision({type:"CLOSE_OPERATIONAL_CASE",rationale:rationale.trim()});return;
  }
  if(code==="COMMON_AUTHORIZE_POSTING"){await commonFinancePosting();return;}
  if(code==="COMMON_VENDOR_RESPONSE"){
