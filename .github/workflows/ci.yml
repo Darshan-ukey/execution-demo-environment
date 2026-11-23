@@ -1,7 +1,13 @@
 name: Vendor Debit deterministic checks
 on:
-  push:
   pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Run acceptance CI once per PR revision; cancel obsolete jobs when superseded.
+concurrency:
+  group: vendor-debit-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   unit-tests:
     runs-on: ubuntu-24.04
@@ -79,7 +85,7 @@ jobs:
       - name: Execute common manual-to-AI and human-to-agent Chromium journey
         run: node vendor-debit/tests/browser-common-processing.cjs
       - name: Upload browser evidence
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: vendor-debit-browser-evidence
