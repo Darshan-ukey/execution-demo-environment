@@ -1,5 +1,5 @@
 # Product Requirements — Vendor Debit Agentic Execution Platform (Ingram Demonstration Configuration)
-Version: 1.2 | 2026-11-20 | Status: ACTIVE MVP IMPLEMENTATION — FUNCTIONAL COVERAGE PARTIAL
+Version: 1.3 | 2026-11-23 | Status: ACTIVE — COMMON PROCESSING REFACTOR IN PROGRESS; PRIOR EVIDENCE PRESERVED
 Owner intent: demonstrate an existing generic Vendor Debit agentic execution product, configured with representative vendor, geography and claim examples for an Ingram-relevant demonstration. Do not portray the product as bespoke to Ingram.
 
 ## 1. Objective and success
@@ -359,3 +359,66 @@ Preserve distinct specialist agent contracts, source-backed justifications, step
 
 ### 28.5 Implementation/UAT discipline
 - **Freeze extends to this clarification.** Do not erase or silently renumber the 51 canonical VD IDs or revise historical acceptance statuses. Map new workflow/Case 360 UAT into the next testing plan, including desktop and mobile, access controls and at least one cross-tower loop. Review existing workbench, communication, output, admin and twin code first; reuse wherever feasible. No wholesale rebuild, no application change in this documentation-only pass.
+
+
+## 29. Operating architecture correction — v1.3 (2026-11-23, OWNER-ACCEPTED)
+
+**Decision:** Case intake and case processing are separate product capabilities. The intake channel must never determine whether work is performed by an AI agent or a human processor. A manually created case is eligible for the same agentic processing as an emailed, Excel-uploaded, portal-originated or API/ERP-received case. There must be exactly **one case-processing lifecycle** and one durable case ID for each case, with separate Debit Operations and Dispute & Resolution work towers displaying the same state. This section supersedes conflicting earlier demo-specific shortcuts; pre-existing v1.2 evidence and scenarios are preserved, not retroactively certified.
+
+### 29.1 Architecture and source separation (P0)
+
+**A. Intake adapters (source-specific):** Manual creation; Gmail/email plus attachments; Excel/file import; vendor/client portal; EDI/API and ERP queue (portal/EDI/ERP may use interface stubs in MVP). Each adapter provides a bounded, traceable **IntakeSubmission** with origin, source message/file/document IDs, declared parties, extracted references, unverified candidates, provenance and idempotency keys. Parse and validate source format; redact/guard untrusted content; register or correlate to the canonical case. An adapter may propose data, not claim factual trade verification. Missing mandatory fields retain UNKNOWN. Never copy S1–S5 synthetic fixture documents, agreements, quantity, amount or approvals into a real case.
+
+**B. Canonical registration:** Issue/resolve stable case ID; record original evidence pointers, case type candidate, assignment and effective controls, status, created/updated timestamps and source linkage. Duplicate delivery attaches to the existing case without a second financial claim. A related message appends to existing evidence; conflicting content produces review with original evidence preserved.
+
+**C. One common processing engine (P0):** After registration, execute the same stage graph and rule contracts regardless of source, using case family, evidence, effective-dated vendor/country rule and policy. Stages: classification → evidence & trade validation → eligibility and amount determination → debit preparation → mandatory human financial-posting decision → simulated ERP posting after authorization → vendor interaction → dispute/resolution and reprocessing as required → AP-ready handoff → operational closure. Stage entries/exits must be source-neutral; each step stores actor (agent/human), inputs, evidence refs, outputs, confidence/unknown semantics, transition, version, audit and correlation ID. If evidence is incomplete, hold, never fabricate a completed stage.
+
+**D. Agents are a resource, not a parallel processing workflow:** Agent planner/orchestrator selects eligible persona, model and tool for each task. Deterministic checks may run without an LLM; model use is recorded only after a provider response. Agent results are proposals/validated bounded actions per contract; no implicit financial authorization. A task may go from human back to agent multiple times. Human-created cases default to the same agent planner unless an explicit governed rule forbids a step.
+
+**E. Human processing is a task lifecycle:** On insufficient evidence, low confidence, conflict, policy/authority issue or failed tool, create durable HumanWorkItem with case/task/step ID, queue/owner, blocker, reason, completed agent work, source refs, recommended actions, permitted decisions and required fields. A reviewer can inspect source email/file, correct extracted data, upload/link evidence, request vendor documents, reject/resolve/escalate or authorize as permitted. A decision writes immutable evidence, actor, rationale and updated fields; the engine revalidates, chooses the next eligible agent and resumes. Recording a generic review or closing a held case is **not** a substitute for resumption.
+
+**F. Mandatory human posting gate:** Every case reaching a debit/financial posting step, regardless of intake or prior agent/human path, must create an authorized HUMAN posting work item. The posting action is always executed or explicitly authorized by a human processor; AI may prepare a posting packet but cannot self-authorize, skip the task, or mark posting complete. MVP has **MOCK ERP posting only**; record authorization, posting packet, idempotency key, mock result and audit. Cases legitimately cancelled/rejected/no-claim before this stage require no posting; they must not generate a fictitious posting. AP reconciliation and real financial settlement remain out of scope.
+
+### 29.2 UI projections of one case state (P0)
+
+- **Debit Operations:** case queue and case processing workbench, including current step, next action, evidence/agent progress, assigned human work, approval and controlled posting. A Gmail case is not merely a communication record.
+- **Dispute Resolution:** same case ID/state with dispute-specific tasks, vendor response, evidence comparison, correction, resubmission and return to Debit Operations.
+- **Agent Execution:** stage graph, agent/tool/model, status (scheduled/running/done/hold/failed), inputs/outputs, reason, confidence where defined, reviewer feedback and true provider/fallback provenance; deterministic classification must not appear as an LLM success.
+- **Human Processor Workbench:** five-question handoff: why assigned, what agents already completed, evidence & gaps, exact permitted human decision, what happens next. Editable evidence fields and correction/decision controls; review/approve/return/escalate as a **recorded task**.
+- **Case 360°:** immutable unified timeline, original correspondence and attachments, process steps, human/agent interactions, financial controls, versions, and open/closed history. Closing clears active queues but retains source and decisions.
+- **Supervisor/Manager/Digital Twin:** real persisted work items, holds and stage transition counts, without blending demo counters with actual imported cases.
+
+### 29.3 Canonical data and contracts (P0)
+
+Minimum typed contracts: IntakeSubmission; CaseRecord; EvidenceItem (source/verification); CaseWorkstep; AgentTask/AgentRun; HumanWorkItem; Decision/Correction; FinancialPostingGate; ExecutionEvent; CaseHistory. All messages and tasks link to canonical case ID and tenant/workspace. Normalize source and execution metadata, not raw source into unsupported fields. Replay/idempotency controls per intake and per workstep. Persist and read back before UI claims a state. Never modify the historical verified evidence or deployed production cases to simulate completion.
+
+### 29.4 Feature changes and priorities
+
+| ID | Priority | Requirement | Acceptance |
+|---|---|---|---|
+| VD-25 | P0 | Channel-neutral case intake contract | Manual + email + Excel normalize and register to the same case schema and engine; portal/API/ERP adapters defined as stubs; no scenario fixture force-fit |
+| VD-26 | P0 | Shared processing and agent orchestration | Same canonical stage graph and step planner for cases from distinct intake sources; stage/evidence holds explicit; existing scripted engine reused for reusable rules, not copied outcomes |
+| VD-27 | P0 | Bidirectional agent↔human task lifecycle | Durable exception task includes five-question handoff, human correction/decision, readback, revalidation, agent resumption; supports multiple cycles and idempotency |
+| VD-28 | P0 | Non-bypassable human financial posting | Human-controlled posting gate for every case reaching financial posting; mock ERP only; automated/stale/replayed authorization blocked |
+| VD-29 | P0 | Common operational UI | Gmail, manual and Excel cases show same case workbench, agent view and human actions. Case 360, Supervisor, Digital Twin and both towers share status |
+| VD-30 | P0 | Cross-channel evidence and QA | Persistent PostgreSQL tests + browser UAT across manual/email/Excel; negative controls for missing evidence, forbidden posting, duplicate messages, reopen, human resumption |
+| VD-31 | P1 | Full portal/API/ERP intake | Implement actual external adapters, authentication and operational monitoring following MVP contracts |
+
+### 29.5 Test and release gates
+
+1. From each of manual, email and Excel submissions, the same typed case transitions must be reachable, with source-specific raw provenance retained and one case ID. Live customer integrations may remain mock; tests must label injected providers as such.
+2. Agent-only steps may progress when source evidence and control requirements pass; on any required intervention, an assignable HumanWorkItem persists, and agent continuation is blocked. There must be **no parallel Gmail-only execution state machine**.
+3. Human evidence correction or evidence submission must advance to revalidation and the next eligible agent; failed revalidation returns to a hold with cause and retained history, not a fabricated success/closure.
+4. Every posting-eligible case must stop at the human financial posting gate; negative tests prove AI, missing role, stale decision and replay cannot post. An authorized human mock posting may resume downstream.
+5. Case 360 and both towers present one timeline, original source and actual agent/model provenance; post-closure active count excludes closed, history remains queryable.
+6. S1–S5 and prior verified regression tests remain green and tagged as demonstration-based; live authenticated Gmail/real model/real ERP results are never inferred from mocks.
+7. **Current status (2026-11-23): DESIGN ACCEPTED, IMPLEMENTATION IN PROGRESS.** Existing Gmail intake + deterministic task snapshots, generic reviewer actions and synthetic stage engine do **not** yet satisfy VD-25–30; no overall release certification or live multi-agent STP should be claimed.
+
+### 29.6 Incremental engineering order (gated)
+
+- **I1 — contracts and shared engine preflight:** canonical input/source-neutral assessment; reuse existing intake validation, source rule resolution and task runtime; hold on unknown data; tests for manual/email/Excel equivalence and no synthetic fixture substitution.
+- **I2 — persisted human work and resumption:** task ID, source evidence, assigned queue, corrections, revalidation and agent continuation in PostgreSQL, with end-to-end negative tests.
+- **I3 — mandatory posting gate:** human authorization and mock-posting idempotency on unified cases, no AI bypass, regression of earlier demonstration posting controls.
+- **I4 — unified workbench and agent inspector:** remove parallel Gmail handling; read from common execution projections; verify role views, original evidence, actions and transitions.
+- **I5 — integrated final UAT:** real/disposable DB, S1–S5, three intake sources, repeated handoffs, negative controls, CI evidence manifest and deployed readback. Do not mark the release passed before these tests.
+
