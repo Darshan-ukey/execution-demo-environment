@@ -90,7 +90,13 @@ function gmailCaseCards(onlyExceptions=false){
   return !q||[c.case_id,c.vendor,c.subject].some(s=>String(s||"").toLowerCase().includes(q));
  });
  const options=[["active","Active"],["history","History"],["all","All"]].map(([v,l])=>'<option value="'+v+'" '+(view===v?"selected":"")+'>'+l+'</option>').join("");
- const rows=items.map(c=>'<div class="detail-pair"><div><strong>'+esc(c.vendor||"Vendor not classified")+'</strong><small>'+esc(c.case_id)+' · '+esc(c.status)+' · '+esc(c.created_at||"Date unavailable")+'</small><small>'+esc(c.subject||"")+'</small></div><button class="outline mini" data-remote-case="'+esc(c.case_id)+'">Open Case 360°</button></div>').join("");
+ const rows=items.map(c=>{
+  const age=Number.isFinite(c.ageHours)?c.ageHours.toFixed(1)+"h":"Unknown";
+  const stage=Number.isFinite(c.stageHours)?c.stageHours.toFixed(1)+"h":"Unknown";
+  const deadline=c.dueAt?new Date(c.dueAt).toLocaleString():"Not configured";
+  const remaining=Number.isFinite(c.remainingHours)?Math.abs(c.remainingHours).toFixed(1)+"h "+(c.remainingHours<0?"overdue":"remaining"):"";
+  return '<div class="detail-pair"><div><strong>'+esc(c.vendor||"Vendor not classified")+'</strong><small>'+esc(c.case_id)+' · '+esc(c.status)+' · Created '+esc(c.created_at||"Date unavailable")+'</small><small>Queue age '+esc(age)+' · Since last update '+esc(stage)+' · SLA '+esc(c.slaStatus||"NOT_CONFIGURED")+'</small><small>Deadline '+esc(deadline)+(remaining?" · "+esc(remaining):"")+'</small><small>'+esc(c.subject||"")+'</small></div><button class="outline mini" data-remote-case="'+esc(c.case_id)+'">Open Case 360°</button></div>';
+ }).join("");
  return '<section class="card wide-panel" style="margin:14px 0"><div class="panel-headline"><div><h2>Gmail-originated cases</h2><p class="muted tiny">PostgreSQL intake records; separate from seeded demonstrations.</p></div><button class="outline mini" data-action="REFRESH_GMAIL_CASES">Refresh cases</button></div>'+
  '<div class="section-actions"><label>View <select id="gmailHistoryView">'+options+'</select></label><label>From <input type="date" id="gmailHistoryFrom" value="'+esc(from)+'"></label><label>To <input type="date" id="gmailHistoryTo" value="'+esc(to)+'"></label><label>Search <input id="gmailHistoryQuery" placeholder="Case ID / vendor / subject" value="'+esc(state.historyQuery)+'"></label><button class="outline mini" data-action="FILTER_GMAIL_CASES">Apply filters</button></div>'+
  (state.gmailLoaded?(rows||'<div class="empty-state">No Gmail cases match these filters.</div>'):'<p class="muted tiny">Gmail cases unavailable'+(state.gmailError?': '+esc(state.gmailError):"")+'</p>')+'</section>';
