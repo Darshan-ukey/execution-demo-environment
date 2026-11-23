@@ -417,3 +417,79 @@ body{background:var(--vd-bg)}
 .gmail-finance-boundary p{font-size:13px;line-height:1.6}
 @media(max-width:850px){.gmail-evidence-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.gmail-handoff-grid,.gmail-evidence-fields{grid-template-columns:1fr}}
+
+/* Unified persisted-case execution: reuse the original queue + flow + decision workbench grammar. */
+.remote-queue-shell{grid-template-columns:250px minmax(0,1fr);align-items:start}
+.remote-case-queue{position:sticky;top:12px;max-height:calc(100vh - 90px);display:flex;flex-direction:column}
+.remote-queue-caption{font-size:11px;color:#64748b;padding:10px 14px;border-bottom:1px solid #e2e8f0}
+.remote-case-queue-list{overflow:auto;min-height:0;padding:6px}
+.remote-case-queue-list>p{padding:12px}
+.remote-case-queue-item{width:100%;display:block;text-align:left;border:1px solid transparent;background:#fff;border-radius:9px;margin:3px 0;padding:12px 10px;cursor:pointer;color:#0f172a}
+.remote-case-queue-item:hover,.remote-case-queue-item:focus-visible{border-color:#aac9df;background:#f8fafc;outline-offset:2px}
+.remote-case-queue-item.selected{background:#f0f7fc;border-color:#accbdc;box-shadow:inset 3px 0 #0d6c99}
+.remote-case-queue-item .remote-queue-row-title{display:block;font-size:13px;font-weight:700}
+.remote-case-queue-item>small{display:block;font:10px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;color:#64748b;margin:4px 0}
+.remote-queue-subject{display:block;color:#475569;font-size:11px;line-height:1.4;overflow-wrap:anywhere;max-height:43px;overflow:hidden}
+.remote-queue-row-footer{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:9px}
+.remote-queue-row-footer small{font-size:10px;color:#64748b}
+.remote-queue-footer{display:flex;gap:6px;flex-wrap:wrap;padding:12px;border-top:1px solid #e2e8f0}
+.remote-queue-footer .mini{font-size:11px}
+.gmail-operational-workbench{margin:0;min-width:0}
+.gmail-operational-workbench .case-header{padding:20px 22px 0}
+.remote-case-summary{padding:13px 0 17px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.remote-case-summary>div{min-width:0}
+.remote-case-summary strong{font-size:13px;overflow-wrap:anywhere}
+.remote-process-flow{padding:18px 20px}
+.remote-process-flow .flow-rail{grid-template-columns:repeat(6,minmax(0,1fr))}
+.remote-process-flow .flow-step.not-required{opacity:.67;border-style:dashed}
+.remote-processing-grid{display:grid;grid-template-columns:minmax(215px,.83fr) minmax(0,1.4fr);align-items:stretch}
+.remote-source-panel{border-right:1px solid #e2e8f0;padding:23px 19px;background:#fbfcfe;min-width:0}
+.remote-decision-panel{padding:23px 22px;min-width:0}
+.remote-source-panel h3{font-size:13px;margin:16px 0 8px}
+.remote-source-panel>.panel-kicker,.remote-decision-panel>.panel-kicker{font-size:10px;letter-spacing:.06em;color:#64748b;font-weight:700}
+.remote-source-panel .gmail-message-item{font-size:12px}
+.remote-source-panel .gmail-message-item strong{overflow-wrap:anywhere}
+.remote-source-panel .gmail-message-item details{margin:8px 0}
+.remote-source-panel .gmail-message-item summary{font-weight:650;cursor:pointer;color:#165984}
+.remote-decision-panel .gmail-common-workstep{margin:12px 0 0;padding-top:0;border-top:0}
+.remote-decision-panel .gmail-common-workstep .panel-headline{align-items:flex-start;flex-wrap:wrap}
+.remote-decision-panel .gmail-handoff-grid{grid-template-columns:1fr;gap:8px}
+.remote-decision-panel .gmail-handoff-question{background:#f8fafc;padding:10px}
+.remote-decision-panel .gmail-handoff-question p{line-height:1.45}
+.remote-activity-section{padding:19px 22px;border-top:1px solid #e2e8f0}
+.remote-activity-section h3{margin:0;font-size:15px}
+.remote-activity-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:22px}
+.remote-activity-grid h4{font-size:12px;margin:12px 0;color:#475569}
+.remote-activity-row{display:flex;gap:10px;border-top:1px solid #e2e8f0;padding:11px 0;min-width:0}
+.remote-activity-row>div{min-width:0;overflow-wrap:anywhere}
+.remote-activity-row p,.remote-plan-row p{font-size:12px;margin:5px 0}
+.remote-activity-row small{color:#64748b;font-size:10px}
+.remote-activity-marker{flex:0 0 7px;height:7px;border-radius:50%;background:#6da3c4;margin-top:8px}
+.remote-plan-row{border-top:1px solid #e2e8f0;padding:11px 0}
+.remote-plan-row strong{font-size:12px}
+.gmail-operational-workbench>.gmail-audit-expand{margin:0 22px 20px}
+@media(max-width:1280px){
+ .remote-queue-shell{grid-template-columns:215px minmax(0,1fr)}
+ .remote-processing-grid{grid-template-columns:minmax(180px,.75fr) minmax(0,1.4fr)}
+ .remote-decision-panel{padding:18px 15px}
+ .remote-source-panel{padding:18px 14px}
+}
+@media(max-width:1060px){
+ .remote-queue-shell{grid-template-columns:1fr}
+ .remote-case-queue{position:static;max-height:none}
+ .remote-case-queue-list{display:flex;overflow:auto;gap:8px;padding:8px}
+ .remote-case-queue-item{flex:0 0 180px}
+ .remote-processing-grid{grid-template-columns:minmax(220px,.9fr) minmax(0,1.25fr)}
+}
+@media(max-width:740px){
+ .remote-processing-grid,.remote-activity-grid{grid-template-columns:1fr}
+ .remote-source-panel{border-right:0;border-bottom:1px solid #e2e8f0}
+ .remote-case-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .remote-process-flow .flow-rail{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .remote-decision-panel .gmail-handoff-grid{grid-template-columns:1fr}
+ .gmail-operational-workbench .case-header-top{flex-direction:column}
+}
+@media(max-width:480px){
+ .remote-process-flow .flow-rail{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .remote-case-summary{grid-template-columns:1fr 1fr}
+}
