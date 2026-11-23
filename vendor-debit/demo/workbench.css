@@ -397,3 +397,5 @@ body{background:var(--vd-bg)}
 .gmail-audit-expand>summary{cursor:pointer;font-weight:600}
 @media(max-width:900px){.gmail-workflow-grid{grid-template-columns:1fr}.gmail-queue-primary{grid-template-columns:1fr 1fr}.gmail-queue-primary>div:first-child{grid-column:1/-1}}
 @media(max-width:540px){.gmail-queue-primary{grid-template-columns:1fr}}
+
+.gmail-source-body{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font:12px/1.5 ui-monospace,Consolas,monospace;background:#f8fafc;border:1px solid #e2e8f0;padding:10px;border-radius:8px}
