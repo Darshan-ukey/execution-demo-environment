@@ -101,8 +101,8 @@ if(!process.env.VD_CI_DATABASE_URL){
    await pool.query("INSERT INTO vd_gmail_connections(workspace_id,mailbox,encrypted_refresh_token,scopes) VALUES($1,$2,$3,$4)",
     [mailWorkspace,mailbox,refresh,["gmail.readonly"]]);
    const envelopes={
-    "uat-mail-1":{vendor:"UAT Email Vendor",subject:"Shortage debit PO-2026-445",thread:"uat-mail-thread",body:"Vendor: UAT Email Vendor\\nPurchase order: PO-2026-445\\nShortage quantity of five units."},
-    "uat-mail-2":{vendor:"UAT Email Vendor",subject:"Re: Shortage debit PO-2026-445",thread:"uat-mail-thread",body:"Vendor: UAT Email Vendor\\nPurchase order: PO-2026-445\\nPlease review the shortage evidence."},
+    "uat-mail-1":{vendor:"UAT Email Vendor",subject:"Shortage debit PO-2026-445",thread:"uat-mail-thread",body:"Vendor: UAT Email Vendor\nPurchase order: PO-2026-445\nShortage quantity of five units."},
+    "uat-mail-2":{vendor:"UAT Email Vendor",subject:"Re: Shortage debit PO-2026-445",thread:"uat-mail-thread",body:"Vendor: UAT Email Vendor\nPurchase order: PO-2026-445\nPlease review the shortage evidence."},
     "uat-mail-3":{vendor:"Other Sender",subject:"Weekend cooking notes",thread:"unrelated-thread",body:"Hello, see you soon."}
    };
    let listCalls=0;
