@@ -311,7 +311,7 @@ async function loadAgentQuality(){
 
 function caseDetail(c){
  if(!c)return '<div class="card empty-state">Select a case to inspect its executed process.</div>';
- return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+(c.status==="CLOSED"?"":c.closureReview?actionButton("Close reviewed case","CLOSE_DEMO_CASE","outline"):actionButton("Review case closure","REVIEW_DEMO_CASE","outline"))+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
+ return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+(c.key==="CUSTOM"&&state.ledgerToken?'<button class="outline" data-action="REGISTER_IMPORTED_CASE">Register for common processing</button>':"" )+(c.status==="CLOSED"?"":c.closureReview?actionButton("Close reviewed case","CLOSE_DEMO_CASE","outline"):actionButton("Review case closure","REVIEW_DEMO_CASE","outline"))+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
  ["Total debit",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Case owner",c.owner]
  ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+caseHandoff(c)+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
  ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"],["agent","Agent analysis"]
@@ -621,15 +621,22 @@ function commonWorkstepPanel(r){
   '<p class="muted tiny">Source-neutral workflow state · '+esc(e.origin?.channel||"Unknown channel")+
   ' · Version '+esc(e.version||0)+' · No actual ERP or financial settlement is performed.</p></section>';
 }
-async function commonGmailDecision(decision){
+async function commonCaseDecision(decision){
  const c=state.remoteCase,execution=c?.execution;
- if(!c?.mailboxScope||!execution)throw Error("Open an authorized Gmail case with a common execution record.");
- const result=await request("/api/gmail-oauth/workstep",{
-  method:"POST",headers:{"Content-Type":"application/json"},
-  body:JSON.stringify({caseId:c.case_id,decision:{
-   ...decision,key:"HUMAN-"+crypto.randomUUID(),expectedVersion:execution.version}})});
+ if(!execution)throw Error("Open a case with a common processing record.");
+ const entry={...decision,key:"HUMAN-"+crypto.randomUUID(),expectedVersion:execution.version};
+ let result;
+ if(c.mailboxScope){
+  result=await request("/api/gmail-oauth/workstep",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({caseId:c.case_id,decision:entry})});
+ }else{
+  result=await request("/api/case-ledger",{
+   method:"POST",headers:ledgerHeaders(),
+   body:JSON.stringify({type:"ADVANCE_CASE",caseId:c.case_id,action:entry})});
+ }
  await loadGmailCases();await loadRemoteCase(c.case_id);state.page="operations";render();
- notice("Human workstep recorded. The processing engine recalculated the next stage: "+result.stage);
+ notice("Human workstep recorded. The same processing engine recalculated the next stage: "+result.stage);
 }
 function readVerifiedTradeBatch(caseId){
  const val=id=>String(document.getElementById(id)?.value||"").trim(),
@@ -963,13 +970,13 @@ async function importExcel(file){
  if(!file||file.size>1000000||!/\.xlsx$/i.test(file.name))throw Error("Select a .xlsx workbook up to 1 MB.");
  const buffer=await file.arrayBuffer(),bytes=new Uint8Array(buffer);let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  const data=await request("/api/import-excel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({base64:btoa(binary)})});
- state.batches.CUSTOM=data.batch;state.actions.CUSTOM=[];state.cases.CUSTOM=data.case;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Excel case processed by the canonical workflow. Session-only demonstration intake.");
+ state.lastImportChannel="EXCEL";state.batches.CUSTOM=data.batch;state.actions.CUSTOM=[];state.cases.CUSTOM=data.case;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Excel case processed by the canonical workflow. Session-only demonstration intake.");
 }
 async function importJSON(file){
  if(!file||file.size>30000)throw Error("Only demonstration structured JSON files up to 30 KB are allowed.");
  const text=await file.text();let batch;try{batch=JSON.parse(text);}catch{throw Error("Invalid JSON file.");}
  const result=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:"CUSTOM",batch,actions:[]})});
- state.batches.CUSTOM=batch;state.actions.CUSTOM=[];state.cases.CUSTOM=result;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Synthetic structured case imported. This browser session is not persisted.");
+ state.lastImportChannel="MANUAL";state.batches.CUSTOM=batch;state.actions.CUSTOM=[];state.cases.CUSTOM=result;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Synthetic structured case imported. This browser session is not persisted.");
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
@@ -983,17 +990,17 @@ async function handleAction(code){
   const body=readVerifiedTradeBatch(r.case_id);
   const rationale=String(document.getElementById("commonEvidenceRationale")?.value||"").trim();
   if(rationale.length<12)throw Error("Evidence verification rationale must be at least 12 characters.");
-  await commonGmailDecision({type:"CORRECT_EVIDENCE",rationale,...body});return;
+  await commonCaseDecision({type:"CORRECT_EVIDENCE",rationale,...body});return;
  }
  if(code==="COMMON_REQUEST_EVIDENCE"){
   const rationale=window.prompt("Identify the source evidence to request (minimum 12 characters)","");
-  if(!rationale)return;await commonGmailDecision({type:"REQUEST_EVIDENCE",rationale});return;
+  if(!rationale)return;await commonCaseDecision({type:"REQUEST_EVIDENCE",rationale});return;
  }
  if(code==="COMMON_NO_CLAIM"){
   const rationale=window.prompt("Record why no debit claim is required (minimum 12 characters)","");
   if(!rationale)return;
   if(!window.confirm("Record no-claim disposition without financial posting?"))return;
-  await commonGmailDecision({type:"NO_CLAIM_REQUIRED",rationale});return;
+  await commonCaseDecision({type:"NO_CLAIM_REQUIRED",rationale});return;
  }
  if(code==="COMMON_CORRECT_DISPUTE"){
   const current=state.remoteCase;
@@ -1016,13 +1023,13 @@ async function handleAction(code){
    if(!agreement?.trim())throw Error("Agreement reference is required.");
    patch={agreement:agreement.trim()};
   }else throw Error("Choose IMEI or AGREEMENT.");
-  await commonGmailDecision({type:"CORRECT_DISPUTE",patch,sourceRefs:[ref.trim()],rationale:rationale.trim()});return;
+  await commonCaseDecision({type:"CORRECT_DISPUTE",patch,sourceRefs:[ref.trim()],rationale:rationale.trim()});return;
  }
  if(code==="COMMON_CLOSE_OPERATIONAL"){
   const rationale=window.prompt("Operational closure evidence and rationale (minimum 12 characters)","");
   if(!rationale)return;
   if(!window.confirm("Close this case operationally? External AP settlement remains unconfirmed."))return;
-  await commonGmailDecision({type:"CLOSE_OPERATIONAL_CASE",rationale:rationale.trim()});return;
+  await commonCaseDecision({type:"CLOSE_OPERATIONAL_CASE",rationale:rationale.trim()});return;
  }
  if(code==="COMMON_AUTHORIZE_POSTING"){await commonFinancePosting();return;}
  if(code==="COMMON_VENDOR_RESPONSE"){
@@ -1033,7 +1040,7 @@ async function handleAction(code){
   if(!reference)return;const rationale=window.prompt("Evidence-based vendor response decision rationale","");
   if(!rationale)return;
   const extra=normalized==="PARTIAL"?{acceptedMinor:Number(window.prompt("Vendor accepted amount in minor currency units",""))}:{};
-  await commonGmailDecision({type:"RECORD_VENDOR_RESPONSE",outcome:normalized,reference,rationale,...extra});return;
+  await commonCaseDecision({type:"RECORD_VENDOR_RESPONSE",outcome:normalized,reference,rationale,...extra});return;
  }
  if(code==="RUN_GMAIL_AGENT"){await runGmailAgent();return;}
  if(code==="REVIEW_GMAIL_CASE"){await gmailCaseAction("review");return;}
@@ -1068,6 +1075,20 @@ async function handleAction(code){
  if(code==="RUN_SELECTED_AGENT"){const selected=$("#agentPersonaSelect");if(!selected)throw Error("Select a specialist.");await runAgent(c,selected.value);state.tab="agent";render();return;}
  if(code==="RUN_TRACKED_AGENT"){const selected=$("#agentPersonaSelect");if(!selected)throw Error("Select a specialist.");await runTrackedAgent(c,selected.value);return;}
  if(code==="CLOSE_MODAL"){closeModal();return;}
+ if(code==="REGISTER_IMPORTED_CASE"){
+  const batch=state.batches.CUSTOM;
+  if(!batch||!state.ledgerToken)throw Error("Import a structured case and connect the shared ledger first.");
+  const channel=state.lastImportChannel||"MANUAL";
+  if(!window.confirm("Register this "+channel+" case for common agentic processing? Evidence must be verified before any financial step."))return;
+  const result=await request("/api/case-ledger",{
+   method:"POST",headers:ledgerHeaders(),
+   body:JSON.stringify({type:"CREATE_CASE",channel,
+    sourceId:channel+"-SUBMISSION-"+batch.caseId,caseId:batch.caseId,
+    batch,verifiedSourceRefs:[]})});
+  await loadRemoteCases();await loadRemoteCase(batch.caseId);state.page="operations";render();
+  notice("Case registered. Current processing stage: "+result.stage);
+  return;
+ }
  if(code==="IMPORT_JSON"){$("#jsonImport").click();return;}
  if(code==="IMPORT_EXCEL"){$("#excelImport").click();return;}
  if(code==="CALCULATE_LAB"){
