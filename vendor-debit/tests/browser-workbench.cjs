@@ -166,6 +166,9 @@ async function action(page,code,reason){
   await page.locator("#globalCaseSearch").press("Enter");
   await page.waitForFunction(()=>document.querySelector(".remote-360")?.textContent.includes("Test remote vendor"));
   await page.locator('[data-nav="operations"]').click();
+  await page.locator(".gmail-operational-workbench").waitFor();
+  assert.match(await page.locator(".gmail-operational-workbench").innerText(),/LIVE-CASE-001/);
+  await page.locator('[data-action="CLOSE_GMAIL_WORKBENCH"]').first().click();
   outcomes.push({scenario:"PERSISTED_TASK_WORKLIST_AND_CROSS_MESSAGE_GLOBAL_SEARCH",status:"PASS"});
 
   await page.locator('[data-action="SAVE_SHARED_CASE"]').click();
