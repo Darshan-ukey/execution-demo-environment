@@ -5,6 +5,23 @@ on:
 jobs:
   unit-tests:
     runs-on: ubuntu-24.04
+    # Disposable service only; never point integration UAT at the deployed Neon DB.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: vd_ci
+          POSTGRES_USER: vd_ci
+          POSTGRES_PASSWORD: vd_ci_local_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vd_ci -d vd_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      VD_CI_DATABASE_URL: postgres://vd_ci:vd_ci_local_qa@127.0.0.1:5432/vd_ci
     permissions:
       contents: read
     steps:
@@ -57,6 +74,8 @@ jobs:
 
       - name: Execute communications and agent-handoff Chromium journeys
         run: node vendor-debit/tests/browser-communication-and-handoff.cjs
+      - name: Execute Gmail lifecycle and history Chromium journey
+        run: node vendor-debit/tests/browser-gmail-lifecycle.cjs
       - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@v4

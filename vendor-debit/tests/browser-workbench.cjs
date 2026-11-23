@@ -217,6 +217,13 @@ async function action(page,code,reason){
   for(const label of ["Why has this case come to me?","What did the AI agents already complete?","What evidence supports their conclusions?","Exactly what decision or action is required from me?","What happens after I take that action?"])assert.match(await page.locator(".handoff-card").innerText(),new RegExp(label.replace("?","\\?")));
   await screenshot(page,"workbench-dispute-specific");
   outcomes.push({scenario:"DISTINCT_DISPUTE_WORKFLOW_AND_FIVE_QUESTION_HANDOFF",status:"PASS"});
+  // A resolved dispute returns to Debit Operations without a new case ID.
+  await page.locator('.main-nav [data-nav="operations"]').click();
+  assert.match(await page.locator("#caseDetail").innerText(),/S2-DOC/);
+  assert.match(await page.locator("#caseDetail").innerText(),/AP handed over|AP_HANDED_OVER/i);
+  outcomes.push({scenario:"S2_DISPUTE_RETURN_TO_DEBIT_SAME_CASE",status:"PASS"});
+  await page.locator('.main-nav [data-nav="disputes"]').click();
+
   await page.locator('.main-nav [data-nav="case360"]').click();
   await page.getByRole("heading",{name:"Case 360°"}).waitFor();
   assert.equal(await page.locator("#case360Detail .case360-towers section").count(),3);

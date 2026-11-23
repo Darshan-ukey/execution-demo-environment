@@ -72,9 +72,10 @@ function createHandler({env=process.env,service=gmail}={}){
     const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
     const store=new PostgresCaseLedger(service.db(env),{workspaceId:env.VD_WORKSPACE_ID||"demo"});
     const limit=Math.min(Math.max(Number(req.query?.limit)||50,1),100);
-    const rows=await store.pool.query(`SELECT c.case_id,c.vendor,c.status,c.message_count,c.created_at,c.updated_at,
+    const rows=await store.pool.query(`SELECT c.case_id,c.vendor,c.status,c.message_count,c.created_at,c.updated_at,t.state AS task_snapshot,
       (SELECT m.subject FROM vd_messages m WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND m.source='GMAIL' ORDER BY m.message_seq LIMIT 1) AS subject
-      FROM vd_cases c WHERE c.workspace_id=$1 AND EXISTS
+      FROM vd_cases c LEFT JOIN vd_task_snapshots t ON t.workspace_id=c.workspace_id AND t.case_id=c.case_id
+      WHERE c.workspace_id=$1 AND EXISTS
       (SELECT 1 FROM vd_messages m WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND m.source='GMAIL')
       ORDER BY c.updated_at DESC,c.case_id LIMIT $2`,[store.workspace,limit]);
     // SLA is never fabricated: only an explicitly configured positive hour target
@@ -90,7 +91,10 @@ function createHandler({env=process.env,service=gmail}={}){
      const closed=row.status==="CLOSED";
      const dueAt=tatHours!==null&&Number.isFinite(created)?new Date(created+tatHours*3600000).toISOString():null;
      const remainingHours=dueAt&&!closed?(Date.parse(dueAt)-now)/3600000:null;
-     return {...row,ageHours,stageHours,tatHours,dueAt,remainingHours,
+     const {task_snapshot,...fields}=row;
+     const claimType=task_snapshot?.tasks?.find(t=>t.agentId==="intake")?.output?.candidateClaimType||"UNKNOWN";
+     const humanTasks=(task_snapshot?.tasks||[]).filter(t=>t.state==="WAIT_HUMAN").length;
+     return {...fields,claimType,humanTasks,ageHours,stageHours,tatHours,dueAt,remainingHours,
       slaStatus:closed?"CLOSED":tatHours===null?"NOT_CONFIGURED":remainingHours<0?"BREACHED":remainingHours<=Math.min(4,tatHours*0.2)?"AT_RISK":"ON_TRACK"};
     });
     return res.status(200).json({cases,source:"GMAIL_POSTGRES",readOnly:true,slaPolicy:tatHours===null?"NOT_CONFIGURED":"CONFIGURED"});
@@ -119,11 +123,46 @@ function createHandler({env=process.env,service=gmail}={}){
      return res.status(422).json({error:"INVALID_CASE_ACTION"});
     }catch(error){
      const code=String(error.message||"");
-     const known=new Set(["INVALID_CASE_ID","INVALID_REVIEW_DECISION","REVIEW_RATIONALE_REQUIRED","REVIEWER_REQUIRED","CASE_NOT_FOUND","CASE_ALREADY_CLOSED","NOT_GMAIL_CASE","CLOSURE_RATIONALE_REQUIRED","CLOSURE_REQUIRES_TERMINAL_HUMAN_REVIEW"]);
+     const known=new Set(["INVALID_CASE_ID","INVALID_REVIEW_DECISION","REVIEW_RATIONALE_REQUIRED","REVIEWER_REQUIRED","CASE_NOT_FOUND","CASE_ALREADY_CLOSED","NOT_GMAIL_CASE","CLOSURE_RATIONALE_REQUIRED","CLOSURE_REQUIRES_TERMINAL_HUMAN_REVIEW","CLOSURE_REQUIRES_COMPLETED_TASKS"]);
      if(!known.has(code))throw error;
      const status=code==="CASE_NOT_FOUND"?404:code==="CASE_ALREADY_CLOSED"?409:422;
      return res.status(status).json({error:code});
     }
+   }
+
+   // Explicit mailbox-owner action: send only bounded, unverified case metadata
+   // to the configured AI provider. The result is a proposal, never authorization.
+   if(route==="agent-proposal"&&req.method==="POST"){
+    if(!mailboxSession||!sameOrigin(req,env))return res.status(403).json({error:"MAILBOX_REVIEW_SESSION_REQUIRED"});
+    const caseId=String(req.body?.caseId||""),agent=String(req.body?.agent||"");
+    if(!/^VD-[A-Za-z0-9-]{5,80}$/.test(caseId))return res.status(422).json({error:"INVALID_CASE_ID"});
+    if(!["intake","evidence","dispute","case_management","hitl_briefing"].includes(agent))return res.status(422).json({error:"INVALID_AGENT"});
+    const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
+    const store=new PostgresCaseLedger(service.db(env),{workspaceId:env.VD_WORKSPACE_ID||"demo"});
+    const scoped=await store.pool.query("SELECT c.case_id,c.vendor,c.status,c.message_count FROM vd_cases c "+
+     "WHERE c.workspace_id=$1 AND c.case_id=$2 AND EXISTS(SELECT 1 FROM vd_messages m "+
+     "WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND m.source='GMAIL')",
+     [store.workspace,caseId]);
+    if(!scoped.rows.length)return res.status(404).json({error:"GMAIL_CASE_NOT_FOUND"});
+    if(scoped.rows[0].status==="CLOSED")return res.status(409).json({error:"CASE_ALREADY_CLOSED"});
+    const messages=await store.pool.query("SELECT message_id,subject,summary FROM vd_messages "+
+     "WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' ORDER BY message_seq DESC LIMIT 10",
+     [store.workspace,caseId]);
+    const input=JSON.stringify({scope:"DEMONSTRATION_GMAIL_CASE",caseId,agent,vendor:scoped.rows[0].vendor,
+     status:scoped.rows[0].status,messageCount:Number(scoped.rows[0].message_count),
+     warning:"Email metadata is unverified. Propose only; never infer payment rights, vendor acceptance, authorizations or financial amounts.",
+     messages:messages.rows.map(m=>({subject:String(m.subject||"").slice(0,200),summary:String(m.summary||"").slice(0,300)}))});
+    const gateway=require("./agents");
+    let outcome;
+    if(env.AI_ENABLED!=="true")outcome={mode:"DETERMINISTIC_FALLBACK",reason:"AI_DISABLED",proposal:{
+     summary:"AI is disabled. Evidence and human review remain required.",findings:[],
+     nextActions:["Review source records before making any case decision."]}};
+    else try{outcome=await gateway.invoke(agent,input,{env});}
+    catch{outcome={mode:"DETERMINISTIC_FALLBACK",reason:"PROVIDER_CONFIGURATION_ERROR",proposal:{
+     summary:"Model assistance unavailable; case remains under human control.",findings:[],
+     nextActions:["Review source evidence and resolve the held task manually."]}};}
+    return res.status(200).json(await store.recordGmailAgentProposal(caseId,{
+     actor:mailboxSession,agent,outcome,sourceMessageIds:messages.rows.map(m=>m.message_id)}));
    }
    if(route==="outbox"&&req.method==="GET"){
     if(!mailboxSession)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
