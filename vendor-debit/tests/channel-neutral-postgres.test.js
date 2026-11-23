@@ -81,6 +81,23 @@ if(!process.env.VD_CI_DATABASE_URL){
    assert.equal(ingest.decision,"NEW_CASE");
    const before=await store.getCase(ingest.caseId);
    assert.equal(before.execution.stage,"INTAKE_HOLD");
+   // Simulate a pre-v1.3 live Gmail case without a common execution snapshot.
+   // Re-enable source-neutral processing using the original provider message ID,
+   // preserving recorded classification, human hold, and original email.
+   await pool.query("UPDATE vd_task_snapshots SET state=state - 'execution' WHERE workspace_id=$1 AND case_id=$2",
+    [workspace,ingest.caseId]);
+   const activated=await store.startCaseProcessing({
+    channel:"EMAIL",sourceId:"gmail-test-intake-001",caseId:ingest.caseId,
+    candidate:{vendor:"Vendor Alpha",claimType:"SHORTAGE"},verifiedSourceRefs:[],actor:"CI Authorized Gmail Operator"});
+   assert.equal(activated.stage,"INTAKE_HOLD");
+   const restored=await store.getCase(ingest.caseId);
+   assert.equal(restored.messages.length,1);
+   assert.equal(restored.tasks.filter(t=>t.agentId==="intake").length,1,"Original deterministic classification retained");
+   assert.equal(restored.tasks.filter(t=>t.state==="WAIT_HUMAN").length,1,"Original human review hold retained");
+   assert.equal((await store.startCaseProcessing({
+    channel:"EMAIL",sourceId:"gmail-test-intake-001",caseId:ingest.caseId,
+    candidate:{vendor:"Vendor Alpha"},actor:"CI Authorized Gmail Operator"})).idempotent,true);
+
    assert.equal(before.execution.origin.channel,"EMAIL");
    assert.equal(before.tasks.filter(t=>t.state==="WAIT_HUMAN").length,1);
    let p=await store.advanceCaseProcessing(ingest.caseId,{
