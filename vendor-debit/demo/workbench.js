@@ -1013,7 +1013,7 @@ function render(){
   setHeading();root.innerHTML=heading("Vendor Debit case workbench","Source evidence, agent execution, human handoff and next action")+
   gmailCaseCards(state.page==="exceptions")+gmailOperationalWorkbench();return;
  }
- if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the workflow API.</p></div>';return;}
+ if(!state.order.length&&!(state.remoteCase&&state.page==="case360")){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the workflow API.</p></div>';return;}
  setHeading();
  if(state.page==="command")renderCommand();
  else if(state.page==="operations"||state.page==="exceptions")renderOperations();
