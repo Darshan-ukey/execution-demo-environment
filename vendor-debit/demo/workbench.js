@@ -85,7 +85,7 @@ function gmailCaseCards(onlyExceptions=false){
   const closed=c.status==="CLOSED";
   if((view==="active"&&closed)||(view==="history"&&!closed))return false;
   if(state.page==="disputes"&&!["IMEI_DISPUTE","RETURN"].includes(c.claimType)&&c.status!=="HITL_CORRELATION")return false;
-  if(onlyExceptions&&!["HITL_CORRELATION","INTAKE_HOLD"].includes(c.status))return false;
+  if(onlyExceptions&&!(/HOLD|HITL|DISPUTE|REJECT|EXCEPTION|WAIT/.test(c.executionStage||c.status||"")||Number(c.humanTasks)>0||state.remoteWorklist.some(t=>t.caseId===c.case_id)))return false;
   const date=String(c.created_at||"").slice(0,10);
   if((from&&date<from)||(to&&date>to))return false;
   return !q||[c.case_id,c.vendor,c.subject].some(s=>String(s||"").toLowerCase().includes(q));
@@ -107,7 +107,7 @@ function sharedIntakeCaseCards(onlyExceptions=false){
  const gmailIds=new Set(state.gmailCases.map(c=>c.case_id));
  const scenarioIds=new Set(all().map(c=>c.id));
  const rows=state.remoteCases.filter(c=>!gmailIds.has(c.case_id)&&!scenarioIds.has(c.case_id)&&
-  (!onlyExceptions||/HOLD|HITL|DISPUTE|REJECT|EXCEPTION|WAIT/.test(c.status||""))&&
+  (!onlyExceptions||/HOLD|HITL|DISPUTE|REJECT|EXCEPTION|WAIT/.test(c.status||"")||state.remoteWorklist.some(t=>t.caseId===c.case_id))&&
   (state.historyView!=="active"||c.status!=="CLOSED")&&
   (state.historyView!=="history"||c.status==="CLOSED")&&
   (!state.historyQuery||[c.case_id,c.vendor].some(x=>String(x||"").toLowerCase().includes(state.historyQuery.toLowerCase()))));
@@ -754,7 +754,7 @@ function remoteCaseQueue(){
   if(state.page==="disputes"&&c.case_id!==selected&&
    !["IMEI_DISPUTE","RETURN"].includes(c.claimType)&&c.status!=="DISPUTE_INVESTIGATION")return false;
   if(state.page==="exceptions"&&c.case_id!==selected&&
-   !["HITL_CORRELATION","INTAKE_HOLD","EVIDENCE_HOLD","RULE_OR_POLICY_HOLD","POSTING_HUMAN_REQUIRED"].includes(c.status))return false;
+   !(/HOLD|HITL|DISPUTE|REJECT|EXCEPTION|WAIT/.test(c.executionStage||c.status||"")||Number(c.humanTasks)>0||state.remoteWorklist.some(t=>t.caseId===c.case_id)))return false;
   return c.status!=="CLOSED"||c.case_id===selected;
  });
  return '<aside class="card inbox remote-case-queue" aria-label="Persisted case work queue">'+
@@ -1003,7 +1003,7 @@ function render(){
  if(state.page==="disputes"&&state.remoteCase&&!state.remoteCase.previewScope){
   const selected=state.gmailCases.find(x=>x.case_id===state.remoteCase.case_id);
   const claimType=selected?.claimType||state.remoteCase.claimType||
-   state.remoteCase.execution?.candidate?.claimType||state.remoteCase.twin?.taskSnapshot?.execution?.candidate?.claimType;
+   state.remoteCase.execution?.candidate?.claimType||state.remoteCase.twin?.taskSnapshot?.execution?.batch?.claimType||state.remoteCase.twin?.taskSnapshot?.execution?.candidate?.claimType;
   if(!["IMEI_DISPUTE","RETURN"].includes(claimType)&&
     !/DISPUTE|HITL_CORRELATION/.test(state.remoteCase.execution?.stage||state.remoteCase.status||""))
    state.remoteCase=null;
