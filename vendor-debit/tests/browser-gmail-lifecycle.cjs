@@ -81,10 +81,10 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-gmail-workbench="'+caseId+'"]').click();
   await page.locator(".gmail-operational-workbench").waitFor();
   const workbenchText=await page.locator(".gmail-operational-workbench").innerText();
-  assert.match(workbenchText,/Extracted claim candidate/);
+  assert.match(workbenchText,/Claim candidate/);
   assert.match(workbenchText,/SHORTAGE/);
-  assert.match(workbenchText,/Agent execution and handoff/);
-  assert.match(workbenchText,/Human reviewer: inspect source correspondence/);
+  assert.match(workbenchText,/Recorded work and agent provenance/);
+  assert.match(workbenchText,/Activate standard case processing/);
   await page.locator(".gmail-operational-workbench summary").first().click();
   assert.match(await page.locator(".gmail-source-body").first().innerText(),/PO-445/);
   await page.locator('[data-action="CLOSE_GMAIL_WORKBENCH"]').click();
