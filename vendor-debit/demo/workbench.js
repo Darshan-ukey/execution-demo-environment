@@ -9,7 +9,7 @@ const LABELS={
  AP_PARTIAL_HANDOVER_OPEN_BALANCE:"Partial handover",ESCALATION_REJECTED:"Review rejected",
  ESCALATION_APPROVED_REQUIRES_RESOLUTION:"Resolution required",IN_PROGRESS:"In progress"
 };
-const colorFor=s=>/HANDOVER/.test(s)?"success":/ESCALAT|HOLD|REJECTED/.test(s)?"warning":/DISPUTE/.test(s)?"danger":/AWAIT/.test(s)?"wait":"muted";
+const colorFor=s=>/POSTING_HUMAN_REQUIRED/.test(s)?"warning":/HANDOVER/.test(s)?"success":/ESCALAT|HOLD|REJECTED/.test(s)?"warning":/DISPUTE/.test(s)?"danger":/AWAIT/.test(s)?"wait":"muted";
 const esc=x=>String(x===null||x===undefined?"":x).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const $=s=>document.querySelector(s);
 const money=(minor,currency="USD")=>new Intl.NumberFormat("en-US",{style:"currency",currency:currency||"USD",minimumFractionDigits:2}).format((minor||0)/100);
@@ -612,6 +612,15 @@ function manualCaseCreationForm(){
   '<div class="section-actions"><button class="outline" data-action="SUBMIT_MANUAL_CASE">Create with supplied trade documents</button><button class="outline" data-action="SUBMIT_MANUAL_INTAKE_HOLD">Create intake hold — documents missing</button></div>'+
   '<p class="muted tiny">Unknown or unverified evidence produces a hold for a human processor. Financial posting always requires a separate reviewer.</p></section>';
 }
+function caseReasonLabel(code){
+ const s=String(code||"").trim();
+ if(s==="STRUCTURED_TRADE_DOCUMENTS_REQUIRED")return "Required trade details are missing. Review the purchase order, invoice and receipt evidence before proceeding.";
+ if(s==="HUMAN_POSTING_AUTHORIZATION_MANDATORY")return "A finance-authorized human must review the prepared debit before any mock posting.";
+ if(s==="HUMAN_REQUESTED_ADDITIONAL_EVIDENCE")return "A reviewer has requested additional source evidence.";
+ if(s.startsWith("UNVERIFIED_SOURCE_REFS:"))return "Source document references still need human verification: "+s.slice("UNVERIFIED_SOURCE_REFS:".length).replaceAll(", ",", ");
+ if(s.startsWith("INTAKE_VALIDATION:"))return "The submitted trade details need correction: "+s.slice("INTAKE_VALIDATION:".length).replaceAll("_"," ").toLowerCase();
+ return s.replaceAll("_"," ").toLowerCase()||"The current processing stage requires review.";
+}
 function commonWorkstepPanel(r){
  const e=r.execution||r.twin?.taskSnapshot?.execution;
  if(!e)return '<section class="gmail-common-workstep"><h3>Activate standard case processing</h3><p class="muted tiny">This existing Gmail case predates the shared workflow. Its original messages and agent history will be preserved; activating processing creates the standard human workstep without authorizing any debit.</p>'+(r.mailboxScope?'<button class="outline" data-action="ACTIVATE_COMMON_CASE">Start standard case processing</button>':'<p class="muted tiny">Reconnect the Gmail mailbox to start processing this existing case.</p>')+'</section>';
@@ -619,7 +628,7 @@ function commonWorkstepPanel(r){
  const q=[["Why is this assigned to a human?",questions.whyAssigned],["What did automation complete?",questions.agentsCompleted],
   ["Which evidence is available?",questions.evidenceAvailable],["What must I decide?",questions.humanDecision],
   ["What happens after my decision?",questions.whatHappensNext]]
-  .map(([label,value])=>'<div class="gmail-handoff-question"><strong>'+esc(label)+'</strong><p>'+esc(value||"Not established")+'</p></div>').join("");
+  .map(([label,value],i)=>'<div class="gmail-handoff-question"><strong>'+esc(label)+'</strong><p>'+esc(i===0?caseReasonLabel(value):value||"Not established")+'</p></div>').join("");
  const existing=r.twin?.taskSnapshot?.execution?.batch||{},d=existing.documents||[],
   doc=type=>d.find(x=>x.type===type)||{ref:"",fields:{}};
  const input=(id,label,val="",type="text",place="")=>'<label class="gmail-field"><span>'+esc(label)+'</span><input id="'+id+'" type="'+type+'" value="'+esc(val)+'" placeholder="'+esc(place)+'"></label>';
@@ -678,7 +687,7 @@ function commonWorkstepPanel(r){
  const vendor=stage==="AWAIT_VENDOR"?
   '<div class="gmail-finance-boundary"><strong>Awaiting documented vendor response</strong><p>Record a verified vendor response before reconciliation, dispute or AP handover.</p>'+
   '<button class="outline" data-action="COMMON_VENDOR_RESPONSE">Record vendor response</button></div>':"";
- return '<section class="gmail-common-workstep"><div class="panel-headline"><div><h3>Current processing stage</h3><strong>'+esc(stage.replace(/_/g," "))+'</strong></div><span class="status-chip warning">Human controlled</span></div>'+
+ return '<section class="gmail-common-workstep"><div class="panel-headline"><div><h3>Current processing stage</h3><strong>'+esc(stage.replace(/_/g," "))+'</strong></div><span class="status-chip '+(e.handoff?"warning":"muted")'+'">'+(e.handoff?"Human action required":"Current processing status")+'</span></div>'+
   '<div class="gmail-handoff-grid">'+q+'</div>'+agentPanel+fields+supervisor+finance+vendor+dispute+closure+
   '<p class="muted tiny">Source-neutral workflow state · '+esc(e.origin?.channel||"Unknown channel")+
   ' · Version '+esc(e.version||0)+' · No actual ERP or financial settlement is performed.</p></section>';
@@ -817,7 +826,7 @@ function gmailOperationalWorkbench(){
   '<div><small>Claim candidate</small><strong>'+esc(String(type).replace(/_/g," "))+'</strong></div>'+
   '<div><small>Verified source refs</small><strong>'+refs.length+'</strong></div>'+
   '<div><small>Recorded rule steps</small><strong>'+steps.length+'</strong></div>'+
-  '<div><small>Human handoff</small><strong>'+esc(human?.queue||"None currently assigned")+'</strong></div></div></header>'+
+  '<div><small>Human handoff</small><strong>'+esc(human?.queue==="FINANCIAL_POSTING"?"Finance reviewer":human?.queue==="HUMAN_PROCESSING"?"Human processor":tasks.some(t=>t.state==="WAIT_HUMAN")?"Legacy review pending":"None currently assigned")+'</strong></div></div></header>'+
   remoteProcessingRail(execution)+
   '<div class="remote-processing-grid"><aside class="remote-source-panel"><div class="panel-kicker">ORIGINAL SOURCE & EVIDENCE</div>'+
   '<h3>Incoming correspondence</h3><p class="muted tiny">'+messages.length+' indexed message(s). Claims and amounts require trade verification.</p>'+
