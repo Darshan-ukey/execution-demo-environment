@@ -69,6 +69,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator(".gmail-operational-workbench [data-action=REVIEW_GMAIL_CASE]").count(),0,"Separate Gmail review must not bypass standard worksteps");
   assert.equal(await page.locator(".gmail-operational-workbench [data-action=CLOSE_GMAIL_CASE]").count(),0,"Separate Gmail closure must not bypass standard worksteps");
   assert.match(await page.locator(".remote-source-panel").innerText(),/Shortage vendor debit/);
+  fs.mkdirSync("vendor-debit/tests/browser-evidence",{recursive:true});
+  await page.screenshot({path:"vendor-debit/tests/browser-evidence/common-source-neutral-workbench.png",fullPage:true});
   await page.locator('.gmail-operational-workbench [data-action="OPEN_CASE360"]').click();
   await page.locator(".remote-360").waitFor();
   assert.match(await page.locator(".remote-360").innerText(),/VD-COMMON-EMAIL-001/,
@@ -93,6 +95,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector(".gmail-common-workstep")?.textContent.includes("POSTING HUMAN REQUIRED"));
   assert.equal(stage.stage,"POSTING_HUMAN_REQUIRED");
   assert.match(await page.locator(".remote-process-flow .flow-step.active").innerText(),/Posting approval/);
+  await page.screenshot({path:"vendor-debit/tests/browser-evidence/common-human-posting-hold.png",fullPage:true});
   assert.equal(await page.locator(".remote-activity-section").count(),1,"Agent task history must remain accessible");
   assert.equal(stage.runtime.snapshot.record.state.debit,"VALIDATED");
   assert.equal(stage.runtime.snapshot.record.state.vendor,"NOT_SUBMITTED");
