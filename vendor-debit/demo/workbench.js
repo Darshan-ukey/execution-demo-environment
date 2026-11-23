@@ -102,6 +102,26 @@ function gmailCaseCards(onlyExceptions=false){
  '<div class="section-actions"><label>View <select id="gmailHistoryView">'+options+'</select></label><label>From <input type="date" id="gmailHistoryFrom" value="'+esc(from)+'"></label><label>To <input type="date" id="gmailHistoryTo" value="'+esc(to)+'"></label><label>Search <input id="gmailHistoryQuery" placeholder="Case ID / vendor / subject" value="'+esc(state.historyQuery)+'"></label><button class="outline mini" data-action="FILTER_GMAIL_CASES">Apply filters</button></div>'+
  (state.gmailLoaded?(rows||'<div class="empty-state">No Gmail cases match these filters.</div>'):'<p class="muted tiny">Gmail cases unavailable'+(state.gmailError?': '+esc(state.gmailError):"")+'</p>')+'</section>';
 }
+function sharedIntakeCaseCards(onlyExceptions=false){
+ if(!state.ledgerToken)return "";
+ const gmailIds=new Set(state.gmailCases.map(c=>c.case_id));
+ const scenarioIds=new Set(all().map(c=>c.id));
+ const rows=state.remoteCases.filter(c=>!gmailIds.has(c.case_id)&&!scenarioIds.has(c.case_id)&&
+  (!onlyExceptions||/HOLD|HITL|DISPUTE|REJECT|EXCEPTION|WAIT/.test(c.status||""))&&
+  (state.historyView!=="active"||c.status!=="CLOSED")&&
+  (state.historyView!=="history"||c.status==="CLOSED")&&
+  (!state.historyQuery||[c.case_id,c.vendor].some(x=>String(x||"").toLowerCase().includes(state.historyQuery.toLowerCase()))));
+ const content=rows.map(c=>'<article class="gmail-queue-row"><div class="gmail-queue-primary"><div><strong>'+
+  esc(c.vendor||"Vendor not classified")+'</strong><p class="muted tiny">Source-linked record in shared case ledger</p>'+
+  '<small class="gmail-case-id">'+esc(c.case_id)+'</small></div><div class="gmail-queue-status">'+chip(c.status||"UNKNOWN")+
+  '<small>'+esc(c.message_count||0)+' indexed messages · '+esc(c.updated_at||"No updated time")+'</small></div>'+
+  '<button class="outline mini" data-gmail-workbench="'+esc(c.case_id)+'">Process case</button>'+
+  '<button class="outline mini" data-remote-case="'+esc(c.case_id)+'">Case 360°</button></div></article>').join("");
+ return '<section class="card wide-panel shared-intake-queue" aria-label="Other persisted intake cases" style="margin:14px 0">'+
+  '<div class="panel-headline"><div><h2>Other persisted intake cases</h2>'+
+  '<p class="muted tiny">Shared case engine · manual, Excel and other registered sources when present. Original channel is confirmed within each case.</p>'+
+  '</div></div>'+(content||'<p class="muted tiny">No other persisted cases in the selected view.</p>')+'</section>';
+}
 function demoCommunicationCards(onlyExceptions=false){
  const snap=state.demoCommunication;
  if(!snap?.cases?.length)return "";
@@ -720,7 +740,8 @@ async function commonFinancePosting(){
 }
 function remoteCaseQueue(){
  const selected=state.remoteCase?.case_id;
- const rows=state.gmailCases.filter(c=>{
+ const seen=new Set(state.gmailCases.map(c=>c.case_id));
+ const rows=[...state.gmailCases,...(state.ledgerToken?state.remoteCases.filter(c=>!seen.has(c.case_id)&&!all().some(d=>d.id===c.case_id)):[])].filter(c=>{
   if(state.page==="disputes"&&c.case_id!==selected&&
    !["IMEI_DISPUTE","RETURN"].includes(c.claimType)&&c.status!=="DISPUTE_INVESTIGATION")return false;
   if(state.page==="exceptions"&&c.case_id!==selected&&
@@ -729,7 +750,7 @@ function remoteCaseQueue(){
  });
  return '<aside class="card inbox remote-case-queue" aria-label="Persisted case work queue">'+
   '<div class="card-head"><h2>Case work queue</h2><span class="counter">'+rows.length+' cases</span></div>'+
-  '<div class="remote-queue-caption">Persisted cases · select a case to process</div>'+
+  '<div class="remote-queue-caption">All registered channels · select a case</div>'+
   '<div class="remote-case-queue-list">'+(rows.map(c=>{
    const active=c.case_id===selected,stage=c.executionStage||c.status||"UNKNOWN";
    return '<button type="button" class="remote-case-queue-item '+(active?"selected":"")+
@@ -985,7 +1006,7 @@ function render(){
  if(!state.demoLoaded&&!(state.remoteCase&&["case360","operations","disputes","exceptions","command"].includes(state.page))&&["command","operations","disputes","case360","exceptions"].includes(state.page)){
   setHeading();
   root.innerHTML=heading(state.page==="case360"?"Case 360°":"Vendor Debit Operations","No demonstration scenarios loaded. Gmail cases are retrieved independently from PostgreSQL.")+
-  '<section class="card wide-panel"><h2>Operational case queue</h2><p class="muted tiny">No demonstration scenarios are loaded. Any intake channel uses the same case processing engine.</p><div class="section-actions"><button class="outline" data-action="OPEN_MANUAL_CASE">+ Create manual case</button><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect shared ledger</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+manualCaseCreationForm()+gmailCaseCards(state.page==="exceptions")+gmailOperationalWorkbench()+demoCommunicationCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
+  '<section class="card wide-panel"><h2>Operational case queue</h2><p class="muted tiny">No demonstration scenarios are loaded. Any intake channel uses the same case processing engine.</p><div class="section-actions"><button class="outline" data-action="OPEN_MANUAL_CASE">+ Create manual case</button><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect shared ledger</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+manualCaseCreationForm()+gmailCaseCards(state.page==="exceptions")+sharedIntakeCaseCards(state.page==="exceptions")+gmailOperationalWorkbench()+demoCommunicationCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
   return;
  }
  if(!state.demoLoaded&&state.remoteCase&&["operations","disputes","exceptions","command"].includes(state.page)){
@@ -1004,7 +1025,7 @@ function render(){
  else if(state.page==="outputs")renderOutputs();
  else if(state.page==="productivity")renderLab();
  else renderAgents();
- if(["command","operations","disputes","exceptions","manager"].includes(state.page))root.insertAdjacentHTML("afterbegin",gmailCaseCards(state.page==="exceptions")+demoCommunicationCards(state.page==="exceptions"));
+ if(["command","operations","disputes","exceptions","manager"].includes(state.page))root.insertAdjacentHTML("afterbegin",gmailCaseCards(state.page==="exceptions")+sharedIntakeCaseCards(state.page==="exceptions")+demoCommunicationCards(state.page==="exceptions"));
 }
 function renderQueueList(){
  const n=$("#caseList");if(!n)return;
