@@ -93,6 +93,7 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator(".manager-metrics").innerText(),/Gmail cases awaiting review\s*1/);
   await page.locator("#demoRole").selectOption("operator");
   await page.locator('.main-nav [data-nav="case360"]').click();
+  await page.locator('[data-remote-case="'+caseId+'"]').click();
   await page.locator('[data-action="RUN_GMAIL_AGENT"]').waitFor();
 
   await page.locator('[data-action="RUN_GMAIL_AGENT"]').click();
