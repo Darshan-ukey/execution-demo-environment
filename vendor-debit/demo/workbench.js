@@ -642,6 +642,10 @@ function commonWorkstepPanel(r){
   '<div class="section-actions"><button class="outline" data-action="COMMON_RESUME_EVIDENCE">Save verified evidence and revalidate</button>'+
   '<button class="outline" data-action="COMMON_REQUEST_EVIDENCE">Request additional evidence</button>'+
   '<button class="outline" data-action="COMMON_NO_CLAIM">Record no-claim outcome</button></div></details>':"";
+ const supervisor=stage==="RULE_OR_POLICY_HOLD"&&r.twin?.taskSnapshot?.execution?.runtime?.status==="ESCALATED_HITL"?
+  '<div class="gmail-finance-boundary"><strong>Supervisor exception decision</strong><p>A source-validated policy or identifier issue requires supervisor authorization. This is distinct from financial posting.</p>'+
+  (state.ledgerToken?'<button class="outline" data-action="COMMON_SUPERVISOR_APPROVE">Approve controlled exception</button> <button class="outline" data-action="COMMON_SUPERVISOR_REJECT">Reject / return for correction</button>':
+   '<small>Connect a supervisor-authorized shared ledger session to decide.</small>')+'</div>':"";
  const finance=stage==="POSTING_HUMAN_REQUIRED"?
   '<div class="gmail-finance-boundary"><strong>Mandatory human financial posting</strong><p>Deterministic validation is ready. No debit may be issued until a separate authorized human reviews the mock posting. The Gmail session cannot authorize this step.</p>'+
   '<button class="outline" data-action="COMMON_AUTHORIZE_POSTING">Authorized finance review · Mock posting</button></div>':"";
@@ -655,7 +659,7 @@ function commonWorkstepPanel(r){
   '<div class="gmail-finance-boundary"><strong>Awaiting documented vendor response</strong><p>Record a verified vendor response before reconciliation, dispute or AP handover.</p>'+
   '<button class="outline" data-action="COMMON_VENDOR_RESPONSE">Record vendor response</button></div>':"";
  return '<section class="gmail-common-workstep"><div class="panel-headline"><div><h3>Current processing stage</h3><strong>'+esc(stage.replace(/_/g," "))+'</strong></div><span class="status-chip warning">Human controlled</span></div>'+
-  '<div class="gmail-handoff-grid">'+q+'</div>'+agentPanel+fields+finance+vendor+dispute+closure+
+  '<div class="gmail-handoff-grid">'+q+'</div>'+agentPanel+fields+supervisor+finance+vendor+dispute+closure+
   '<p class="muted tiny">Source-neutral workflow state · '+esc(e.origin?.channel||"Unknown channel")+
   ' · Version '+esc(e.version||0)+' · No actual ERP or financial settlement is performed.</p></section>';
 }
@@ -1125,6 +1129,20 @@ async function handleAction(code){
   if(!rationale)return;
   if(!window.confirm("Close this case operationally? External AP settlement remains unconfirmed."))return;
   await commonCaseDecision({type:"CLOSE_OPERATIONAL_CASE",rationale:rationale.trim()});return;
+ }
+ if(code==="COMMON_SUPERVISOR_APPROVE"||code==="COMMON_SUPERVISOR_REJECT"){
+  const c=state.remoteCase;
+  if(!c?.execution||!state.ledgerToken)throw Error("Supervisor-authorized shared ledger is required.");
+  const approve=code==="COMMON_SUPERVISOR_APPROVE";
+  const rationale=window.prompt((approve?"Approval":"Rejection")+" evidence and control rationale (minimum 12 characters)","");
+  if(!rationale)return;
+  const result=await request("/api/case-ledger",{
+   method:"POST",headers:ledgerHeaders(),
+   body:JSON.stringify({type:"ADVANCE_CASE",caseId:c.case_id,action:{
+    type:"SUPERVISOR_REVIEW",approved:approve,key:"SUPERVISOR-"+crypto.randomUUID(),
+    expectedVersion:c.execution.version,rationale:rationale.trim()}})});
+  await loadGmailCases();await loadRemoteCase(c.case_id);state.page="operations";render();
+  notice("Supervisor decision recorded. Next stage: "+result.stage);return;
  }
  if(code==="COMMON_AUTHORIZE_POSTING"){await commonFinancePosting();return;}
  if(code==="COMMON_VENDOR_RESPONSE"){
