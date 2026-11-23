@@ -293,3 +293,21 @@ No feature may be marked VERIFIED solely because its implementation file exists.
 - OPEN: public OAuth connect requires an explicit allowlisted demo Gmail address in Vercel production env; owner must authorize via Google once. Full inbox-to-case-to-HITL-to-Gmail response is not yet accepted.
 - OPEN: dedicated supervisor authorization, persistent debit/agent journal convergence, cross-view live consistency, concurrency and owner UAT; do not classify as passed by synthetic tests.
 - Evidence discipline: the historical Vercel limit and failed earlier CI tests remain recorded; do not replace with only latest green numbers.
+
+## 2026-11-23 restoration acceptance — older case-processing UI with common engine (PR #26)
+
+**Functional target:** PRD §30, retaining §§27–29. The newer production UI is a technical reference, not the owner-accepted UX baseline. The processing screen must reuse the earlier integrated case list, execution flow, five-question handoff, original evidence, task provenance, and Case 360° while preserving v1.3 engine controls.
+
+| Check | Engineering status | Evidence / residual risk |
+|---|---|---|
+| Persisted case opens restored queue + execution + decision workspace | BUILT / regression-tested | `workbench.js`, `workbench.css`, `browser-common-processing.cjs` |
+| Common case stays selected when demo scenarios exist | BUILT / regression-tested | `browser-common-processing.cjs`, `browser-workbench.cjs` |
+| Gmail-only review/close not shown for common-execution cases | BUILT / regression-tested | Browser assertions; historical pre-common Gmail handling remains separate and is not universal posting compliance |
+| Non-Gmail cases displayed by shared-ledger queues | BUILT / browser-tested | `sharedIntakeCaseCards`, `remoteCaseQueue`; live Excel/manual authenticated operational UAT remains open |
+| Open status with pending human task stays in exceptions | BUILT / final CI pending | `remoteWorklist` drives exception inclusion; real assigned-queue and role permissions need live UAT |
+| Five-question human decision brief and finance hold | BUILT / browser-tested | Source/agent/human views; plain-language blocker refinement awaiting final CI; 30-second unassisted role UAT not certified |
+| Full lifecycle and evidence | PARTIAL | Case 360° linked; model-backed automatic execution, complete cross-view state and actual vendor outcomes not verified |
+| Visual inspection | EVIDENCE CAPTURED / OWNER ACCEPTANCE OPEN | [CI 45162278883](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/45162278883) screenshot artifact: `common-source-neutral-workbench.png`, `common-human-posting-hold.png`; responsive browser test still requires named role walkthrough |
+| Full regression | PASS at pre-final-copy commit / FINAL HEAD PENDING | 333/333 native + all Chromium runs in CI 45162278883; later changes cannot inherit PASS without their own readback |
+
+**Release control:** No universal MVP completion claim. Do not deploy before final CI and UX readback. Never interpret mock vendor outcomes or deterministic tasks as live autonomous model execution or financial posting.
