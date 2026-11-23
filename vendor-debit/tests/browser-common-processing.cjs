@@ -65,7 +65,8 @@ const server=http.createServer((req,res)=>{
   await page.locator(".gmail-operational-workbench").waitFor();
   assert.match(await page.locator(".gmail-common-workstep").innerText(),/INTAKE HOLD/);
   assert.match(await page.locator(".gmail-common-workstep").innerText(),/What did automation complete/);
-  assert.match(await page.locator(".gmail-operational-workbench").innerText(),/Trade shortage inquiry/);
+  await page.locator(".gmail-operational-workbench summary").first().click();
+  assert.match(await page.locator(".gmail-source-body").first().innerText(),/Trade shortage inquiry/);
   assert.equal(await page.locator('[data-action="COMMON_AUTHORIZE_POSTING"]').count(),0,
    "Financial posting must be unavailable at intake hold");
   await page.locator(".gmail-human-evidence summary").click();
