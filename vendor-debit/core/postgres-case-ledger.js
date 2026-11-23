@@ -30,7 +30,7 @@ class PostgresCaseLedger{
    await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:VENDOR:"+workspace+":"+m.vendorKey]);
    const prior=await c.query("SELECT case_id,content_hash FROM vd_messages WHERE workspace_id=$1 AND source=$2 AND message_id=$3",[workspace,m.source,m.id]);
    if(prior.rows.length){
-    if(prior.rows[0].content_hash!==m.hash)throw Error("CONFLICTING_MESSAGE_ID");
+    if(prior.rows[0].content_hash!==m.hash)return {caseId:prior.rows[0].case_id,messageId:m.id,source:m.source,decision:"CONTENT_CONFLICT_REVIEW",status:"CONTENT_CONFLICT_REVIEW",reason:"SAME_PROVIDER_ID_DIFFERENT_CONTENT",persistence:"POSTGRES",unchanged:true};
     return {caseId:prior.rows[0].case_id,messageId:m.id,source:m.source,decision:"DUPLICATE_DELIVERY",persistence:"POSTGRES"};
    }
    const pairs=JSON.stringify(Object.entries(m.refs).map(([type,value])=>({type,value})));
