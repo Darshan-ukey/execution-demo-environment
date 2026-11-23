@@ -687,7 +687,7 @@ function commonWorkstepPanel(r){
  const vendor=stage==="AWAIT_VENDOR"?
   '<div class="gmail-finance-boundary"><strong>Awaiting documented vendor response</strong><p>Record a verified vendor response before reconciliation, dispute or AP handover.</p>'+
   '<button class="outline" data-action="COMMON_VENDOR_RESPONSE">Record vendor response</button></div>':"";
- return '<section class="gmail-common-workstep"><div class="panel-headline"><div><h3>Current processing stage</h3><strong>'+esc(stage.replace(/_/g," "))+'</strong></div><span class="status-chip '+(e.handoff?"warning":"muted")'+'">'+(e.handoff?"Human action required":"Current processing status")+'</span></div>'+
+ return '<section class="gmail-common-workstep"><div class="panel-headline"><div><h3>Current processing stage</h3><strong>'+esc(stage.replace(/_/g," "))+'</strong></div><span class="status-chip '+(e.handoff?"warning":"muted")+'">'+(e.handoff?"Human action required":"Current processing status")+'</span></div>'+
   '<div class="gmail-handoff-grid">'+q+'</div>'+agentPanel+fields+supervisor+finance+vendor+dispute+closure+
   '<p class="muted tiny">Source-neutral workflow state · '+esc(e.origin?.channel||"Unknown channel")+
   ' · Version '+esc(e.version||0)+' · No actual ERP or financial settlement is performed.</p></section>';
