@@ -1085,7 +1085,7 @@ async function handleAction(code){
    body:JSON.stringify({type:"CREATE_CASE",channel,
     sourceId:channel+"-SUBMISSION-"+batch.caseId,caseId:batch.caseId,
     batch,verifiedSourceRefs:[]})});
-  await loadRemoteCases();await loadRemoteCase(batch.caseId);state.page="operations";render();
+  await loadSharedCases();await loadRemoteCase(batch.caseId);state.page="operations";render();
   notice("Case registered. Current processing stage: "+result.stage);
   return;
  }
