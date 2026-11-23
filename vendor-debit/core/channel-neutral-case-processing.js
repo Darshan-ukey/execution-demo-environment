@@ -143,7 +143,7 @@ function applyHuman(state,action){
     throw Error("DISPUTE_CORRECTION_SOURCE_REQUIRED");
   const r=workflow.correctAndResubmit(s.runtime,patch,rationale);
   s.runtime=r;s.evidenceRefs=[...new Set([...s.evidenceRefs,...action.sourceRefs])];
-  s.stage=r.status==="SOURCE_OR_RULE_HOLD"?"RULE_OR_POLICY_HOLD":r.status;
+  s.stage=["SOURCE_OR_RULE_HOLD","ESCALATED_HITL","ESCALATION_APPROVED_REQUIRES_RESOLUTION"].includes(r.status)?"RULE_OR_POLICY_HOLD":r.status;
   s.blocker=r.detail&&typeof r.detail==="string"?r.detail:null;
  }else if(type==="CLOSE_OPERATIONAL_CASE"){
   if(!s.runtime||s.stage!=="AP_HANDED_OVER"||
