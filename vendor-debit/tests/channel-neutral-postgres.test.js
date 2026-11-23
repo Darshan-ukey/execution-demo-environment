@@ -8,6 +8,17 @@ const {Pool}=require("pg");
 const {PostgresCaseLedger}=require("../core/postgres-case-ledger");
 const {cases}=require("../fixtures/structured-synthetic-cases.json");
 const docs=cases.S1.documents.map(d=>d.ref);
+async function isolatedDatabase(){
+ const schema="vd_ci_"+crypto.randomBytes(6).toString("hex");
+ const admin=new Pool({connectionString:process.env.VD_CI_DATABASE_URL,max:1});
+ await admin.query('CREATE SCHEMA "'+schema+'"');
+ const pool=new Pool({connectionString:process.env.VD_CI_DATABASE_URL,
+  options:"-c search_path="+schema+",public",max:2,connectionTimeoutMillis:5000});
+ const current=await pool.query("SELECT current_schema() AS schema");
+ assert.equal(current.rows[0].schema,schema,"Must migrate only inside isolated UAT schema");
+ return {pool,cleanup:async()=>{await pool.end();await admin.query('DROP SCHEMA "'+schema+'" CASCADE');await admin.end();}};
+}
+
 let k=0;const action=(p,type,rest={})=>({
  type,key:"VD-PG-UAT-"+(++k),actor:"QA Human Processor",role:"processor",
  rationale:"Manually verified the original trade documents and signed the decision.",
@@ -17,7 +28,7 @@ if(!process.env.VD_CI_DATABASE_URL){
  test.skip("Common engine PostgreSQL acceptance requires disposable VD_CI_DATABASE_URL",()=>{});
 }else{
  test("Manual and Excel use the same persisted case/workstep rules, require independent human mock posting and preserve history",async()=>{
-  const pool=new Pool({connectionString:process.env.VD_CI_DATABASE_URL,max:2,connectionTimeoutMillis:5000});
+  const {pool,cleanup}=await isolatedDatabase();
   const workspace="common_"+crypto.randomBytes(5).toString("hex");
   try{
    const folder=path.resolve(__dirname,"../db");
@@ -54,10 +65,10 @@ if(!process.env.VD_CI_DATABASE_URL){
     const noFinancialExternal=await pool.query("SELECT count(*)::int AS real_postings FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND type='ERP_POSTED'",[workspace,id]);
     assert.equal(noFinancialExternal.rows[0].real_postings,0);
    }
-  }finally{await pool.end();}
+  }finally{await cleanup();}
  });
  test("Gmail intake produces the same common execution and human correction resumes to financial gate",async()=>{
-  const pool=new Pool({connectionString:process.env.VD_CI_DATABASE_URL,max:2,connectionTimeoutMillis:5000});
+  const {pool,cleanup}=await isolatedDatabase();
   const workspace="mail_"+crypto.randomBytes(5).toString("hex");
   try{
    const folder=path.resolve(__dirname,"../db");
@@ -91,6 +102,6 @@ if(!process.env.VD_CI_DATABASE_URL){
     rationale:"Authorized demonstration mock debit after reviewing source evidence."});
    assert.equal(p.stage,"AWAIT_VENDOR");
    assert.equal((await store.getCase(ingest.caseId)).execution.financialPosting.authorized,true);
-  }finally{await pool.end();}
+  }finally{await cleanup();}
  });
 }
