@@ -134,6 +134,15 @@ class PostgresCaseLedger{
    const terminal=["NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(decision);
    const current=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
    let state=current.rows[0]?.state||null;
+   // The historical mailbox review controls are an adapter to the same
+   // source-neutral execution: a terminal no-claim decision cannot leave a
+   // hidden, still-active common workflow behind.
+   if(state?.execution&&(terminal||decision==="REQUEST_EVIDENCE")){
+    state.execution=commonProcessing.applyHuman(state.execution,{
+     type:terminal?"NO_CLAIM_REQUIRED":"REQUEST_EVIDENCE",
+     key:reviewKey+":COMMON",expectedVersion:state.execution.version,actor,role:"processor",
+     rationale:rationale.trim()});
+   }
    const advanced=[];
    if(terminal&&state){
     for(const t of state.tasks||[]){
@@ -167,6 +176,8 @@ class PostgresCaseLedger{
    const review=await db.query("SELECT payload FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND type='HUMAN_CASE_REVIEWED' ORDER BY event_id DESC LIMIT 1",[this.workspace,caseId]);
    if(!review.rows.length||!["NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(review.rows[0].payload?.decision))throw Error("CLOSURE_REQUIRES_TERMINAL_HUMAN_REVIEW");
    const current=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   if(current.rows[0]?.state?.execution&&current.rows[0].state.execution.stage!=="CLOSED")
+    throw Error("CLOSURE_REQUIRES_COMPLETED_COMMON_EXECUTION");
    if((current.rows[0]?.state?.tasks||[]).some(t=>["WAIT_HUMAN","READY","RUNNING"].includes(t.state)))throw Error("CLOSURE_REQUIRES_COMPLETED_TASKS");
    await db.query("UPDATE vd_cases SET status='CLOSED',updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
    await this._event(db,caseId,"CASE_CLOSED",actor,this.workspace+":"+caseId+":CLOSED",
