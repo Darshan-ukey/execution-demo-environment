@@ -157,6 +157,8 @@ async function action(page,code,reason){
   outcomes.push({scenario:"SYNTHETIC_AP_OUTPUT_REGISTER_AND_CASE_DRILLDOWN",status:"PASS"});
   await page.locator('[data-action="CONNECT_SHARED_LEDGER"]').click();
   await page.waitForFunction(()=>document.querySelector('[data-action="SAVE_SHARED_CASE"]'));
+  assert.equal(await page.locator('.shared-intake-queue [data-gmail-workbench="LIVE-CASE-001"]').count(),1,
+   "Other persisted cases must be accessible from the operations queue");
   // Persisted task ownership and cross-index search resolve to Case 360, not a second app.
   assert.equal(await page.locator('.shared-task-row[data-remote-case="LIVE-CASE-001"]').count(),1);
   await page.locator('.shared-task-row[data-remote-case="LIVE-CASE-001"]').click();
@@ -166,6 +168,9 @@ async function action(page,code,reason){
   await page.locator("#globalCaseSearch").press("Enter");
   await page.waitForFunction(()=>document.querySelector(".remote-360")?.textContent.includes("Test remote vendor"));
   await page.locator('[data-nav="operations"]').click();
+  await page.locator(".gmail-operational-workbench").waitFor();
+  assert.match(await page.locator(".gmail-operational-workbench").innerText(),/LIVE-CASE-001/);
+  await page.locator('[data-action="CLOSE_GMAIL_WORKBENCH"]').first().click();
   outcomes.push({scenario:"PERSISTED_TASK_WORKLIST_AND_CROSS_MESSAGE_GLOBAL_SEARCH",status:"PASS"});
 
   await page.locator('[data-action="SAVE_SHARED_CASE"]').click();

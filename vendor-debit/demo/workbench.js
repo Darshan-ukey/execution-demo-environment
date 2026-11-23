@@ -9,7 +9,7 @@ const LABELS={
  AP_PARTIAL_HANDOVER_OPEN_BALANCE:"Partial handover",ESCALATION_REJECTED:"Review rejected",
  ESCALATION_APPROVED_REQUIRES_RESOLUTION:"Resolution required",IN_PROGRESS:"In progress"
 };
-const colorFor=s=>/HANDOVER/.test(s)?"success":/ESCALAT|HOLD|REJECTED/.test(s)?"warning":/DISPUTE/.test(s)?"danger":/AWAIT/.test(s)?"wait":"muted";
+const colorFor=s=>/POSTING_HUMAN_REQUIRED/.test(s)?"warning":/HANDOVER/.test(s)?"success":/ESCALAT|HOLD|REJECTED/.test(s)?"warning":/DISPUTE/.test(s)?"danger":/AWAIT/.test(s)?"wait":"muted";
 const esc=x=>String(x===null||x===undefined?"":x).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const $=s=>document.querySelector(s);
 const money=(minor,currency="USD")=>new Intl.NumberFormat("en-US",{style:"currency",currency:currency||"USD",minimumFractionDigits:2}).format((minor||0)/100);
@@ -85,7 +85,7 @@ function gmailCaseCards(onlyExceptions=false){
   const closed=c.status==="CLOSED";
   if((view==="active"&&closed)||(view==="history"&&!closed))return false;
   if(state.page==="disputes"&&!["IMEI_DISPUTE","RETURN"].includes(c.claimType)&&c.status!=="HITL_CORRELATION")return false;
-  if(onlyExceptions&&!["HITL_CORRELATION","INTAKE_HOLD"].includes(c.status))return false;
+  if(onlyExceptions&&!(/HOLD|HITL|DISPUTE|REJECT|EXCEPTION|WAIT/.test(c.executionStage||c.status||"")||Number(c.humanTasks)>0||state.remoteWorklist.some(t=>t.caseId===c.case_id)))return false;
   const date=String(c.created_at||"").slice(0,10);
   if((from&&date<from)||(to&&date>to))return false;
   return !q||[c.case_id,c.vendor,c.subject].some(s=>String(s||"").toLowerCase().includes(q));
@@ -101,6 +101,26 @@ function gmailCaseCards(onlyExceptions=false){
  return '<section class="card wide-panel" style="margin:14px 0"><div class="panel-headline"><div><h2>Gmail-originated cases</h2><p class="muted tiny">PostgreSQL intake records; separate from seeded demonstrations.</p></div><button class="outline mini" data-action="REFRESH_GMAIL_CASES">Refresh cases</button></div>'+
  '<div class="section-actions"><label>View <select id="gmailHistoryView">'+options+'</select></label><label>From <input type="date" id="gmailHistoryFrom" value="'+esc(from)+'"></label><label>To <input type="date" id="gmailHistoryTo" value="'+esc(to)+'"></label><label>Search <input id="gmailHistoryQuery" placeholder="Case ID / vendor / subject" value="'+esc(state.historyQuery)+'"></label><button class="outline mini" data-action="FILTER_GMAIL_CASES">Apply filters</button></div>'+
  (state.gmailLoaded?(rows||'<div class="empty-state">No Gmail cases match these filters.</div>'):'<p class="muted tiny">Gmail cases unavailable'+(state.gmailError?': '+esc(state.gmailError):"")+'</p>')+'</section>';
+}
+function sharedIntakeCaseCards(onlyExceptions=false){
+ if(!state.ledgerToken)return "";
+ const gmailIds=new Set(state.gmailCases.map(c=>c.case_id));
+ const scenarioIds=new Set(all().map(c=>c.id));
+ const rows=state.remoteCases.filter(c=>!gmailIds.has(c.case_id)&&!scenarioIds.has(c.case_id)&&
+  (!onlyExceptions||/HOLD|HITL|DISPUTE|REJECT|EXCEPTION|WAIT/.test(c.status||"")||state.remoteWorklist.some(t=>t.caseId===c.case_id))&&
+  (state.historyView!=="active"||c.status!=="CLOSED")&&
+  (state.historyView!=="history"||c.status==="CLOSED")&&
+  (!state.historyQuery||[c.case_id,c.vendor].some(x=>String(x||"").toLowerCase().includes(state.historyQuery.toLowerCase()))));
+ const content=rows.map(c=>'<article class="gmail-queue-row"><div class="gmail-queue-primary"><div><strong>'+
+  esc(c.vendor||"Vendor not classified")+'</strong><p class="muted tiny">Source-linked record in shared case ledger</p>'+
+  '<small class="gmail-case-id">'+esc(c.case_id)+'</small></div><div class="gmail-queue-status">'+chip(c.status||"UNKNOWN")+
+  '<small>'+esc(c.message_count||0)+' indexed messages · '+esc(c.updated_at||"No updated time")+'</small></div>'+
+  '<button class="outline mini" data-gmail-workbench="'+esc(c.case_id)+'">Process case</button>'+
+  '<button class="outline mini" data-remote-case="'+esc(c.case_id)+'">Case 360°</button></div></article>').join("");
+ return '<section class="card wide-panel shared-intake-queue" aria-label="Other persisted intake cases" style="margin:14px 0">'+
+  '<div class="panel-headline"><div><h2>Other persisted intake cases</h2>'+
+  '<p class="muted tiny">Shared case engine · manual, Excel and other registered sources when present. Original channel is confirmed within each case.</p>'+
+  '</div></div>'+(content||'<p class="muted tiny">No other persisted cases in the selected view.</p>')+'</section>';
 }
 function demoCommunicationCards(onlyExceptions=false){
  const snap=state.demoCommunication;
@@ -592,6 +612,15 @@ function manualCaseCreationForm(){
   '<div class="section-actions"><button class="outline" data-action="SUBMIT_MANUAL_CASE">Create with supplied trade documents</button><button class="outline" data-action="SUBMIT_MANUAL_INTAKE_HOLD">Create intake hold — documents missing</button></div>'+
   '<p class="muted tiny">Unknown or unverified evidence produces a hold for a human processor. Financial posting always requires a separate reviewer.</p></section>';
 }
+function caseReasonLabel(code){
+ const s=String(code||"").trim();
+ if(s==="STRUCTURED_TRADE_DOCUMENTS_REQUIRED")return "Required trade details are missing. Review the purchase order, invoice and receipt evidence before proceeding.";
+ if(s==="HUMAN_POSTING_AUTHORIZATION_MANDATORY")return "A finance-authorized human must review the prepared debit before any mock posting.";
+ if(s==="HUMAN_REQUESTED_ADDITIONAL_EVIDENCE")return "A reviewer has requested additional source evidence.";
+ if(s.startsWith("UNVERIFIED_SOURCE_REFS:"))return "Source document references still need human verification: "+s.slice("UNVERIFIED_SOURCE_REFS:".length).replaceAll(", ",", ");
+ if(s.startsWith("INTAKE_VALIDATION:"))return "The submitted trade details need correction: "+s.slice("INTAKE_VALIDATION:".length).replaceAll("_"," ").toLowerCase();
+ return s.replaceAll("_"," ").toLowerCase()||"The current processing stage requires review.";
+}
 function commonWorkstepPanel(r){
  const e=r.execution||r.twin?.taskSnapshot?.execution;
  if(!e)return '<section class="gmail-common-workstep"><h3>Activate standard case processing</h3><p class="muted tiny">This existing Gmail case predates the shared workflow. Its original messages and agent history will be preserved; activating processing creates the standard human workstep without authorizing any debit.</p>'+(r.mailboxScope?'<button class="outline" data-action="ACTIVATE_COMMON_CASE">Start standard case processing</button>':'<p class="muted tiny">Reconnect the Gmail mailbox to start processing this existing case.</p>')+'</section>';
@@ -599,7 +628,7 @@ function commonWorkstepPanel(r){
  const q=[["Why is this assigned to a human?",questions.whyAssigned],["What did automation complete?",questions.agentsCompleted],
   ["Which evidence is available?",questions.evidenceAvailable],["What must I decide?",questions.humanDecision],
   ["What happens after my decision?",questions.whatHappensNext]]
-  .map(([label,value])=>'<div class="gmail-handoff-question"><strong>'+esc(label)+'</strong><p>'+esc(value||"Not established")+'</p></div>').join("");
+  .map(([label,value],i)=>'<div class="gmail-handoff-question"><strong>'+esc(label)+'</strong><p>'+esc(i===0?caseReasonLabel(value):value||"Not established")+'</p></div>').join("");
  const existing=r.twin?.taskSnapshot?.execution?.batch||{},d=existing.documents||[],
   doc=type=>d.find(x=>x.type===type)||{ref:"",fields:{}};
  const input=(id,label,val="",type="text",place="")=>'<label class="gmail-field"><span>'+esc(label)+'</span><input id="'+id+'" type="'+type+'" value="'+esc(val)+'" placeholder="'+esc(place)+'"></label>';
@@ -658,7 +687,7 @@ function commonWorkstepPanel(r){
  const vendor=stage==="AWAIT_VENDOR"?
   '<div class="gmail-finance-boundary"><strong>Awaiting documented vendor response</strong><p>Record a verified vendor response before reconciliation, dispute or AP handover.</p>'+
   '<button class="outline" data-action="COMMON_VENDOR_RESPONSE">Record vendor response</button></div>':"";
- return '<section class="gmail-common-workstep"><div class="panel-headline"><div><h3>Current processing stage</h3><strong>'+esc(stage.replace(/_/g," "))+'</strong></div><span class="status-chip warning">Human controlled</span></div>'+
+ return '<section class="gmail-common-workstep"><div class="panel-headline"><div><h3>Current processing stage</h3><strong>'+esc(stage.replace(/_/g," "))+'</strong></div><span class="status-chip '+(e.handoff?"warning":"muted")+'">'+(e.handoff?"Human action required":"Current processing status")+'</span></div>'+
   '<div class="gmail-handoff-grid">'+q+'</div>'+agentPanel+fields+supervisor+finance+vendor+dispute+closure+
   '<p class="muted tiny">Source-neutral workflow state · '+esc(e.origin?.channel||"Unknown channel")+
   ' · Version '+esc(e.version||0)+' · No actual ERP or financial settlement is performed.</p></section>';
@@ -718,27 +747,105 @@ async function commonFinancePosting(){
  await loadGmailCases();await loadRemoteCase(c.case_id);state.page="operations";render();
  notice("Finance gate completed; the engine advanced to "+result.stage+".");
 }
+function remoteCaseQueue(){
+ const selected=state.remoteCase?.case_id;
+ const seen=new Set(state.gmailCases.map(c=>c.case_id));
+ const rows=[...state.gmailCases,...(state.ledgerToken?state.remoteCases.filter(c=>!seen.has(c.case_id)&&!all().some(d=>d.id===c.case_id)):[])].filter(c=>{
+  if(state.page==="disputes"&&c.case_id!==selected&&
+   !["IMEI_DISPUTE","RETURN"].includes(c.claimType)&&c.status!=="DISPUTE_INVESTIGATION")return false;
+  if(state.page==="exceptions"&&c.case_id!==selected&&
+   !(/HOLD|HITL|DISPUTE|REJECT|EXCEPTION|WAIT/.test(c.executionStage||c.status||"")||Number(c.humanTasks)>0||state.remoteWorklist.some(t=>t.caseId===c.case_id)))return false;
+  return c.status!=="CLOSED"||c.case_id===selected;
+ });
+ return '<aside class="card inbox remote-case-queue" aria-label="Persisted case work queue">'+
+  '<div class="card-head"><h2>Case work queue</h2><span class="counter">'+rows.length+' cases</span></div>'+
+  '<div class="remote-queue-caption">All registered channels · select a case</div>'+
+  '<div class="remote-case-queue-list">'+(rows.map(c=>{
+   const active=c.case_id===selected,stage=c.executionStage||c.status||"UNKNOWN";
+   return '<button type="button" class="remote-case-queue-item '+(active?"selected":"")+
+    '" data-gmail-workbench="'+esc(c.case_id)+'" aria-current="'+(active?"true":"false")+'">'+
+    '<span class="remote-queue-row-title">'+esc(c.vendor||"Vendor not classified")+'</span>'+
+    '<small>'+esc(c.case_id)+'</small>'+
+    '<span class="remote-queue-subject">'+esc(c.subject||"Source subject not recorded")+'</span>'+
+    '<span class="remote-queue-row-footer">'+chip(stage)+'<small>'+esc(c.claimType||"UNKNOWN")+'</small></span></button>';
+  }).join("")||'<p class="muted tiny">No active persisted cases in this queue.</p>')+'</div>'+
+  '<div class="remote-queue-footer"><button type="button" class="outline mini" data-action="REFRESH_GMAIL_CASES">Refresh queue</button></div>'+
+  '</aside>';
+}
+function remoteProcessingRail(execution){
+ const stage=execution?.stage||"INTAKE_HOLD";
+ const order=["INTAKE_HOLD","EVIDENCE_HOLD","POSTING_HUMAN_REQUIRED","AWAIT_VENDOR","DISPUTE_INVESTIGATION","AP_HANDED_OVER"];
+ const index=stage==="CLOSED"?6:stage==="RULE_OR_POLICY_HOLD"?1:order.indexOf(stage);
+ const position=index<0?1:index;
+ const labels=["Case intake","Evidence & rules","Posting approval","Vendor response","Dispute if needed","AP handoff"];
+ const steps=labels.map((name,i)=>{
+  const skipDispute=i===4&&position>=5&&
+   !((execution?.events||[]).some(e=>/DISPUTE/.test(e.type||"")));
+  const status=skipDispute?"NOT_REQUIRED":i<position?"DONE":i===position?"ACTIVE":"WAITING";
+  const note=skipDispute?"No dispute recorded":status==="DONE"?"Stage passed":status==="ACTIVE"?"Current stage":"Not reached";
+  return '<div class="flow-step '+status.toLowerCase().replace(/_/g,"-")+'" aria-label="'+esc(name+" "+note)+'">'+
+   '<span class="flow-number">'+(status==="DONE"?"✓":i+1)+'</span><strong>'+esc(name)+'</strong><small>'+esc(note)+'</small></div>';
+ });
+ return '<section class="flow-area remote-process-flow" aria-label="Case execution flow"><div class="flow-head">'+
+  '<h3>Case execution flow</h3><small>Current stage from persisted execution · not proof of external settlement</small></div>'+
+  '<div class="flow-rail">'+steps.join("")+'</div></section>';
+}
 function gmailOperationalWorkbench(){
  const r=state.remoteCase;if(!r||r.previewScope)return "";
- const tasks=r.twin?.taskSnapshot?.tasks||r.tasks||[],events=r.twin?.events||r.events||[],messages=r.messages||[];
- const intake=tasks.find(t=>t.agentId==="intake"),hold=tasks.filter(t=>t.state==="WAIT_HUMAN");
- const type=intake?.output?.candidateClaimType||"UNKNOWN",last=events.at(-1);
- const next=hold.length?"Human reviewer: inspect source correspondence, verify trade documents, then record a justified decision.":
-  r.status==="CLOSED"?"Closed — evidence and decision history retained.":"Review case timeline and determine the next authorized action.";
- const actions=r.mailboxScope&&r.status!=="CLOSED"?
-  '<div class="section-actions"><button class="outline" data-action="RUN_GMAIL_AGENT">Run advisory agent</button><button class="outline" data-action="REVIEW_GMAIL_CASE">Record human review</button><button class="outline" data-action="CLOSE_GMAIL_CASE">Close reviewed case</button></div>':
-  '<p class="muted tiny">Human actions require the connected mailbox session.</p>';
- return '<section class="card wide-panel gmail-operational-workbench"><div class="panel-headline"><div><div class="micro">LIVE CASE WORKBENCH · HUMAN CONTROL</div><h2>'+esc(r.case_id)+'</h2><p class="muted tiny">'+esc(r.vendor||"Unverified vendor")+' · '+esc(r.status)+'</p></div><button class="outline mini" data-action="CLOSE_GMAIL_WORKBENCH">Back to queue</button></div>'+
- '<div class="gmail-workflow-grid"><article><small>Extracted claim candidate</small><strong>'+esc(type)+'</strong><p class="muted tiny">From unverified email; not an approved debit</p></article><article><small>Agent work</small><strong>'+tasks.filter(t=>t.state==="COMPLETED").length+' completed</strong><p class="muted tiny">'+tasks.length+' recorded task(s)</p></article><article><small>Human handoff</small><strong>'+hold.length+' awaiting review</strong><p class="muted tiny">'+esc(hold.map(t=>t.agentId||t.persona||"Reviewer").join(", ")||"No active hold")+'</p></article></div>'+
- '<div class="gmail-workflow-grid"><article><h3>Extracted correspondence</h3>'+messages.map(m=>'<div class="gmail-message-item"><strong>'+esc(m.subject||"Untitled email")+'</strong><p>'+esc(m.summary||"No summary")+'</p>'+(m.body?'<details><summary>Read original email</summary><pre class="gmail-source-body">'+esc(m.body)+'</pre></details>':"")+'<small>'+esc(m.message_id||"")+' · '+esc(m.sent_at||"")+'</small></div>').join("")+'</article>'+
- '<article><h3>Agent execution and handoff</h3>'+tasks.map(t=>'<div class="gmail-message-item"><strong>'+esc(t.agentId||t.persona||"Agent")+'</strong> '+chip(t.state)+'<p>'+esc(t.output?.candidateClaimType?"Classification: "+t.output.candidateClaimType:t.output?.summary||t.review?.rationale||"Evidence or human review pending")+'</p><small>Source references: '+esc((t.inputRefs||[]).join(", ")||"None recorded")+'</small></div>').join("")+'</article>'+
- '<article><h3>Next action</h3><p>'+esc(next)+'</p><small>Last recorded event: '+esc(last?.type||"None")+'</small>'+actions+'<p class="muted tiny">No financial posting or vendor acceptance is inferred from email.</p></article></div>'+
- commonWorkstepPanel(r)+'<details class="gmail-audit-expand"><summary>Full evidence, agent proposals and audit timeline</summary>'+remoteCase360()+'</details></section>';
+ const execution=r.execution||r.twin?.taskSnapshot?.execution;
+ const stage=execution?.stage||r.status||"UNKNOWN";
+ const tasks=r.twin?.taskSnapshot?.tasks||r.tasks||[],events=r.twin?.events||r.events||[],
+  messages=r.messages||[],attachments=r.twin?.attachments||[];
+ const intake=tasks.find(t=>t.agentId==="intake");
+ const type=intake?.output?.candidateClaimType||r.claimType||"UNKNOWN";
+ const refs=execution?.evidenceRefs||[],steps=execution?.agentExecution?.deterministicSteps||[],
+  plan=execution?.agentExecution?.advisoryPlan||[],human=execution?.handoff,
+  sourceChannel=execution?.origin?.channel||"EMAIL";
+ const sources=messages.map(m=>'<article class="gmail-message-item"><strong>'+esc(m.subject||"Untitled email")+'</strong>'+
+  '<p>'+esc(m.summary||"Source summary not recorded")+'</p>'+
+  (m.body?'<details><summary>Read original email</summary><pre class="gmail-source-body">'+esc(m.body)+'</pre></details>':
+  '<p class="muted tiny">Original email body is not available in this response.</p>')+
+  '<small>'+esc(m.message_id||"Unspecified message ID")+' · '+esc(m.sent_at||"Time not recorded")+'</small></article>').join("");
+ const taskHistory=tasks.map(t=>'<div class="remote-activity-row"><span class="remote-activity-marker"></span><div><strong>'+
+  esc(t.persona||t.agentId||"Processing workstep")+'</strong> '+chip(t.state||"UNKNOWN")+
+  '<p>'+esc(t.output?.summary||t.output?.candidateClaimType||t.review?.rationale||"No result recorded")+'</p>'+
+  '<small>References: '+esc((t.inputRefs||[]).join(", ")||"Not recorded")+
+  ' · '+(t.output?.modelUsed?"Model use recorded":"No model use established")+'</small></div></div>').join("");
+ const planned=plan.map(t=>'<div class="remote-plan-row"><strong>'+esc(t.persona||t.agentId||"Agent")+
+  '</strong><span class="status-chip muted">Planned, not executed</span><p>'+esc(t.reason||"Planned workstep")+'</p></div>').join("");
+ const attachmentsHtml=attachments.map(a=>'<p class="muted tiny">'+esc(a.filename||"Attachment")+
+  ' · '+esc(a.inspection_status||"Not verified")+'</p>').join("");
+ return '<section class="card detail-card gmail-operational-workbench" id="caseDetail" aria-label="Persisted case execution workbench">'+
+  '<header class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(sourceChannel)+
+  ' · '+esc(String(type).replace(/_/g," "))+' · PERSISTED CASE</div><div class="case-header-title"><h2>'+
+  esc(r.vendor||"Vendor not classified")+'</h2>'+chip(stage)+'</div><p>'+esc(r.case_id)+
+  ' · All intake channels follow the standard processing engine</p></div><div class="case-mini-actions">'+
+  '<button class="outline mini" data-action="OPEN_CASE360">Open Case 360°</button>'+
+  '<button class="outline mini" data-action="CLOSE_GMAIL_WORKBENCH">Back to queue</button></div></div>'+
+  '<div class="case-summary remote-case-summary">'+
+  '<div><small>Claim candidate</small><strong>'+esc(String(type).replace(/_/g," "))+'</strong></div>'+
+  '<div><small>Verified source refs</small><strong>'+refs.length+'</strong></div>'+
+  '<div><small>Recorded rule steps</small><strong>'+steps.length+'</strong></div>'+
+  '<div><small>Human handoff</small><strong>'+esc(human?.queue==="FINANCIAL_POSTING"?"Finance reviewer":human?.queue==="HUMAN_PROCESSING"?"Human processor":tasks.some(t=>t.state==="WAIT_HUMAN")?"Legacy review pending":"None currently assigned")+'</strong></div></div></header>'+
+  remoteProcessingRail(execution)+
+  '<div class="remote-processing-grid"><aside class="remote-source-panel"><div class="panel-kicker">ORIGINAL SOURCE & EVIDENCE</div>'+
+  '<h3>Incoming correspondence</h3><p class="muted tiny">'+messages.length+' indexed message(s). Claims and amounts require trade verification.</p>'+
+  (sources||'<p class="muted tiny">No correspondence returned by the source adapter.</p>')+
+  '<h3>Attachments</h3>'+(attachmentsHtml||'<p class="muted tiny">No inspected attachments in this case response.</p>')+
+  '<h3>Verified trade references</h3><p class="muted tiny">'+esc(refs.join(" · ")||"None verified")+'</p></aside>'+
+  '<div class="remote-decision-panel"><div class="panel-kicker">CURRENT EXECUTION STEP · HUMAN / AGENT HANDOFF</div>'+
+  commonWorkstepPanel(r)+'</div></div>'+
+  '<section class="remote-activity-section"><div class="panel-headline"><div><h3>Recorded work and agent provenance</h3>'+
+  '<p class="muted tiny">Completed task records are distinct from future agent plans.</p></div></div>'+
+  '<div class="remote-activity-grid"><div><h4>Task history</h4>'+(taskHistory||'<p class="muted tiny">No recorded agent or human task results.</p>')+
+  '</div><div><h4>Next agent worksteps</h4>'+(planned||'<p class="muted tiny">No proposed agent worksteps.</p>')+
+  '</div></div></section><details class="gmail-audit-expand"><summary>Expand full case history, evidence and audit timeline</summary>'+
+  remoteCase360()+'</details></section>';
 }
 function remoteCase360(){
  const r=state.remoteCase;if(!r)return "";
  const events=r.twin?.events||r.events||[],messages=r.messages||[],files=r.twin?.attachments||[],output=r.outputs?.outputs||[];
- return '<section class="card detail-card remote-360"><div class="case-header"><div class="micro">'+esc(r.previewScope?"SYNTHETIC FIVE-EMAIL DEMONSTRATION":"PERSISTENT POSTGRES CASE · SOURCE EVENT JOURNAL")+'</div><h2>'+esc(r.case_id||r.twin?.case?.case_id)+'</h2><p>'+esc(r.vendor||"Vendor not classified")+' · '+esc(r.status||"Unknown status")+'</p><p class="muted tiny">'+esc(r.previewScope?"Browser-local synthetic communication history; no database or financial transaction is implied.":"This is a persistent communication/task record. Financial amount is not inferred from the email index.")+'</p><button class="outline mini" data-action="CLOSE_REMOTE_CASE">Back to case explorer</button>'+(r.mailboxScope&&r.status!=="CLOSED"?'<button class="outline mini" data-action="RUN_GMAIL_AGENT">Run advisory agent</button><button class="outline mini" data-action="REVIEW_GMAIL_CASE">Record human review</button><button class="outline mini" data-action="CLOSE_GMAIL_CASE">Close reviewed case</button>':r.previewScope&&r.status!=="CLOSED"?'<button class="outline mini" data-action="REVIEW_DEMO_MESSAGE_CASE">Record human review</button><button class="outline mini" data-action="CLOSE_DEMO_MESSAGE_CASE">Close reviewed case</button>':"")+'</div><div class="case360-towers"><section><h3>Incoming correspondence</h3><p>'+messages.length+' indexed message(s) in current page</p></section><section><h3>Task state</h3><p>'+esc(r.twin?.taskSnapshot?.stage||r.tasks?.length+" task entries")+'</p></section><section><h3>Finance boundary</h3><p>Unconfirmed external settlement</p><span class="status-chip warning">Not projected</span></section></div><div class="case360-section"><h3>Agent and human tasks</h3><div class="case-thread">'+(r.twin?.taskSnapshot?.tasks||r.tasks||[]).map(t=>'<article class="thread-message"><strong>'+esc(t.persona||t.agentId||"Agent task")+'</strong><span class="status-chip">'+esc(t.state||"UNKNOWN")+'</span><p>'+esc(t.id||"")+' · '+esc((t.inputRefs||[]).join(", "))+'</p>'+(t.output?'<small>Recorded outcome: '+esc(JSON.stringify(t.output).slice(0,700))+'</small>':"")+(t.review?'<small>Reviewer reason: '+esc(t.review.rationale||"")+'</small>':"")+'</article>').join("")+'</div><h3>Case timeline</h3><ol class="case360-timeline">'+events.map((e,i)=>'<li><span class="case360-seq">'+esc(e.eventId||e.event_id||i+1)+'</span><div><strong>'+esc(e.type||"Event")+'</strong><p>'+esc(e.actor||"Unknown actor")+' · '+esc(e.at||e.created_at||"No time")+'</p>'+(e.recordedPayload?.proposal?.summary?'<p>Agent proposal: '+esc(e.recordedPayload.proposal.summary)+'</p>':"")+(e.recordedPayload?.mode?'<small>'+esc(e.recordedPayload.mode)+' · '+esc(e.recordedPayload.model||e.recordedPayload.reason||"No provider response")+'</small>':"")+'</div></li>').join("")+'</ol><h3>Vendor messages</h3><div class="case-thread">'+messages.map(m=>'<article class="thread-message"><strong>'+esc(m.subject||"Untitled message")+'</strong><p>'+esc(m.summary||"No stored summary")+'</p><small>'+esc(m.message_id||"")+" · "+esc(m.thread_id||"")+'</small></article>').join("")+'</div><h3>Attachments</h3><div class="case-thread">'+files.map(a=>'<p>'+esc(a.filename||"Attachment")+' · '+esc(a.inspection_status||"Unverified")+'</p>').join("")+'</div><h3>Versioned outputs / mail</h3><div class="case-thread">'+output.map(o=>'<article class="thread-message"><strong>'+esc(o.subject||o.kind||"Output")+'</strong><span class="status-chip warning">'+esc(o.status||"UNKNOWN")+'</span><p>'+esc(o.body||"No stored body")+'</p></article>').join("")+'</div><p class="muted tiny">Live PostgreSQL view is read-only until a fully authorized workflow task is projected. Do not assume a debit amount or real posting from email evidence.</p></div></section>';
+ return '<section class="card detail-card remote-360"><div class="case-header"><div class="micro">'+esc(r.previewScope?"SYNTHETIC FIVE-EMAIL DEMONSTRATION":"PERSISTENT POSTGRES CASE · SOURCE EVENT JOURNAL")+'</div><h2>'+esc(r.case_id||r.twin?.case?.case_id)+'</h2><p>'+esc(r.vendor||"Vendor not classified")+' · '+esc(r.status||"Unknown status")+'</p><p class="muted tiny">'+esc(r.previewScope?"Browser-local synthetic communication history; no database or financial transaction is implied.":"This is a persistent communication/task record. Financial amount is not inferred from the email index.")+'</p><button class="outline mini" data-action="CLOSE_REMOTE_CASE">Back to case explorer</button>'+(!r.execution&&!r.twin?.taskSnapshot?.execution&&r.mailboxScope&&r.status!=="CLOSED"?'<button class="outline mini" data-action="RUN_GMAIL_AGENT">Run advisory agent</button><button class="outline mini" data-action="REVIEW_GMAIL_CASE">Record legacy review</button><button class="outline mini" data-action="CLOSE_GMAIL_CASE">Close legacy reviewed case</button>':r.previewScope&&r.status!=="CLOSED"?'<button class="outline mini" data-action="REVIEW_DEMO_MESSAGE_CASE">Record human review</button><button class="outline mini" data-action="CLOSE_DEMO_MESSAGE_CASE">Close reviewed case</button>':"")+'</div><div class="case360-towers"><section><h3>Incoming correspondence</h3><p>'+messages.length+' indexed message(s) in current page</p></section><section><h3>Task state</h3><p>'+esc(r.twin?.taskSnapshot?.stage||r.tasks?.length+" task entries")+'</p></section><section><h3>Finance boundary</h3><p>Unconfirmed external settlement</p><span class="status-chip warning">Not projected</span></section></div><div class="case360-section"><h3>Agent and human tasks</h3><div class="case-thread">'+(r.twin?.taskSnapshot?.tasks||r.tasks||[]).map(t=>'<article class="thread-message"><strong>'+esc(t.persona||t.agentId||"Agent task")+'</strong><span class="status-chip">'+esc(t.state||"UNKNOWN")+'</span><p>'+esc(t.id||"")+' · '+esc((t.inputRefs||[]).join(", "))+'</p>'+(t.output?'<small>Recorded outcome: '+esc(JSON.stringify(t.output).slice(0,700))+'</small>':"")+(t.review?'<small>Reviewer reason: '+esc(t.review.rationale||"")+'</small>':"")+'</article>').join("")+'</div><h3>Case timeline</h3><ol class="case360-timeline">'+events.map((e,i)=>'<li><span class="case360-seq">'+esc(e.eventId||e.event_id||i+1)+'</span><div><strong>'+esc(e.type||"Event")+'</strong><p>'+esc(e.actor||"Unknown actor")+' · '+esc(e.at||e.created_at||"No time")+'</p>'+(e.recordedPayload?.proposal?.summary?'<p>Agent proposal: '+esc(e.recordedPayload.proposal.summary)+'</p>':"")+(e.recordedPayload?.mode?'<small>'+esc(e.recordedPayload.mode)+' · '+esc(e.recordedPayload.model||e.recordedPayload.reason||"No provider response")+'</small>':"")+'</div></li>').join("")+'</ol><h3>Vendor messages</h3><div class="case-thread">'+messages.map(m=>'<article class="thread-message"><strong>'+esc(m.subject||"Untitled message")+'</strong><p>'+esc(m.summary||"No stored summary")+'</p><small>'+esc(m.message_id||"")+" · "+esc(m.thread_id||"")+'</small></article>').join("")+'</div><h3>Attachments</h3><div class="case-thread">'+files.map(a=>'<p>'+esc(a.filename||"Attachment")+' · '+esc(a.inspection_status||"Unverified")+'</p>').join("")+'</div><h3>Versioned outputs / mail</h3><div class="case-thread">'+output.map(o=>'<article class="thread-message"><strong>'+esc(o.subject||o.kind||"Output")+'</strong><span class="status-chip warning">'+esc(o.status||"UNKNOWN")+'</span><p>'+esc(o.body||"No stored body")+'</p></article>').join("")+'</div><p class="muted tiny">Live PostgreSQL view is read-only until a fully authorized workflow task is projected. Do not assume a debit amount or real posting from email evidence.</p></div></section>';
 }
 function demoHistoryCards(){
  const cases=state.order.map(k=>state.cases[k]).filter(c=>c?.status==="CLOSED");
@@ -893,6 +1000,14 @@ async function refreshForecast(){
 }
 function render(){
  updateRoleNav();
+ if(state.page==="disputes"&&state.remoteCase&&!state.remoteCase.previewScope){
+  const selected=state.gmailCases.find(x=>x.case_id===state.remoteCase.case_id);
+  const claimType=selected?.claimType||state.remoteCase.claimType||
+   state.remoteCase.execution?.candidate?.claimType||state.remoteCase.twin?.taskSnapshot?.execution?.batch?.claimType||state.remoteCase.twin?.taskSnapshot?.execution?.candidate?.claimType;
+  if(!["IMEI_DISPUTE","RETURN"].includes(claimType)&&
+    !/DISPUTE|HITL_CORRELATION/.test(state.remoteCase.execution?.stage||state.remoteCase.status||""))
+   state.remoteCase=null;
+ }
  if(state.page==="disputes"&&!isDisputeCase(getCase())){const first=all().find(isDisputeCase);if(first)state.selected=first.key;}
   if(state.page==="exceptions"&&!hasException(getCase()||{})){const first=all().find(hasException);if(first)state.selected=first.key;}
  if(state.demoLoaded&&!all().length&&!(state.remoteCase&&["case360","operations","disputes","exceptions","command"].includes(state.page))&&["command","operations","disputes","exceptions"].includes(state.page)){
@@ -900,17 +1015,21 @@ function render(){
   '<section class="card wide-panel"><h2>Zero active demonstration cases</h2><button class="outline" data-action="OPEN_DEMO_HISTORY">View historical cases</button></section>'+gmailCaseCards();
   return;
  }
+ if(state.remoteCase&&!state.remoteCase.previewScope&&["operations","disputes","exceptions"].includes(state.page)){
+  setHeading();root.innerHTML=heading("Case execution workbench","One persisted case · one workflow · source evidence, recorded actions and human decisions")+
+   '<div class="queue-shell remote-queue-shell">'+remoteCaseQueue()+gmailOperationalWorkbench()+"</div>";return;
+ }
  if(!state.demoLoaded&&!(state.remoteCase&&["case360","operations","disputes","exceptions","command"].includes(state.page))&&["command","operations","disputes","case360","exceptions"].includes(state.page)){
   setHeading();
   root.innerHTML=heading(state.page==="case360"?"Case 360°":"Vendor Debit Operations","No demonstration scenarios loaded. Gmail cases are retrieved independently from PostgreSQL.")+
-  '<section class="card wide-panel"><h2>Operational case queue</h2><p class="muted tiny">No demonstration scenarios are loaded. Any intake channel uses the same case processing engine.</p><div class="section-actions"><button class="outline" data-action="OPEN_MANUAL_CASE">+ Create manual case</button><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect shared ledger</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+manualCaseCreationForm()+gmailCaseCards(state.page==="exceptions")+gmailOperationalWorkbench()+demoCommunicationCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
+  '<section class="card wide-panel"><h2>Operational case queue</h2><p class="muted tiny">No demonstration scenarios are loaded. Any intake channel uses the same case processing engine.</p><div class="section-actions"><button class="outline" data-action="OPEN_MANUAL_CASE">+ Create manual case</button><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect shared ledger</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+manualCaseCreationForm()+gmailCaseCards(state.page==="exceptions")+sharedIntakeCaseCards(state.page==="exceptions")+gmailOperationalWorkbench()+demoCommunicationCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
   return;
  }
  if(!state.demoLoaded&&state.remoteCase&&["operations","disputes","exceptions","command"].includes(state.page)){
   setHeading();root.innerHTML=heading("Vendor Debit case workbench","Source evidence, agent execution, human handoff and next action")+
   gmailCaseCards(state.page==="exceptions")+gmailOperationalWorkbench();return;
  }
- if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the workflow API.</p></div>';return;}
+ if(!state.order.length&&!(state.remoteCase&&state.page==="case360")){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the workflow API.</p></div>';return;}
  setHeading();
  if(state.page==="command")renderCommand();
  else if(state.page==="operations"||state.page==="exceptions")renderOperations();
@@ -922,7 +1041,7 @@ function render(){
  else if(state.page==="outputs")renderOutputs();
  else if(state.page==="productivity")renderLab();
  else renderAgents();
- if(["command","operations","disputes","exceptions","manager"].includes(state.page))root.insertAdjacentHTML("afterbegin",gmailCaseCards(state.page==="exceptions")+demoCommunicationCards(state.page==="exceptions"));
+ if(["command","operations","disputes","exceptions","manager"].includes(state.page))root.insertAdjacentHTML("afterbegin",gmailCaseCards(state.page==="exceptions")+sharedIntakeCaseCards(state.page==="exceptions")+demoCommunicationCards(state.page==="exceptions"));
 }
 function renderQueueList(){
  const n=$("#caseList");if(!n)return;
