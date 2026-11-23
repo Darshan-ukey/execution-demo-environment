@@ -8,6 +8,7 @@
  * requires a separate, auditable AI gateway call; no LLM success is invented.
  */
 const workflow=require("./workflow-runtime");
+const agents=require("./agent-workflow");
 const CHANNELS=new Set(["EMAIL","MANUAL","EXCEL","PORTAL","API","ERP"]);
 const ROLES=new Set(["processor","specialist","supervisor","financial_processor","admin"]);
 const MAX_HISTORY=120;
@@ -39,6 +40,14 @@ function project(state){
   financialPosting:{required:stage==="POSTING_HUMAN_REQUIRED",authorized:!!r?.postingAuthorization,
    type:"MOCK_ONLY",noRealERPAccess:true,authorization:r?.postingAuthorization||null},
   lastEvent:state.events.at(-1)||null,agentTasks:taskList,
+  agentExecution:{
+   policy:"NO_UNVERIFIED_AUTONOMOUS_FINANCIAL_ACTIONS",
+   deterministicSteps:r?.snapshot?.record?.events?.map(event=>({type:event.type,actor:event.actor||"RULE_ENGINE",
+    sourceRefs:event.evidenceRefs||[],modelUsed:false})).filter(x=>["INTAKE","VALIDATE","RULE_HOLD","OPEN_REVIEW","ISSUE_MOCK_DEBIT"].includes(x.type))||[],
+   advisoryPlan:(r?agents.plan(r):agents.plan({status:"INTAKE_HOLD"})).map(a=>({
+    agentId:a.key,persona:a.persona,reason:a.reason,sourceRefs:a.inputRefs||[],
+    status:"PLANNED_NOT_EXECUTED",modelUsed:false}))
+  },
   handoff:hold?buildHandoff(stage,state.caseId,state.blocker||"Human posting authorization required",refs,taskList):null,
   evidenceRefs:refs,events:clone(state.events)};
 }
