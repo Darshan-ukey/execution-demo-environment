@@ -40,6 +40,11 @@ if(!process.env.VD_CI_DATABASE_URL){
    const duplicate=await store.ingestMessage(messages[0]);
    assert.equal(duplicate.decision,"DUPLICATE_DELIVERY");
    assert.equal(duplicate.caseId,result[0].caseId);
+   const changedDelivery=await store.ingestMessage({...messages[0],body:"Changed source text for the same Gmail provider ID"});
+   assert.equal(changedDelivery.decision,"CONTENT_CONFLICT_REVIEW");
+   assert.equal(changedDelivery.caseId,result[0].caseId);
+   assert.equal(changedDelivery.unchanged,true);
+
 
    const caseId=result[0].caseId;
    const before=await store.getCase(caseId);
