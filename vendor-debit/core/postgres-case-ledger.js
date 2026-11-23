@@ -174,6 +174,7 @@ class PostgresCaseLedger{
   if(!["intake","evidence","dispute","case_management","hitl_briefing"].includes(agent))throw Error("INVALID_AGENT");
   if(typeof actor!=="string"||actor.length<5||actor.length>254)throw Error("REVIEWER_REQUIRED");
   if(!outcome||!["AI_PROPOSAL","DETERMINISTIC_FALLBACK"].includes(outcome.mode))throw Error("INVALID_AGENT_RESULT");
+  if(outcome.appliedActions?.length||outcome.requiresHumanReview===false)throw Error("AGENT_ACTION_NOT_ALLOWED");
   return this._tx(async db=>{
    const exists=await db.query("SELECT status FROM vd_cases WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
    if(!exists.rows.length)throw Error("CASE_NOT_FOUND");
