@@ -1,0 +1,96 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const crypto=require("node:crypto");
+const {Pool}=require("pg");
+const {PostgresCaseLedger}=require("../core/postgres-case-ledger");
+const {cases}=require("../fixtures/structured-synthetic-cases.json");
+const docs=cases.S1.documents.map(d=>d.ref);
+let k=0;const action=(p,type,rest={})=>({
+ type,key:"VD-PG-UAT-"+(++k),actor:"QA Human Processor",role:"processor",
+ rationale:"Manually verified the original trade documents and signed the decision.",
+ expectedVersion:p.version,...rest
+});
+if(!process.env.VD_CI_DATABASE_URL){
+ test.skip("Common engine PostgreSQL acceptance requires disposable VD_CI_DATABASE_URL",()=>{});
+}else{
+ test("Manual and Excel use the same persisted case/workstep rules, require independent human mock posting and preserve history",async()=>{
+  const pool=new Pool({connectionString:process.env.VD_CI_DATABASE_URL,max:2,connectionTimeoutMillis:5000});
+  const workspace="common_"+crypto.randomBytes(5).toString("hex");
+  try{
+   const folder=path.resolve(__dirname,"../db");
+   for(const file of fs.readdirSync(folder).filter(x=>/^\d{3}_[\w-]+\.sql$/.test(x)&&!/rollback|down|seed|test/.test(x)).sort())
+    await pool.query(fs.readFileSync(path.join(folder,file),"utf8"));
+   const store=new PostgresCaseLedger(pool,{workspaceId:workspace});
+   for(const channel of ["MANUAL","EXCEL"]){
+    const id="VD-"+channel+"-PG-001",batch={...structuredClone(cases.S1),caseId:id};
+    let p=await store.startCaseProcessing({channel,sourceId:channel+"-SOURCE-001",caseId:id,batch,
+     verifiedSourceRefs:docs,actor:"CI INTAKE"});
+    assert.equal(p.stage,"POSTING_HUMAN_REQUIRED");
+    assert.equal(p.origin.channel,channel);
+    assert.equal(p.financialPosting.authorized,false);
+    assert.equal(p.handoff.role,"financial_processor");
+    assert.equal((await store.getCase(id)).execution.stage,"POSTING_HUMAN_REQUIRED");
+    assert.equal((await store.caseTwin(id)).taskSnapshot.tasks.some(t=>t.state==="WAIT_HUMAN"),true);
+    const replay=await store.startCaseProcessing({channel,sourceId:channel+"-SOURCE-001",caseId:id,batch,
+     verifiedSourceRefs:docs,actor:"CI INTAKE"});
+    assert.equal(replay.idempotent,true);
+    await assert.rejects(store.advanceCaseProcessing(id,action(p,"AUTHORIZE_MOCK_POSTING")),/POSTING_HUMAN_ROLE_REQUIRED/);
+    await assert.rejects(store.advanceCaseProcessing(id,action(p,"AUTHORIZE_MOCK_POSTING",{role:"financial_processor",expectedVersion:222})),/STALE_CASE_VERSION/);
+    p=await store.advanceCaseProcessing(id,action(p,"AUTHORIZE_MOCK_POSTING",{role:"financial_processor"}));
+    assert.equal(p.stage,"AWAIT_VENDOR");
+    assert.equal(p.financialPosting.authorized,true);
+    assert.equal(p.financialPosting.type,"MOCK_ONLY");
+    assert.equal((await store.caseTwin(id)).taskSnapshot.tasks.some(t=>t.state==="WAIT_HUMAN"),false);
+    await assert.rejects(store.advanceCaseProcessing(id,action(p,"AUTHORIZE_MOCK_POSTING",{role:"financial_processor"})),/POSTING_GATE_NOT_PENDING/);
+    p=await store.advanceCaseProcessing(id,action(p,"RECORD_VENDOR_RESPONSE",{
+     role:"specialist",outcome:"ACCEPT",reference:"VENDOR-RESPONSE-001"}));
+    assert.equal(p.stage,"AP_HANDED_OVER");
+    const details=await store.getCase(id);
+    assert.equal(details.execution.stage,"AP_HANDED_OVER");
+    assert.equal(details.events.some(e=>e.type==="COMMON_HUMAN_WORKSTEP"),true);
+    const noFinancialExternal=await pool.query("SELECT count(*)::int AS real_postings FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND type='ERP_POSTED'",[workspace,id]);
+    assert.equal(noFinancialExternal.rows[0].real_postings,0);
+   }
+  }finally{await pool.end();}
+ });
+ test("Gmail intake produces the same common execution and human correction resumes to financial gate",async()=>{
+  const pool=new Pool({connectionString:process.env.VD_CI_DATABASE_URL,max:2,connectionTimeoutMillis:5000});
+  const workspace="mail_"+crypto.randomBytes(5).toString("hex");
+  try{
+   const folder=path.resolve(__dirname,"../db");
+   for(const file of fs.readdirSync(folder).filter(x=>/^\d{3}_[\w-]+\.sql$/.test(x)&&!/rollback|down|seed|test/.test(x)).sort())
+    await pool.query(fs.readFileSync(path.join(folder,file),"utf8"));
+   const store=new PostgresCaseLedger(pool,{workspaceId:workspace});
+   const ingest=await store.ingestMessage({source:"GMAIL",messageId:"gmail-test-intake-001",
+    vendor:"Vendor Alpha",subject:"Shortage PO test",body:"Shortage 5 units reported; awaiting source trade documents.",
+    threadId:"thread-0001",refs:{purchaseOrder:"PO-CI-001"}});
+   assert.equal(ingest.decision,"NEW_CASE");
+   const before=await store.getCase(ingest.caseId);
+   assert.equal(before.execution.stage,"INTAKE_HOLD");
+   assert.equal(before.execution.origin.channel,"EMAIL");
+   assert.equal(before.tasks.filter(t=>t.state==="WAIT_HUMAN").length,1);
+   let p=await store.advanceCaseProcessing(ingest.caseId,{
+    type:"CORRECT_EVIDENCE",key:"GMAIL-PG-CORRECT-001",expectedVersion:0,
+    actor:"Human Processor",role:"processor",
+    rationale:"Verified purchase order, invoice and goods receipt against trade documentation.",
+    batch:{...structuredClone(cases.S1),caseId:ingest.caseId},
+    verifiedSourceRefs:docs});
+   assert.equal(p.stage,"POSTING_HUMAN_REQUIRED");
+   assert.equal(p.financialPosting.authorized,false);
+   const after=await store.getCase(ingest.caseId);
+   assert.equal(after.execution.stage,"POSTING_HUMAN_REQUIRED");
+   assert.equal(after.tasks.some(t=>t.agentId==="evidence"&&t.state==="COMPLETED"),true);
+   assert.equal(after.tasks.some(t=>t.state==="WAIT_HUMAN"&&t.handoffTo==="FINANCIAL_PROCESSOR"),true);
+   assert.equal(after.messages.length,1,"Original email provenance must remain");
+   p=await store.advanceCaseProcessing(ingest.caseId,{
+    type:"AUTHORIZE_MOCK_POSTING",key:"GMAIL-PG-FINANCE-001",expectedVersion:p.version,
+    actor:"Financial Reviewer",role:"financial_processor",
+    rationale:"Authorized demonstration mock debit after reviewing source evidence."});
+   assert.equal(p.stage,"AWAIT_VENDOR");
+   assert.equal((await store.getCase(ingest.caseId)).execution.financialPosting.authorized,true);
+  }finally{await pool.end();}
+ });
+}
