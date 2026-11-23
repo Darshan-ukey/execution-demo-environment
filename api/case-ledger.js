@@ -85,6 +85,36 @@ function createHandler({env=process.env,storeFactory=database}={}){
     if(!allowed("posting"))return denied();
     return res.status(200).json(await store.commitMockPosting({caseId:body.caseId,expectedRevision:body.expectedRevision,actor:principal.actor}));
    }
+
+   if(body.type==="CREATE_CASE"){
+    if(!allowed("ingest"))return denied();
+    if(!["MANUAL","EXCEL"].includes(body.channel))return res.status(422).json({error:"UNSUPPORTED_LIVE_INTAKE_CHANNEL"});
+    const out=await store.startCaseProcessing({
+     channel:body.channel,sourceId:body.sourceId,caseId:body.caseId,
+     batch:body.batch||null,candidate:body.candidate||null,
+     verifiedSourceRefs:body.verifiedSourceRefs||[],actor:principal.actor});
+    return res.status(200).json(out);
+   }
+   if(body.type==="ADVANCE_CASE"){
+    const request=body.action||{};
+    if(!request||typeof request!=="object")return res.status(422).json({error:"INVALID_CASE_ACTION"});
+    const financial=request.type==="AUTHORIZE_MOCK_POSTING";
+    if(!allowed(financial?"posting":"task"))return denied();
+    if(financial){
+     if(!env.VD_FINANCE_REVIEWER_TOKEN||
+      env.VD_FINANCE_REVIEWER_TOKEN===env.DEMO_OPERATOR_TOKEN||
+      access.ROLES.some(role=>env[access.ENV_NAMES[role]]===env.VD_FINANCE_REVIEWER_TOKEN))
+       return res.status(503).json({error:"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED"});
+     if(!tokenEquals(req.headers?.["x-demo-finance-token"],env.VD_FINANCE_REVIEWER_TOKEN))
+      return res.status(403).json({error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
+    }
+    const role=financial?"financial_processor":
+      principal.role==="supervisor"?"supervisor":
+      principal.role==="specialist"?"specialist":
+      principal.role==="admin"?"admin":"processor";
+    return res.status(200).json(await store.advanceCaseProcessing(String(body.caseId||""),{
+     ...request,actor:financial?(env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"):principal.actor,role}));
+   }
    if(body.type==="INGEST"){
     if(!allowed("ingest"))return denied();
     const messages=body.message?[body.message]:body.messages;
@@ -113,7 +143,7 @@ function createHandler({env=process.env,storeFactory=database}={}){
   }catch(e){
    const error=String(e.message||"ERROR");
    if(/^(STALE_|REVISION_CONFLICT|REPLAY_HISTORY_CONFLICT|REPLAY_SCENARIO_CONFLICT)/.test(error))return res.status(409).json({error});
-   if(/^(INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_|POSTING_|FINANCE_)/.test(error))return res.status(422).json({error});
+   if(/^(INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_|POSTING_|FINANCE_|SOURCE_|INTAKE_|CASE_EXECUTION_|EMAIL_)/.test(error))return res.status(422).json({error});
    return res.status(503).json({error:"CASE_LEDGER_UNAVAILABLE"});
   }
  };
