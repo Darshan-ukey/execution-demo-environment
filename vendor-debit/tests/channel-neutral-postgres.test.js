@@ -33,7 +33,7 @@ if(!process.env.VD_CI_DATABASE_URL){
   try{
    const folder=path.resolve(__dirname,"../db");
    for(const file of fs.readdirSync(folder).filter(x=>/^\d{3}_[\w-]+\.sql$/.test(x)&&!/rollback|down|seed|test/.test(x)).sort())
-    await pool.query(fs.readFileSync(path.join(folder,file),"utf8"));
+    await pool.query(fs.readFileSync(path.join(folder,file),"utf8").replaceAll("public.",""));
    const store=new PostgresCaseLedger(pool,{workspaceId:workspace});
    for(const channel of ["MANUAL","EXCEL"]){
     const id="VD-"+channel+"-PG-001",batch={...structuredClone(cases.S1),caseId:id};
@@ -73,7 +73,7 @@ if(!process.env.VD_CI_DATABASE_URL){
   try{
    const folder=path.resolve(__dirname,"../db");
    for(const file of fs.readdirSync(folder).filter(x=>/^\d{3}_[\w-]+\.sql$/.test(x)&&!/rollback|down|seed|test/.test(x)).sort())
-    await pool.query(fs.readFileSync(path.join(folder,file),"utf8"));
+    await pool.query(fs.readFileSync(path.join(folder,file),"utf8").replaceAll("public.",""));
    const store=new PostgresCaseLedger(pool,{workspaceId:workspace});
    const ingest=await store.ingestMessage({source:"GMAIL",messageId:"gmail-test-intake-001",
     vendor:"Vendor Alpha",subject:"Shortage PO test",body:"Shortage 5 units reported; awaiting source trade documents.",
