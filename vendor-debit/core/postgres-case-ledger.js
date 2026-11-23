@@ -104,6 +104,12 @@ class PostgresCaseLedger{
      task=taskRuntime.dispatch(task,{type:"PROPOSE",key:id+":PROPOSE",taskId:id,agentId:"case_management",actor:"ORCHESTRATOR",inputRefs:[m.id],handoffTo:"HUMAN"});
      task=taskRuntime.dispatch(task,{type:"ESCALATE",key:id+":ESCALATE",taskId:id,actor:"case_management",reason:"AMBIGUOUS_CASE_CORRELATION"});
     }
+    // Mail is an intake adapter: the SAME common case-processing state is
+    // registered automatically. No LLM or trade-document verification is claimed.
+    task.execution=commonProcessing.register({channel:"EMAIL",sourceId:m.id,caseId,
+     candidate:{vendor:m.vendor,claimType:intakeHold?
+      task.tasks.find(t=>t.agentId==="intake")?.output?.candidateClaimType||"UNKNOWN":"UNKNOWN"},
+     verifiedSourceRefs:[]});
     await c.query("INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,$4)",[workspace,caseId,JSON.stringify(task),task.version]);
     await this._event(c,caseId,intakeHold?"INTAKE_EVIDENCE_REQUIRED":"HITL_CORRELATION_OPENED","CASE_MANAGEMENT",id+":OPEN",{taskId:intakeHold?caseId+":EVIDENCE":id,reason:intakeHold?"UNVERIFIED_TRADE_EVIDENCE":"AMBIGUOUS_CASE_CORRELATION",relatedCases:recommendation.relatedCases||[]});
    }
@@ -331,7 +337,7 @@ class PostgresCaseLedger{
   const events=await this.pool.query("SELECT event_id,type,actor,payload,created_at FROM vd_events WHERE workspace_id=$1 AND case_id=$2 ORDER BY event_id DESC LIMIT $3",[w,caseId,limit]);
   const tasks=await this.pool.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[w,caseId]);
   const last=messages.rows.at(-1);
-  return {...base.rows[0],messages:messages.rows,events:events.rows,tasks:tasks.rows[0]?.state?.tasks||[],nextCursor:messages.rows.length===limit?Number(last.message_seq):null,persistence:"POSTGRES"};
+  return {...base.rows[0],messages:messages.rows,events:events.rows,tasks:tasks.rows[0]?.state?.tasks||[],execution:tasks.rows[0]?.state?.execution?commonProcessing.project(tasks.rows[0].state.execution):null,nextCursor:messages.rows.length===limit?Number(last.message_seq):null,persistence:"POSTGRES"};
  }
 
  async persistSyntheticReplay({key,actions=[],expectedRevision=0}={}){
