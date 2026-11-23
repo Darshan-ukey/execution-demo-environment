@@ -157,6 +157,8 @@ async function action(page,code,reason){
   outcomes.push({scenario:"SYNTHETIC_AP_OUTPUT_REGISTER_AND_CASE_DRILLDOWN",status:"PASS"});
   await page.locator('[data-action="CONNECT_SHARED_LEDGER"]').click();
   await page.waitForFunction(()=>document.querySelector('[data-action="SAVE_SHARED_CASE"]'));
+  assert.equal(await page.locator('.shared-intake-queue [data-gmail-workbench="LIVE-CASE-001"]').count(),1,
+   "Other persisted cases must be accessible from the operations queue");
   // Persisted task ownership and cross-index search resolve to Case 360, not a second app.
   assert.equal(await page.locator('.shared-task-row[data-remote-case="LIVE-CASE-001"]').count(),1);
   await page.locator('.shared-task-row[data-remote-case="LIVE-CASE-001"]').click();
