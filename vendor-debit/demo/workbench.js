@@ -311,7 +311,7 @@ async function loadAgentQuality(){
 
 function caseDetail(c){
  if(!c)return '<div class="card empty-state">Select a case to inspect its executed process.</div>';
- return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+(c.status==="CLOSED"?"":c.closureReview?actionButton("Close reviewed case","CLOSE_DEMO_CASE","outline"):actionButton("Review case closure","REVIEW_DEMO_CASE","outline"))+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
+ return '<section class="card detail-card" id="caseDetail"><div class="case-header"><div class="case-header-top"><div><div class="micro">'+esc(c.region+" · "+c.type.replace(/_/g," "))+'</div><div class="case-header-title"><h2>'+esc(c.vendor)+'</h2>'+chip(c.status)+'</div><p>'+esc(c.id)+' · Country '+esc(c.country)+' · '+esc(c.source)+"</p></div><div class=\"case-mini-actions\">"+(c.key==="CUSTOM"&&state.ledgerToken?'<button class="outline" data-action="REGISTER_IMPORTED_CASE">Register for common processing</button>':"" )+(c.status==="CLOSED"?"":c.closureReview?actionButton("Close reviewed case","CLOSE_DEMO_CASE","outline"):actionButton("Review case closure","REVIEW_DEMO_CASE","outline"))+(state.ledgerToken&&c.key!=="CUSTOM"?actionButton("Save checkpoint","SAVE_SHARED_CASE","outline")+(state.savedCases[c.key]?actionButton("Restore checkpoint","RESTORE_SHARED_CASE","outline"):""):"")+(state.role==="supervisor"?actionButton("Reassign","REASSIGN","outline"):"")+"</div></div><div class=\"case-summary\">"+[
  ["Total debit",money(c.money.claimMinor,c.money.currency)],["Accepted",money(c.money.acceptedMinor,c.money.currency)],["Open exposure",money(c.money.openMinor,c.money.currency)],["Case owner",c.owner]
  ].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong class="money">'+esc(b)+'</strong></div>').join("")+'</div></div>'+caseHandoff(c)+flow(c)+'<div class="detail-tabs" role="tablist" aria-label="Case information">'+[
  ["overview","Workstep"],["documents","Source evidence"],["audit","Execution audit"],["agent","Agent analysis"]
@@ -563,6 +563,161 @@ async function gmailCaseAction(action){
  await loadGmailCases();await loadRemoteCase(c.case_id);
  notice(action==="close"?"Case closed and retained in history.":"Human review recorded in the case event history.");
 }
+
+function manualCaseCreationForm(){
+ if(!state.manualCreate)return "";
+ const field=(id,label,type="text",hint="")=>'<label class="gmail-field"><span>'+esc(label)+'</span><input id="'+id+'" type="'+type+'" placeholder="'+esc(hint)+'"></label>';
+ return '<section class="card wide-panel gmail-manual-case"><div class="panel-headline"><div><h2>Create Vendor Debit case</h2>'+
+  '<p class="muted tiny">Manual intake feeds the same governed processing engine as email and Excel. Enter only real source details.</p>'+
+  '</div><button class="outline mini" data-action="CANCEL_MANUAL_CASE">Cancel</button></div>'+
+  '<p class="muted tiny">New case ID: '+esc(state.manualDraftId)+'</p>'+
+  '<div class="gmail-evidence-fields">'+
+  field("commonVendor","Vendor / OEM")+field("commonCountry","Country (ISO-2)","text","SG")+
+  field("commonAgreement","Applicable agreement reference")+field("commonDate","Transaction date","date")+
+  field("commonCurrency","Currency (ISO-3)","text","USD")+
+  '<label class="gmail-field"><span>Claim family</span><select id="commonClaimType">'+
+  ["SHORTAGE","PRICE_VARIANCE","IMEI_DISPUTE","RETURN"].map(x=>'<option value="'+x+'">'+esc(x.replace(/_/g," "))+'</option>').join("")+'</select></label>'+
+  field("commonPORef","Purchase order reference")+field("commonPOQty","PO quantity","number")+
+  field("commonPOPrice","PO unit price (minor units)","number")+
+  field("commonInvRef","Invoice reference")+field("commonInvQty","Invoice quantity","number")+
+  field("commonInvPrice","Invoice unit price (minor units)","number")+
+  field("commonReceiptRef","Goods receipt reference")+field("commonReceiptQty","Received quantity","number")+
+  field("commonReturnRef","Return / RMA reference (if applicable)")+
+  field("commonReturnQty","Return quantity (if applicable)","number")+
+  field("commonIMEIRef","IMEI evidence reference (if applicable)")+
+  field("commonIMEIDevice","Verified device IMEI")+field("commonIMEIVendor","Verified vendor IMEI")+
+  field("commonIMEIReturn","Verified return IMEI")+'</div>'+
+  '<label class="gmail-field"><span>Source-record provenance / human notes</span><textarea id="commonEvidenceRationale" rows="3" placeholder="Describe the source documents provided; do not assert verification without reviewing them."></textarea></label>'+
+  '<label class="gmail-field"><input id="manualVerifiedSourceRefs" type="checkbox" style="width:auto"> I have checked the source document references and their supplied values</label>'+
+  '<div class="section-actions"><button class="outline" data-action="SUBMIT_MANUAL_CASE">Create with supplied trade documents</button><button class="outline" data-action="SUBMIT_MANUAL_INTAKE_HOLD">Create intake hold — documents missing</button></div>'+
+  '<p class="muted tiny">Unknown or unverified evidence produces a hold for a human processor. Financial posting always requires a separate reviewer.</p></section>';
+}
+function commonWorkstepPanel(r){
+ const e=r.execution||r.twin?.taskSnapshot?.execution;
+ if(!e)return '<section class="gmail-common-workstep"><h3>Activate standard case processing</h3><p class="muted tiny">This existing Gmail case predates the shared workflow. Its original messages and agent history will be preserved; activating processing creates the standard human workstep without authorizing any debit.</p>'+(r.mailboxScope?'<button class="outline" data-action="ACTIVATE_COMMON_CASE">Start standard case processing</button>':'<p class="muted tiny">Reconnect the Gmail mailbox to start processing this existing case.</p>')+'</section>';
+ const stage=e.stage||"INTAKE_HOLD",h=e.handoff||{},questions=h.fiveQuestions||{};
+ const q=[["Why is this assigned to a human?",questions.whyAssigned],["What did automation complete?",questions.agentsCompleted],
+  ["Which evidence is available?",questions.evidenceAvailable],["What must I decide?",questions.humanDecision],
+  ["What happens after my decision?",questions.whatHappensNext]]
+  .map(([label,value])=>'<div class="gmail-handoff-question"><strong>'+esc(label)+'</strong><p>'+esc(value||"Not established")+'</p></div>').join("");
+ const existing=r.twin?.taskSnapshot?.execution?.batch||{},d=existing.documents||[],
+  doc=type=>d.find(x=>x.type===type)||{ref:"",fields:{}};
+ const input=(id,label,val="",type="text",place="")=>'<label class="gmail-field"><span>'+esc(label)+'</span><input id="'+id+'" type="'+type+'" value="'+esc(val)+'" placeholder="'+esc(place)+'"></label>';
+ const agentView=e.agentExecution||{};
+ const completed=(agentView.deterministicSteps||[]).map(step=>'<div class="gmail-message-item"><strong>'+esc(step.type)+'</strong>'+
+  '<p>'+esc(step.actor||"Deterministic control")+' · No LLM invocation claimed</p>'+
+  '<small>Evidence '+esc((step.sourceRefs||[]).join(", ")||"Not cited")+'</small></div>').join("");
+ const scheduled=(agentView.advisoryPlan||[]).map(task=>'<div class="gmail-message-item"><strong>'+esc(task.persona)+'</strong>'+
+  '<span class="status-chip">Planned, not executed</span><p>'+esc(task.reason||"Agent candidate")+'</p></div>').join("");
+ const agentPanel='<details class="gmail-agent-trace"><summary>Agent execution and planned worksteps</summary>'+
+  (completed||'<p class="muted tiny">No completed deterministic validation steps are recorded.</p>')+
+  (scheduled||'<p class="muted tiny">No further advisory agent is scheduled.</p>')+
+  '<p class="muted tiny">Actual external AI responses appear separately in the persisted case event timeline; planned tasks are not counted as completed.</p></details>';
+ const needsEvidence=["INTAKE_HOLD","EVIDENCE_HOLD","RULE_OR_POLICY_HOLD"].includes(stage);
+ const fields=needsEvidence?'<details class="gmail-human-evidence"><summary>Correct / verify trade evidence and resume agents</summary>'+
+  '<p class="muted tiny">Enter values only from your verified trade documents. Empty or unsupported information will not be invented.</p>'+
+  '<div class="gmail-evidence-fields">'+
+  input("commonVendor","Verified vendor",existing.vendor||r.vendor||"")+
+  input("commonCountry","Country (2-letter ISO code)",existing.country||"","text","SG")+
+  input("commonAgreement","Agreement reference",existing.agreement||"","text","Required if applicable")+
+  input("commonDate","Transaction date",existing.date||"","date")+
+  input("commonCurrency","Currency (ISO code)",existing.currency||"","text","USD")+
+  '<label class="gmail-field"><span>Claim type</span><select id="commonClaimType">'+
+  ["SHORTAGE","PRICE_VARIANCE","IMEI_DISPUTE","RETURN"].map(v=>'<option value="'+v+'" '+(existing.claimType===v?"selected":"")+'>'+esc(v.replace(/_/g," "))+'</option>').join("")+'</select></label>'+
+  input("commonPORef","Purchase order source ID",doc("PO").ref,"text","PO reference")+
+  input("commonPOQty","PO quantity",doc("PO").fields.quantity??"","number")+
+  input("commonPOPrice","PO unit price (minor currency units)",doc("PO").fields.unitPriceMinor??"","number")+
+  input("commonInvRef","Invoice source ID",doc("INVOICE").ref,"text","Invoice reference")+
+  input("commonInvQty","Invoice quantity",doc("INVOICE").fields.quantity??"","number")+
+  input("commonInvPrice","Invoice unit price (minor currency units)",doc("INVOICE").fields.unitPriceMinor??"","number")+
+  input("commonReceiptRef","Goods receipt source ID",doc("RECEIPT").ref,"text","Receipt reference")+
+  input("commonReceiptQty","Received quantity",doc("RECEIPT").fields.quantity??"","number")+
+  input("commonReturnRef","Return / RMA source ID (if required)",doc("RETURN").ref)+
+  input("commonReturnQty","Return quantity (if required)",doc("RETURN").fields.quantity??"","number")+
+  input("commonIMEIRef","IMEI source ID (if required)",doc("IMEI").ref)+
+  input("commonIMEIDevice","Device IMEI / identifier",doc("IMEI").fields.deviceIMEI||"")+
+  input("commonIMEIVendor","Vendor IMEI / identifier",doc("IMEI").fields.vendorIMEI||"")+
+  input("commonIMEIReturn","Return IMEI / identifier",doc("IMEI").fields.returnIMEI||"")+
+  '</div><label class="gmail-field"><span>Human evidence review rationale</span><textarea id="commonEvidenceRationale" rows="3" placeholder="Describe verified source records and corrections."></textarea></label>'+
+  '<div class="section-actions"><button class="outline" data-action="COMMON_RESUME_EVIDENCE">Save verified evidence and revalidate</button>'+
+  '<button class="outline" data-action="COMMON_REQUEST_EVIDENCE">Request additional evidence</button>'+
+  '<button class="outline" data-action="COMMON_NO_CLAIM">Record no-claim outcome</button></div></details>':"";
+ const supervisor=stage==="RULE_OR_POLICY_HOLD"&&r.twin?.taskSnapshot?.execution?.runtime?.status==="ESCALATED_HITL"?
+  '<div class="gmail-finance-boundary"><strong>Supervisor exception decision</strong><p>A source-validated policy or identifier issue requires supervisor authorization. This is distinct from financial posting.</p>'+
+  (state.ledgerToken?'<button class="outline" data-action="COMMON_SUPERVISOR_APPROVE">Approve controlled exception</button> <button class="outline" data-action="COMMON_SUPERVISOR_REJECT">Reject / return for correction</button>':
+   '<small>Connect a supervisor-authorized shared ledger session to decide.</small>')+'</div>':"";
+ const finance=stage==="POSTING_HUMAN_REQUIRED"?
+  '<div class="gmail-finance-boundary"><strong>Mandatory human financial posting</strong><p>Deterministic validation is ready. No debit may be issued until a separate authorized human reviews the mock posting. The Gmail session cannot authorize this step.</p>'+
+  '<button class="outline" data-action="COMMON_AUTHORIZE_POSTING">Authorized finance review · Mock posting</button></div>':"";
+ const dispute=stage==="DISPUTE_INVESTIGATION"?
+  '<div class="gmail-finance-boundary"><strong>Human dispute resolution</strong><p>Review original source and vendor disagreement. A supported correction resumes revalidation and eligible agent work.</p>'+
+  '<button class="outline" data-action="COMMON_CORRECT_DISPUTE">Correct source discrepancy and resume</button></div>':"";
+ const closure=stage==="AP_HANDED_OVER"?
+  '<div class="gmail-finance-boundary"><strong>Ready for operational closure</strong><p>Human-authorized mock posting, vendor outcome and AP-ready handoff have been recorded. This does not assert external settlement.</p>'+
+  '<button class="outline" data-action="COMMON_CLOSE_OPERATIONAL">Close resolved case</button></div>':"";
+ const vendor=stage==="AWAIT_VENDOR"?
+  '<div class="gmail-finance-boundary"><strong>Awaiting documented vendor response</strong><p>Record a verified vendor response before reconciliation, dispute or AP handover.</p>'+
+  '<button class="outline" data-action="COMMON_VENDOR_RESPONSE">Record vendor response</button></div>':"";
+ return '<section class="gmail-common-workstep"><div class="panel-headline"><div><h3>Current processing stage</h3><strong>'+esc(stage.replace(/_/g," "))+'</strong></div><span class="status-chip warning">Human controlled</span></div>'+
+  '<div class="gmail-handoff-grid">'+q+'</div>'+agentPanel+fields+supervisor+finance+vendor+dispute+closure+
+  '<p class="muted tiny">Source-neutral workflow state · '+esc(e.origin?.channel||"Unknown channel")+
+  ' · Version '+esc(e.version||0)+' · No actual ERP or financial settlement is performed.</p></section>';
+}
+async function commonCaseDecision(decision){
+ const c=state.remoteCase,execution=c?.execution;
+ if(!execution)throw Error("Open a case with a common processing record.");
+ const entry={...decision,key:"HUMAN-"+crypto.randomUUID(),expectedVersion:execution.version};
+ let result;
+ if(c.mailboxScope){
+  result=await request("/api/gmail-oauth/workstep",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({caseId:c.case_id,decision:entry})});
+ }else{
+  result=await request("/api/case-ledger",{
+   method:"POST",headers:ledgerHeaders(),
+   body:JSON.stringify({type:"ADVANCE_CASE",caseId:c.case_id,action:entry})});
+ }
+ await loadGmailCases();await loadRemoteCase(c.case_id);state.page="operations";render();
+ notice("Human workstep recorded. The same processing engine recalculated the next stage: "+result.stage);
+}
+function readVerifiedTradeBatch(caseId){
+ const val=id=>String(document.getElementById(id)?.value||"").trim(),
+  number=id=>{const s=val(id),n=Number(s);if(!s||!Number.isSafeInteger(n)||n<0)throw Error("Enter a valid nonnegative integer for "+id);return n;};
+ const claimType=val("commonClaimType");
+ const source=(type,ref,fields)=>({type,ref:val(ref),fields});
+ const documents=[
+  source("PO","commonPORef",{quantity:number("commonPOQty"),unitPriceMinor:number("commonPOPrice")}),
+  source("INVOICE","commonInvRef",{quantity:number("commonInvQty"),unitPriceMinor:number("commonInvPrice")}),
+  source("RECEIPT","commonReceiptRef",{quantity:number("commonReceiptQty")})
+ ];
+ if(!documents.every(d=>d.ref.length>=3))throw Error("Provide actual PO, invoice and receipt document references.");
+ if(claimType==="RETURN"||val("commonReturnRef"))
+  documents.push(source("RETURN","commonReturnRef",{quantity:number("commonReturnQty")}));
+ if(claimType==="IMEI_DISPUTE"||val("commonIMEIRef"))
+  documents.push(source("IMEI","commonIMEIRef",{
+   deviceIMEI:val("commonIMEIDevice"),vendorIMEI:val("commonIMEIVendor"),returnIMEI:val("commonIMEIReturn")}));
+ const batch={caseId,claimType,vendor:val("commonVendor"),country:val("commonCountry").toUpperCase(),
+  agreement:val("commonAgreement")||null,date:val("commonDate"),
+  currency:val("commonCurrency").toUpperCase(),documents};
+ if(!batch.vendor||!batch.country||!batch.date||!batch.currency)throw Error("Vendor, country, transaction date and currency must be provided from the source.");
+ return {batch,verifiedSourceRefs:documents.map(d=>d.ref)};
+}
+async function commonFinancePosting(){
+ const c=state.remoteCase;if(c?.execution?.stage!=="POSTING_HUMAN_REQUIRED")throw Error("Posting is not yet eligible.");
+ if(!state.ledgerToken)throw Error("Connect the shared ledger with an authorized operator token for financial review.");
+ const token=window.prompt("Independent finance reviewer token (used only for this authorization request)","");
+ if(!token)return;
+ const rationale=window.prompt("Finance posting review rationale (minimum 12 characters)","");
+ if(!rationale?.trim()||rationale.trim().length<12)throw Error("A documented finance rationale is required.");
+ if(!window.confirm("Authorize MOCK posting only? This creates no real ERP debit or settlement."))return;
+ const result=await request("/api/case-ledger",{
+  method:"POST",headers:{...ledgerHeaders(),"x-demo-finance-token":token},
+  body:JSON.stringify({type:"ADVANCE_CASE",caseId:c.case_id,action:{
+   type:"AUTHORIZE_MOCK_POSTING",key:"FINANCE-"+crypto.randomUUID(),
+   expectedVersion:c.execution.version,rationale:rationale.trim()}})});
+ await loadGmailCases();await loadRemoteCase(c.case_id);state.page="operations";render();
+ notice("Finance gate completed; the engine advanced to "+result.stage+".");
+}
 function gmailOperationalWorkbench(){
  const r=state.remoteCase;if(!r||r.previewScope)return "";
  const tasks=r.twin?.taskSnapshot?.tasks||r.tasks||[],events=r.twin?.events||r.events||[],messages=r.messages||[];
@@ -578,7 +733,7 @@ function gmailOperationalWorkbench(){
  '<div class="gmail-workflow-grid"><article><h3>Extracted correspondence</h3>'+messages.map(m=>'<div class="gmail-message-item"><strong>'+esc(m.subject||"Untitled email")+'</strong><p>'+esc(m.summary||"No summary")+'</p>'+(m.body?'<details><summary>Read original email</summary><pre class="gmail-source-body">'+esc(m.body)+'</pre></details>':"")+'<small>'+esc(m.message_id||"")+' · '+esc(m.sent_at||"")+'</small></div>').join("")+'</article>'+
  '<article><h3>Agent execution and handoff</h3>'+tasks.map(t=>'<div class="gmail-message-item"><strong>'+esc(t.agentId||t.persona||"Agent")+'</strong> '+chip(t.state)+'<p>'+esc(t.output?.candidateClaimType?"Classification: "+t.output.candidateClaimType:t.output?.summary||t.review?.rationale||"Evidence or human review pending")+'</p><small>Source references: '+esc((t.inputRefs||[]).join(", ")||"None recorded")+'</small></div>').join("")+'</article>'+
  '<article><h3>Next action</h3><p>'+esc(next)+'</p><small>Last recorded event: '+esc(last?.type||"None")+'</small>'+actions+'<p class="muted tiny">No financial posting or vendor acceptance is inferred from email.</p></article></div>'+
- '<details class="gmail-audit-expand"><summary>Full evidence, agent proposals and audit timeline</summary>'+remoteCase360()+'</details></section>';
+ commonWorkstepPanel(r)+'<details class="gmail-audit-expand"><summary>Full evidence, agent proposals and audit timeline</summary>'+remoteCase360()+'</details></section>';
 }
 function remoteCase360(){
  const r=state.remoteCase;if(!r)return "";
@@ -748,7 +903,7 @@ function render(){
  if(!state.demoLoaded&&!(state.remoteCase&&["case360","operations","disputes","exceptions","command"].includes(state.page))&&["command","operations","disputes","case360","exceptions"].includes(state.page)){
   setHeading();
   root.innerHTML=heading(state.page==="case360"?"Case 360°":"Vendor Debit Operations","No demonstration scenarios loaded. Gmail cases are retrieved independently from PostgreSQL.")+
-  '<section class="card wide-panel"><h2>Operational case queue</h2><p class="muted tiny">No demonstration scenarios are loaded. Persistent Gmail cases can be processed below; loading demonstration cases is optional.</p><div class="section-actions"><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect shared ledger</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+gmailCaseCards(state.page==="exceptions")+gmailOperationalWorkbench()+demoCommunicationCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
+  '<section class="card wide-panel"><h2>Operational case queue</h2><p class="muted tiny">No demonstration scenarios are loaded. Any intake channel uses the same case processing engine.</p><div class="section-actions"><button class="outline" data-action="OPEN_MANUAL_CASE">+ Create manual case</button><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect shared ledger</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+manualCaseCreationForm()+gmailCaseCards(state.page==="exceptions")+gmailOperationalWorkbench()+demoCommunicationCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
   return;
  }
  if(!state.demoLoaded&&state.remoteCase&&["operations","disputes","exceptions","command"].includes(state.page)){
@@ -857,13 +1012,13 @@ async function importExcel(file){
  if(!file||file.size>1000000||!/\.xlsx$/i.test(file.name))throw Error("Select a .xlsx workbook up to 1 MB.");
  const buffer=await file.arrayBuffer(),bytes=new Uint8Array(buffer);let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  const data=await request("/api/import-excel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({base64:btoa(binary)})});
- state.batches.CUSTOM=data.batch;state.actions.CUSTOM=[];state.cases.CUSTOM=data.case;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Excel case processed by the canonical workflow. Session-only demonstration intake.");
+state.lastImportChannel="EXCEL";state.batches.CUSTOM=data.batch;state.actions.CUSTOM=[];state.cases.CUSTOM=data.case;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Excel case processed by the canonical workflow. Session-only demonstration intake.");
 }
 async function importJSON(file){
  if(!file||file.size>30000)throw Error("Only demonstration structured JSON files up to 30 KB are allowed.");
  const text=await file.text();let batch;try{batch=JSON.parse(text);}catch{throw Error("Invalid JSON file.");}
  const result=await request("/api/workbench",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:"CUSTOM",batch,actions:[]})});
- state.batches.CUSTOM=batch;state.actions.CUSTOM=[];state.cases.CUSTOM=result;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Synthetic structured case imported. This browser session is not persisted.");
+ state.lastImportChannel="MANUAL";state.batches.CUSTOM=batch;state.actions.CUSTOM=[];state.cases.CUSTOM=result;state.order=["CUSTOM",...state.order.filter(x=>x!=="CUSTOM")];state.selected="CUSTOM";state.page="operations";state.tab="documents";state.eventIndex=null;state.forecast=null;render();notice("Synthetic structured case imported. This browser session is not persisted.");
 }
 async function handleAction(code){
  if(code==="RETRY"){location.reload();return;}
@@ -872,6 +1027,125 @@ async function handleAction(code){
  if(code==="LOAD_DEMO_SCENARIOS"){state.demoLoaded=true;saveDemoHistory();render();notice("Seven demonstration scenarios loaded.");return;}
  if(code==="REVIEW_DEMO_MESSAGE_CASE"){previewMessageAction("review");return;}
  if(code==="CLOSE_DEMO_MESSAGE_CASE"){previewMessageAction("close");return;}
+ if(code==="ACTIVATE_COMMON_CASE"){
+  const selected=state.remoteCase;
+  if(!selected?.mailboxScope||selected.execution)throw Error("Select an existing Gmail case that has not started standard processing.");
+  if(!window.confirm("Start common processing on this existing Gmail case? Original source records and previous reviews will be retained."))return;
+  const result=await request("/api/gmail-oauth/workstep",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({caseId:selected.case_id,decision:{type:"REGISTER_COMMON_EXECUTION"}})});
+  await loadGmailCases();await loadRemoteCase(selected.case_id);state.page="operations";render();
+  notice("Common processing activated. Stage: "+result.stage);return;
+ }
+ if(code==="OPEN_MANUAL_CASE"){
+  if(!state.ledgerToken)throw Error("Connect the authorized shared ledger to register persistent manual cases.");
+  state.manualCreate=true;state.manualDraftId="VD-"+crypto.randomUUID();
+  state.page="operations";render();return;
+ }
+ if(code==="CANCEL_MANUAL_CASE"){state.manualCreate=false;render();return;}
+ if(code==="SUBMIT_MANUAL_INTAKE_HOLD"){
+  if(!state.manualCreate||!state.manualDraftId||!state.ledgerToken)throw Error("Start authorized manual case creation first.");
+  const value=id=>String(document.getElementById(id)?.value||"").trim();
+  const vendor=value("commonVendor"),claimType=value("commonClaimType"),country=value("commonCountry").toUpperCase(),
+   rationale=value("commonEvidenceRationale");
+  if(vendor.length<3||country.length!==2||rationale.length<12)
+   throw Error("Provide vendor, two-letter country and at least 12 characters of source context.");
+  if(!window.confirm("Register an incomplete case? It will remain on human intake hold until source documents are verified."))return;
+  const id=state.manualDraftId;
+  const result=await request("/api/case-ledger",{
+   method:"POST",headers:ledgerHeaders(),
+   body:JSON.stringify({type:"CREATE_CASE",channel:"MANUAL",caseId:id,
+    sourceId:"MANUAL-INCOMPLETE-"+id,batch:null,
+    candidate:{vendor,claimType,country,sourceNotes:rationale},verifiedSourceRefs:[]})});
+  state.manualCreate=false;await loadSharedCases();await loadRemoteCase(id);state.page="operations";render();
+  notice("Manual case created on "+result.stage+". An assigned human must supply evidence before AI validation.");return;
+ }
+ if(code==="SUBMIT_MANUAL_CASE"){
+  if(!state.manualCreate||!state.manualDraftId||!state.ledgerToken)throw Error("Start authorized manual case creation first.");
+  const extracted=readVerifiedTradeBatch(state.manualDraftId);
+  const rationale=String(document.getElementById("commonEvidenceRationale")?.value||"").trim();
+  if(rationale.length<12)throw Error("Enter a source provenance rationale of at least 12 characters.");
+  const verified=document.getElementById("manualVerifiedSourceRefs")?.checked===true;
+  const result=await request("/api/case-ledger",{
+   method:"POST",headers:ledgerHeaders(),
+   body:JSON.stringify({type:"CREATE_CASE",channel:"MANUAL",caseId:state.manualDraftId,
+    sourceId:"MANUAL-ENTRY-"+state.manualDraftId,batch:extracted.batch,
+    verifiedSourceRefs:verified?extracted.verifiedSourceRefs:[],notes:rationale})});
+  const id=state.manualDraftId;state.manualCreate=false;
+  await loadSharedCases();await loadRemoteCase(id);state.page="operations";render();
+  notice("Case "+id+" registered. Common engine stage: "+result.stage);return;
+ }
+ if(code==="COMMON_RESUME_EVIDENCE"){
+  const r=state.remoteCase;if(!r?.execution)throw Error("Common processing unavailable.");
+  const body=readVerifiedTradeBatch(r.case_id);
+  const rationale=String(document.getElementById("commonEvidenceRationale")?.value||"").trim();
+  if(rationale.length<12)throw Error("Evidence verification rationale must be at least 12 characters.");
+  await commonCaseDecision({type:"CORRECT_EVIDENCE",rationale,...body});return;
+ }
+ if(code==="COMMON_REQUEST_EVIDENCE"){
+  const rationale=window.prompt("Identify the source evidence to request (minimum 12 characters)","");
+  if(!rationale)return;await commonCaseDecision({type:"REQUEST_EVIDENCE",rationale});return;
+ }
+ if(code==="COMMON_NO_CLAIM"){
+  const rationale=window.prompt("Record why no debit claim is required (minimum 12 characters)","");
+  if(!rationale)return;
+  if(!window.confirm("Record no-claim disposition without financial posting?"))return;
+  await commonCaseDecision({type:"NO_CLAIM_REQUIRED",rationale});return;
+ }
+ if(code==="COMMON_CORRECT_DISPUTE"){
+  const current=state.remoteCase;
+  if(current?.execution?.stage!=="DISPUTE_INVESTIGATION")throw Error("No dispute correction work item is active.");
+  const kind=window.prompt("Correction type: IMEI or AGREEMENT","IMEI");
+  if(!kind)return;
+  const ref=window.prompt("Verified source document ID supporting this correction","");
+  if(!ref?.trim()||ref.trim().length<3)throw Error("Provide an actual source document ID.");
+  const rationale=window.prompt("Explain the discrepancy, verified correction, and supporting evidence","");
+  if(!rationale?.trim()||rationale.trim().length<12)throw Error("Correction rationale must be at least 12 characters.");
+  let patch;
+  if(kind.trim().toUpperCase()==="IMEI"){
+   const device=window.prompt("Verified device IMEI from the source document","");
+   const vendor=window.prompt("Verified vendor IMEI from the source document","");
+   const returned=window.prompt("Verified return IMEI from the source document","");
+   if(!device||!vendor||!returned)throw Error("All verified IMEI sources must be provided.");
+   patch={identifiers:{deviceIMEI:device.trim(),vendorIMEI:vendor.trim(),returnIMEI:returned.trim()}};
+  }else if(kind.trim().toUpperCase()==="AGREEMENT"){
+   const agreement=window.prompt("Verified agreement reference","");
+   if(!agreement?.trim())throw Error("Agreement reference is required.");
+   patch={agreement:agreement.trim()};
+  }else throw Error("Choose IMEI or AGREEMENT.");
+  await commonCaseDecision({type:"CORRECT_DISPUTE",patch,sourceRefs:[ref.trim()],rationale:rationale.trim()});return;
+ }
+ if(code==="COMMON_CLOSE_OPERATIONAL"){
+  const rationale=window.prompt("Operational closure evidence and rationale (minimum 12 characters)","");
+  if(!rationale)return;
+  if(!window.confirm("Close this case operationally? External AP settlement remains unconfirmed."))return;
+  await commonCaseDecision({type:"CLOSE_OPERATIONAL_CASE",rationale:rationale.trim()});return;
+ }
+ if(code==="COMMON_SUPERVISOR_APPROVE"||code==="COMMON_SUPERVISOR_REJECT"){
+  const c=state.remoteCase;
+  if(!c?.execution||!state.ledgerToken)throw Error("Supervisor-authorized shared ledger is required.");
+  const approve=code==="COMMON_SUPERVISOR_APPROVE";
+  const rationale=window.prompt((approve?"Approval":"Rejection")+" evidence and control rationale (minimum 12 characters)","");
+  if(!rationale)return;
+  const result=await request("/api/case-ledger",{
+   method:"POST",headers:ledgerHeaders(),
+   body:JSON.stringify({type:"ADVANCE_CASE",caseId:c.case_id,action:{
+    type:"SUPERVISOR_REVIEW",approved:approve,key:"SUPERVISOR-"+crypto.randomUUID(),
+    expectedVersion:c.execution.version,rationale:rationale.trim()}})});
+  await loadGmailCases();await loadRemoteCase(c.case_id);state.page="operations";render();
+  notice("Supervisor decision recorded. Next stage: "+result.stage);return;
+ }
+ if(code==="COMMON_AUTHORIZE_POSTING"){await commonFinancePosting();return;}
+ if(code==="COMMON_VENDOR_RESPONSE"){
+  const outcome=window.prompt("Documented vendor outcome: ACCEPT, REJECT or PARTIAL","ACCEPT");
+  if(!outcome)return;const normalized=outcome.trim().toUpperCase();
+  if(!["ACCEPT","REJECT","PARTIAL"].includes(normalized))throw Error("Choose ACCEPT, REJECT or PARTIAL.");
+  const reference=window.prompt("Actual vendor response document/reference ID","");
+  if(!reference)return;const rationale=window.prompt("Evidence-based vendor response decision rationale","");
+  if(!rationale)return;
+  const extra=normalized==="PARTIAL"?{acceptedMinor:Number(window.prompt("Vendor accepted amount in minor currency units",""))}:{};
+  await commonCaseDecision({type:"RECORD_VENDOR_RESPONSE",outcome:normalized,reference,rationale,...extra});return;
+ }
  if(code==="RUN_GMAIL_AGENT"){await runGmailAgent();return;}
  if(code==="REVIEW_GMAIL_CASE"){await gmailCaseAction("review");return;}
  if(code==="CLOSE_GMAIL_CASE"){await gmailCaseAction("close");return;}
@@ -905,6 +1179,20 @@ async function handleAction(code){
  if(code==="RUN_SELECTED_AGENT"){const selected=$("#agentPersonaSelect");if(!selected)throw Error("Select a specialist.");await runAgent(c,selected.value);state.tab="agent";render();return;}
  if(code==="RUN_TRACKED_AGENT"){const selected=$("#agentPersonaSelect");if(!selected)throw Error("Select a specialist.");await runTrackedAgent(c,selected.value);return;}
  if(code==="CLOSE_MODAL"){closeModal();return;}
+ if(code==="REGISTER_IMPORTED_CASE"){
+  const batch=state.batches.CUSTOM;
+  if(!batch||!state.ledgerToken)throw Error("Import a structured case and connect the shared ledger first.");
+  const channel=state.lastImportChannel||"MANUAL";
+  if(!window.confirm("Register this "+channel+" case for common agentic processing? Evidence must be verified before any financial step."))return;
+  const result=await request("/api/case-ledger",{
+   method:"POST",headers:ledgerHeaders(),
+   body:JSON.stringify({type:"CREATE_CASE",channel,
+    sourceId:channel+"-SUBMISSION-"+batch.caseId,caseId:batch.caseId,
+    batch,verifiedSourceRefs:[]})});
+  await loadSharedCases();await loadRemoteCase(batch.caseId);state.page="operations";render();
+  notice("Case registered. Current processing stage: "+result.stage);
+  return;
+ }
  if(code==="IMPORT_JSON"){$("#jsonImport").click();return;}
  if(code==="IMPORT_EXCEL"){$("#excelImport").click();return;}
  if(code==="CALCULATE_LAB"){

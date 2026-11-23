@@ -94,7 +94,7 @@ function createHandler({env=process.env,service=gmail}={}){
      const {task_snapshot,...fields}=row;
      const claimType=task_snapshot?.tasks?.find(t=>t.agentId==="intake")?.output?.candidateClaimType||"UNKNOWN";
      const humanTasks=(task_snapshot?.tasks||[]).filter(t=>t.state==="WAIT_HUMAN").length;
-     return {...fields,claimType,humanTasks,ageHours,stageHours,tatHours,dueAt,remainingHours,
+     return {...fields,claimType,humanTasks,executionStage:task_snapshot?.execution?.stage||null,ageHours,stageHours,tatHours,dueAt,remainingHours,
       slaStatus:closed?"CLOSED":tatHours===null?"NOT_CONFIGURED":remainingHours<0?"BREACHED":remainingHours<=Math.min(4,tatHours*0.2)?"AT_RISK":"ON_TRACK"};
     });
     return res.status(200).json({cases,source:"GMAIL_POSTGRES",readOnly:true,slaPolicy:tatHours===null?"NOT_CONFIGURED":"CONFIGURED"});
@@ -111,6 +111,48 @@ function createHandler({env=process.env,service=gmail}={}){
     if(!details)return res.status(404).json({error:"CASE_NOT_FOUND"});
     return res.status(200).json({...details,twin,outputs:{outputs:[]},mailboxScope:true,readOnly:true});
    }
+
+   // A Gmail browser session can resolve a nonfinancial human workstep only.
+   // All financial posting requires independent finance authorization through
+   // the shared case-ledger's role and second-token gate.
+   if(route==="workstep"&&req.method==="POST"){
+    if(!mailboxSession||!sameOrigin(req,env))return res.status(403).json({error:"MAILBOX_REVIEW_SESSION_REQUIRED"});
+    const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
+    const store=new PostgresCaseLedger(service.db(env),{workspaceId:env.VD_WORKSPACE_ID||"demo"});
+    const caseId=String(req.body?.caseId||"");
+    if(!/^VD-[A-Za-z0-9-]{5,80}$/.test(caseId))return res.status(422).json({error:"INVALID_CASE_ID"});
+    const scoped=await store.pool.query("SELECT 1 FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' LIMIT 1",
+     [store.workspace,caseId]);
+    if(!scoped.rows.length)return res.status(404).json({error:"GMAIL_CASE_NOT_FOUND"});
+    const input=req.body?.decision||{};
+    if(input.type==="REGISTER_COMMON_EXECUTION"){
+     const origin=await store.pool.query(
+      "SELECT m.message_id, c.vendor, t.state FROM vd_messages m "+
+      "JOIN vd_cases c ON c.workspace_id=m.workspace_id AND c.case_id=m.case_id "+
+      "LEFT JOIN vd_task_snapshots t ON t.workspace_id=c.workspace_id AND t.case_id=c.case_id "+
+      "WHERE m.workspace_id=$1 AND m.case_id=$2 AND m.source='GMAIL' "+
+      "ORDER BY m.message_seq LIMIT 1",
+      [store.workspace,caseId]);
+     if(!origin.rows.length)return res.status(404).json({error:"GMAIL_CASE_NOT_FOUND"});
+     const first=origin.rows[0];
+     const claimType=first.state?.tasks?.find(t=>t.agentId==="intake")?.output?.candidateClaimType||"UNKNOWN";
+     return res.status(200).json(await store.startCaseProcessing({
+      channel:"EMAIL",sourceId:first.message_id,caseId,batch:null,
+      candidate:{vendor:first.vendor,claimType},verifiedSourceRefs:[],actor:mailboxSession}));
+    }
+    if(!["CORRECT_EVIDENCE","VERIFY_EVIDENCE","REQUEST_EVIDENCE","NO_CLAIM_REQUIRED","ESCALATE","RECORD_VENDOR_RESPONSE","CORRECT_DISPUTE","CLOSE_OPERATIONAL_CASE"].includes(input.type))
+     return res.status(403).json({error:"HUMAN_ACTION_NOT_PERMITTED"});
+    try{
+     return res.status(200).json(await store.advanceCaseProcessing(caseId,{
+      ...input,actor:mailboxSession,role:"processor"}));
+    }catch(e){
+     const err=String(e.message||"");
+     if(/^STALE_/.test(err))return res.status(409).json({error:err});
+     if(/^(INVALID|HUMAN_|CASE_|COMMON_|SOURCE_|INTAKE_|POSTING_|UNSUPPORTED|VENDOR_|NO_)/.test(err))
+      return res.status(422).json({error:err});
+     throw e;
+    }
+   }
    if(route==="case-action"&&req.method==="POST"){
     if(!mailboxSession||!sameOrigin(req,env))return res.status(403).json({error:"MAILBOX_REVIEW_SESSION_REQUIRED"});
     const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
@@ -123,7 +165,7 @@ function createHandler({env=process.env,service=gmail}={}){
      return res.status(422).json({error:"INVALID_CASE_ACTION"});
     }catch(error){
      const code=String(error.message||"");
-     const known=new Set(["INVALID_CASE_ID","INVALID_REVIEW_DECISION","REVIEW_RATIONALE_REQUIRED","REVIEWER_REQUIRED","CASE_NOT_FOUND","CASE_ALREADY_CLOSED","NOT_GMAIL_CASE","CLOSURE_RATIONALE_REQUIRED","CLOSURE_REQUIRES_TERMINAL_HUMAN_REVIEW","CLOSURE_REQUIRES_COMPLETED_TASKS"]);
+     const known=new Set(["INVALID_CASE_ID","INVALID_REVIEW_DECISION","REVIEW_RATIONALE_REQUIRED","REVIEWER_REQUIRED","CASE_NOT_FOUND","CASE_ALREADY_CLOSED","NOT_GMAIL_CASE","CLOSURE_RATIONALE_REQUIRED","CLOSURE_REQUIRES_TERMINAL_HUMAN_REVIEW","CLOSURE_REQUIRES_COMPLETED_TASKS","CLOSURE_REQUIRES_COMPLETED_COMMON_EXECUTION","NO_CLAIM_DISPOSITION_NOT_ELIGIBLE"]);
      if(!known.has(code))throw error;
      const status=code==="CASE_NOT_FOUND"?404:code==="CASE_ALREADY_CLOSED"?409:422;
      return res.status(status).json({error:code});
