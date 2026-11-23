@@ -1,3 +1,18 @@
+## CURRENT MVP Gmail / Human Review / Agent Contract / Integrated UAT — 2026-11-23
+
+**Canonical evidence:** [EVIDENCE-MVP-GMAIL-UAT-20261123.md](EVIDENCE-MVP-GMAIL-UAT-20261123.md). **Integrated CI:** [run 45120851703](https://github.com/Darshan-ukey/execution-demo-environment/actions/runs/45120851703), exact tested commit `81e58bd74b187dfc3dd9e1241638bd87a7cef062`. **319/319 native PASS; seven headless and all scripted Chromium S1–S5 / Admin / workbench / communications / Gmail lifecycle PASS**. The Gmail sync provider is mocked, but the integration uses an actual disposable PostgreSQL 17 database. This is not a live mailbox claim.
+
+| Requested final workstream | Build + test evidence | Status |
+|---|---|---|
+| 1. Email→persistent case→intake classification→human task→cross-persona display | Disposable PG Gmail sync + correlation, SQL snapshots, supervisor/operator/manager Chromium and route checks | **PASS — automated synthetic/fake-provider scope**; real user mailbox end-to-end **NOT VERIFIED** |
+| 2. Review→resolve held task→separate close→historical date search | PG transactional task transitions, no-bypass closure and retained events; Case 360 Chromium history and date filters | **PASS — automated test scope**; no live user cases modified |
+| 3. Agent selection, prompt, OpenRouter request contract, fail-closed fallback, recorded trace | Bounded on-demand advisor endpoint, persisted nonfinancial event; mocked OpenRouter and browser evidence | **PASS — provider contract + UI**; live inference and prompt update on live provider **NOT VERIFIED** |
+| 4. S1–S5, five email sample, cross-tower S2 return, human financial authorization negative controls | GitHub CI #45120851703, real disposable PG, scripted browser journeys and financial controls | **PASS — governed scripted UAT**; real Gmail/ERP/provider UAT **NOT EXECUTED** |
+
+**Live database read-only observation:** 6 Gmail cases and 6 human-held task snapshots existed before this increment, with zero closed; the deployed workspace was not mutated. **No contract/SLA, named-user RBAC, real ERP/AP posting, actual payment or vendor acceptance is validated.** The frozen PRD and older acceptance rows below are retained without silently reclassifying them. Deployment on merge and hosted UAT must receive independent readback.
+
+---
+
 ## Neon connection and release gate — 2026-11-20
 - Neon ChatGPT plugin connection is confirmed **installed**, but its callable service operations have not been surfaced to this runtime. GitHub's separate integration does not supply the Neon CLI an authenticated session or runtime env secrets.
 - Command attempted directly in execution container: `npm_config_fetch_retries=0 npm_config_fetch_timeout=8000 npm i -g neon@latest` → **FAIL** `getaddrinfo EAI_AGAIN registry.npmjs.org`. Fallback `npm_config_fetch_retries=0 npm_config_fetch_timeout=8000 npx neon@latest --version` → **FAIL** same DNS error. Browser sign-in did not open. Therefore `neon init -y --org-id org-jolly-hill-66037329 --project-id mute-term-50687766 --branch production --services postgres,auth,ai-gateway,object-storage,functions,realtime` and `neon deploy` were **NOT EXECUTED**.
