@@ -110,6 +110,8 @@ class PostgresCaseLedger{
   });
  }
  // Human-only demo disposition journal. No approval, vendor acceptance or financial posting is implied.
+ // Human-only, scope-checked disposition. Completes an outstanding nonfinancial
+ // intake/evidence hold only for a terminal, explicitly reviewed disposition.
  async reviewGmailCase(caseId,{actor,rationale,decision}={}){
   if(!/^VD-[A-Za-z0-9-]{5,80}$/.test(String(caseId||"")))throw Error("INVALID_CASE_ID");
   if(!["CONTINUE_REVIEW","REQUEST_EVIDENCE","NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(decision))throw Error("INVALID_REVIEW_DECISION");
@@ -121,9 +123,28 @@ class PostgresCaseLedger{
    if(rows.rows[0].status==="CLOSED")throw Error("CASE_ALREADY_CLOSED");
    const gmail=await db.query("SELECT 1 FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' LIMIT 1",[this.workspace,caseId]);
    if(!gmail.rows.length)throw Error("NOT_GMAIL_CASE");
-   const key=this.workspace+":"+caseId+":HUMAN_REVIEW:"+crypto.randomUUID();
-   await this._event(db,caseId,"HUMAN_CASE_REVIEWED",actor,key,{decision,rationale:rationale.trim(),financialEffect:false,verifiedVendorAcceptance:false});
-   return {caseId,decision,reviewed:true,closed:false};
+   const reviewKey=this.workspace+":"+caseId+":HUMAN_REVIEW:"+crypto.randomUUID();
+   const terminal=["NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(decision);
+   const current=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   let state=current.rows[0]?.state||null;
+   const advanced=[];
+   if(terminal&&state){
+    for(const t of state.tasks||[]){
+     if(t.state!=="WAIT_HUMAN")continue;
+     const prefix=reviewKey+":TASK:"+t.id;
+     state=taskRuntime.dispatch(state,{type:"REVIEW_APPROVE",key:prefix+":REVIEW",taskId:t.id,actor:"HUMAN",rationale:rationale.trim()});
+     state=taskRuntime.dispatch(state,{type:"RESUME",key:prefix+":RESUME",taskId:t.id,actor:"ORCHESTRATOR"});
+     state=taskRuntime.dispatch(state,{type:"COMPLETE",key:prefix+":COMPLETE",taskId:t.id,actor:"HUMAN",output:{humanDisposition:decision,financialEffect:false,verifiedVendorAcceptance:false,tradeEvidenceStillUnverified:true}});
+     advanced.push(t.id);
+     await this._event(db,caseId,"HUMAN_TASK_RESOLVED",actor,prefix+":JOURNAL",{taskId:t.id,disposition:decision,financialEffect:false});
+    }
+    if(advanced.length)await db.query("UPDATE vd_task_snapshots SET state=$3::jsonb,version=$4,updated_at=now() WHERE workspace_id=$1 AND case_id=$2",
+     [this.workspace,caseId,JSON.stringify(state),state.version]);
+   }
+   await this._event(db,caseId,"HUMAN_CASE_REVIEWED",actor,reviewKey,
+    {decision,rationale:rationale.trim(),resolvedTaskIds:advanced,terminal,financialEffect:false,verifiedVendorAcceptance:false});
+   await db.query("UPDATE vd_cases SET updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
+   return {caseId,decision,reviewed:true,terminal,resolvedTaskIds:advanced,closed:false};
   });
  }
  async closeGmailCase(caseId,{actor,rationale}={}){
@@ -138,9 +159,36 @@ class PostgresCaseLedger{
    if(!gmail.rows.length)throw Error("NOT_GMAIL_CASE");
    const review=await db.query("SELECT payload FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND type='HUMAN_CASE_REVIEWED' ORDER BY event_id DESC LIMIT 1",[this.workspace,caseId]);
    if(!review.rows.length||!["NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(review.rows[0].payload?.decision))throw Error("CLOSURE_REQUIRES_TERMINAL_HUMAN_REVIEW");
+   const current=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   if((current.rows[0]?.state?.tasks||[]).some(t=>["WAIT_HUMAN","READY","RUNNING"].includes(t.state)))throw Error("CLOSURE_REQUIRES_COMPLETED_TASKS");
    await db.query("UPDATE vd_cases SET status='CLOSED',updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
-   await this._event(db,caseId,"CASE_CLOSED",actor,this.workspace+":"+caseId+":CLOSED",{rationale:rationale.trim(),disposition:review.rows[0].payload.decision,financialEffect:false,externalSettlement:false});
+   await this._event(db,caseId,"CASE_CLOSED",actor,this.workspace+":"+caseId+":CLOSED",
+    {rationale:rationale.trim(),disposition:review.rows[0].payload.decision,financialEffect:false,externalSettlement:false,apHandover:false});
    return {caseId,status:"CLOSED",closed:true};
+  });
+ }
+ // A bounded AI suggestion is advisory only, never a workflow or financial action.
+ // The mailbox scope is checked by the caller and checked again here.
+ async recordGmailAgentProposal(caseId,{actor,agent,outcome,sourceMessageIds=[]}={}){
+  if(!/^VD-[A-Za-z0-9-]{5,80}$/.test(String(caseId||"")))throw Error("INVALID_CASE_ID");
+  if(!["intake","evidence","dispute","case_management","hitl_briefing"].includes(agent))throw Error("INVALID_AGENT");
+  if(typeof actor!=="string"||actor.length<5||actor.length>254)throw Error("REVIEWER_REQUIRED");
+  if(!outcome||!["AI_PROPOSAL","DETERMINISTIC_FALLBACK"].includes(outcome.mode))throw Error("INVALID_AGENT_RESULT");
+  return this._tx(async db=>{
+   const exists=await db.query("SELECT status FROM vd_cases WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   if(!exists.rows.length)throw Error("CASE_NOT_FOUND");
+   if(exists.rows[0].status==="CLOSED")throw Error("CASE_ALREADY_CLOSED");
+   const gmail=await db.query("SELECT 1 FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' LIMIT 1",[this.workspace,caseId]);
+   if(!gmail.rows.length)throw Error("NOT_GMAIL_CASE");
+   const eventKey=this.workspace+":"+caseId+":AGENT:"+crypto.randomUUID();
+   const payload={agentId:agent,mode:outcome.mode,provider:outcome.provider||null,model:outcome.model||null,
+    runId:outcome.runId||null,reason:outcome.reason||null,proposal:outcome.proposal||null,
+    sourceMessageIds:sourceMessageIds.slice(0,10),requiresHumanReview:true,financialEffect:false,
+    executedFinancialActions:0};
+   await this._event(db,caseId,"AGENT_CASE_PROPOSAL",actor,eventKey,payload);
+   await db.query("UPDATE vd_cases SET updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
+   return {caseId,agent,mode:outcome.mode,reason:outcome.reason||null,runId:outcome.runId||null,
+    proposal:outcome.proposal,requiresHumanReview:true,financialEffect:false};
   });
  }
  async executeTask(caseId,event){
