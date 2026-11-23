@@ -27,7 +27,7 @@ const server=http.createServer((req,res)=>{
   }
   if(p==="/api/gmail-oauth/case"){
    return respond(res,200,{case_id:caseId,vendor:"UAT Vendor",status,mailboxScope:true,
-    messages:[{message_id:"uat-message-1",subject:"Shortage vendor debit",summary:"Ordered 100, received 95",source:"GMAIL",sent_at:stamp}],
+    messages:[{message_id:"uat-message-1",subject:"Shortage vendor debit",summary:"Ordered 100, received 95",body:"Purchase order PO-445. Ordered 100 units, received 95 units. Please validate.",source:"GMAIL",sent_at:stamp}],
     tasks,twin:{case:{case_id:caseId,status},events,taskSnapshot:{tasks},attachments:[]},outputs:{outputs:[]}});
   }
   if(p==="/api/gmail-oauth/agent-proposal"&&req.method==="POST"){
@@ -78,6 +78,17 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-remote-case="'+caseId+'"]').count(),0);
   await page.locator('.main-nav [data-nav="operations"]').click();
   assert.equal(await page.locator('[data-remote-case="'+caseId+'"]').count(),1);
+  await page.locator('[data-gmail-workbench="'+caseId+'"]').click();
+  await page.locator(".gmail-operational-workbench").waitFor();
+  const workbenchText=await page.locator(".gmail-operational-workbench").innerText();
+  assert.match(workbenchText,/Extracted claim candidate/);
+  assert.match(workbenchText,/SHORTAGE/);
+  assert.match(workbenchText,/Agent execution and handoff/);
+  assert.match(workbenchText,/Human reviewer: inspect source correspondence/);
+  await page.locator(".gmail-operational-workbench summary").first().click();
+  assert.match(await page.locator(".gmail-source-body").first().innerText(),/PO-445/);
+  await page.locator('[data-action="CLOSE_GMAIL_WORKBENCH"]').click();
+
   await page.locator("#demoRole").selectOption("manager");
   assert.match(await page.locator(".manager-metrics").innerText(),/Gmail cases awaiting review\s*1/);
   await page.locator("#demoRole").selectOption("operator");
