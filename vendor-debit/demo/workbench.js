@@ -603,6 +603,16 @@ function commonWorkstepPanel(r){
  const existing=r.twin?.taskSnapshot?.execution?.batch||{},d=existing.documents||[],
   doc=type=>d.find(x=>x.type===type)||{ref:"",fields:{}};
  const input=(id,label,val="",type="text",place="")=>'<label class="gmail-field"><span>'+esc(label)+'</span><input id="'+id+'" type="'+type+'" value="'+esc(val)+'" placeholder="'+esc(place)+'"></label>';
+ const agentView=e.agentExecution||{};
+ const completed=(agentView.deterministicSteps||[]).map(step=>'<div class="gmail-message-item"><strong>'+esc(step.type)+'</strong>'+
+  '<p>'+esc(step.actor||"Deterministic control")+' · No LLM invocation claimed</p>'+
+  '<small>Evidence '+esc((step.sourceRefs||[]).join(", ")||"Not cited")+'</small></div>').join("");
+ const scheduled=(agentView.advisoryPlan||[]).map(task=>'<div class="gmail-message-item"><strong>'+esc(task.persona)+'</strong>'+
+  '<span class="status-chip">Planned, not executed</span><p>'+esc(task.reason||"Agent candidate")+'</p></div>').join("");
+ const agentPanel='<details class="gmail-agent-trace"><summary>Agent execution and planned worksteps</summary>'+
+  (completed||'<p class="muted tiny">No completed deterministic validation steps are recorded.</p>')+
+  (scheduled||'<p class="muted tiny">No further advisory agent is scheduled.</p>')+
+  '<p class="muted tiny">Actual external AI responses appear separately in the persisted case event timeline; planned tasks are not counted as completed.</p></details>';
  const needsEvidence=["INTAKE_HOLD","EVIDENCE_HOLD","RULE_OR_POLICY_HOLD"].includes(stage);
  const fields=needsEvidence?'<details class="gmail-human-evidence"><summary>Correct / verify trade evidence and resume agents</summary>'+
   '<p class="muted tiny">Enter values only from your verified trade documents. Empty or unsupported information will not be invented.</p>'+
@@ -645,7 +655,7 @@ function commonWorkstepPanel(r){
   '<div class="gmail-finance-boundary"><strong>Awaiting documented vendor response</strong><p>Record a verified vendor response before reconciliation, dispute or AP handover.</p>'+
   '<button class="outline" data-action="COMMON_VENDOR_RESPONSE">Record vendor response</button></div>':"";
  return '<section class="gmail-common-workstep"><div class="panel-headline"><div><h3>Current processing stage</h3><strong>'+esc(stage.replace(/_/g," "))+'</strong></div><span class="status-chip warning">Human controlled</span></div>'+
-  '<div class="gmail-handoff-grid">'+q+'</div>'+fields+finance+vendor+dispute+closure+
+  '<div class="gmail-handoff-grid">'+q+'</div>'+agentPanel+fields+finance+vendor+dispute+closure+
   '<p class="muted tiny">Source-neutral workflow state · '+esc(e.origin?.channel||"Unknown channel")+
   ' · Version '+esc(e.version||0)+' · No actual ERP or financial settlement is performed.</p></section>';
 }
