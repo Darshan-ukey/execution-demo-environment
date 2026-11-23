@@ -84,7 +84,56 @@ if(!process.env.VD_CI_DATABASE_URL){
    assert.notEqual(followup.caseId,caseId);
    const counts=await pool.query("SELECT count(*) AS all, count(*) FILTER(WHERE status='CLOSED') AS history FROM vd_cases WHERE workspace_id=$1",[workspace]);
    assert.equal(Number(counts.rows[0].history),1);
+
    assert.equal(Number(counts.rows[0].all),4);
+
+   // Exercise the actual OAuth-refresh -> Gmail list/detail -> classifier ->
+   // PostgreSQL correlation path with a fake transport and disposable database.
+   // No real Gmail messages, tokens, or external network calls are used.
+   const gmail=require("../core/gmail-oauth");
+   const mailbox="uat-mailbox@example.test",mailWorkspace=workspace+"_sync";
+   const env={DATABASE_URL:process.env.VD_CI_DATABASE_URL,VD_WORKSPACE_ID:mailWorkspace,
+    GMAIL_ALLOWED_MAILBOX:mailbox,GOOGLE_OAUTH_CLIENT_ID:"CI_ONLY_CLIENT",
+    GOOGLE_OAUTH_CLIENT_SECRET:"CI_ONLY_SECRET",
+    GMAIL_TOKEN_ENCRYPTION_KEY:"ab".repeat(32),
+    GMAIL_OAUTH_REDIRECT_URI:"https://ci.invalid/api/gmail-oauth/callback"};
+   const refresh=gmail.seal("CI_ONLY_REFRESH",Buffer.from(env.GMAIL_TOKEN_ENCRYPTION_KEY,"hex"));
+   await pool.query("INSERT INTO vd_gmail_connections(workspace_id,mailbox,encrypted_refresh_token,scopes) VALUES($1,$2,$3,$4)",
+    [mailWorkspace,mailbox,refresh,["gmail.readonly"]]);
+   const envelopes={
+    "uat-mail-1":{vendor:"UAT Email Vendor",subject:"Shortage debit PO-2026-445",thread:"uat-mail-thread",body:"Vendor: UAT Email Vendor\\nPurchase order: PO-2026-445\\nShortage quantity of five units."},
+    "uat-mail-2":{vendor:"UAT Email Vendor",subject:"Re: Shortage debit PO-2026-445",thread:"uat-mail-thread",body:"Vendor: UAT Email Vendor\\nPurchase order: PO-2026-445\\nPlease review the shortage evidence."},
+    "uat-mail-3":{vendor:"Other Sender",subject:"Weekend cooking notes",thread:"unrelated-thread",body:"Hello, see you soon."}
+   };
+   let listCalls=0;
+   const fetcher=async(url)=>{
+    const u=new URL(url);
+    if(u.hostname==="oauth2.googleapis.com")return {ok:true,json:async()=>({access_token:"CI_ONLY_ACCESS_TOKEN"})};
+    if(u.pathname.endsWith("/messages")){
+     listCalls++;
+     const ids=listCalls===1?["uat-mail-1"]:["uat-mail-1","uat-mail-2","uat-mail-3"];
+     return {ok:true,json:async()=>({messages:ids.map(id=>({id}))})};
+    }
+    const id=u.pathname.split("/").at(-1),entry=envelopes[id];
+    if(!entry)throw Error("UNEXPECTED_GMAIL_TEST_REQUEST");
+    return {ok:true,json:async()=>({id,threadId:entry.thread,internalDate:String(Date.parse(stamp)),
+     payload:{mimeType:"text/plain",headers:[{name:"From",value:entry.vendor+" <qa.vendor@example.test>"},
+      {name:"Subject",value:entry.subject}],body:{data:Buffer.from(entry.body).toString("base64url")}}})};
+   };
+   const stamp="2026-11-23T05:30:00.000Z";
+   try{
+    const first=await gmail.sync(mailbox,{max:5},env,fetcher);
+    assert.equal(first.results[0].decision,"NEW_CASE");
+    assert.equal(first.results[0].persistence,"POSTGRES");
+    assert.equal(first.sent,0);
+    const second=await gmail.sync(mailbox,{max:5},env,fetcher);
+    assert.equal(second.results.find(x=>x.messageId==="uat-mail-1").decision,"DUPLICATE_DELIVERY");
+    assert.equal(second.results.find(x=>x.messageId==="uat-mail-2").decision,"RELATED_MESSAGE");
+    assert.equal(second.results.find(x=>x.messageId==="uat-mail-3").status,"UNRELATED_MESSAGE");
+    const check=await pool.query("SELECT count(*)::int AS messages,count(DISTINCT case_id)::int AS cases FROM vd_messages WHERE workspace_id=$1 AND source='GMAIL'",[mailWorkspace]);
+    assert.equal(check.rows[0].messages,2);
+    assert.equal(check.rows[0].cases,1);
+   }finally{await gmail.db(env).end();}
   }finally{await pool.end();}
  });
 }
