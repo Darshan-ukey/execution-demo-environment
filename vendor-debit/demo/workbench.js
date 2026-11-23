@@ -594,7 +594,7 @@ function manualCaseCreationForm(){
 }
 function commonWorkstepPanel(r){
  const e=r.execution||r.twin?.taskSnapshot?.execution;
- if(!e)return '<p class="muted tiny">Common processing not registered for this historical case; existing evidence remains available.</p>';
+ if(!e)return '<section class="gmail-common-workstep"><h3>Activate standard case processing</h3><p class="muted tiny">This existing Gmail case predates the shared workflow. Its original messages and agent history will be preserved; activating processing creates the standard human workstep without authorizing any debit.</p>'+(r.mailboxScope?'<button class="outline" data-action="ACTIVATE_COMMON_CASE">Start standard case processing</button>':'<p class="muted tiny">Reconnect the Gmail mailbox to start processing this existing case.</p>')+'</section>';
  const stage=e.stage||"INTAKE_HOLD",h=e.handoff||{},questions=h.fiveQuestions||{};
  const q=[["Why is this assigned to a human?",questions.whyAssigned],["What did automation complete?",questions.agentsCompleted],
   ["Which evidence is available?",questions.evidenceAvailable],["What must I decide?",questions.humanDecision],
@@ -1023,6 +1023,16 @@ async function handleAction(code){
  if(code==="LOAD_DEMO_SCENARIOS"){state.demoLoaded=true;saveDemoHistory();render();notice("Seven demonstration scenarios loaded.");return;}
  if(code==="REVIEW_DEMO_MESSAGE_CASE"){previewMessageAction("review");return;}
  if(code==="CLOSE_DEMO_MESSAGE_CASE"){previewMessageAction("close");return;}
+ if(code==="ACTIVATE_COMMON_CASE"){
+  const selected=state.remoteCase;
+  if(!selected?.mailboxScope||selected.execution)throw Error("Select an existing Gmail case that has not started standard processing.");
+  if(!window.confirm("Start common processing on this existing Gmail case? Original source records and previous reviews will be retained."))return;
+  const result=await request("/api/gmail-oauth/workstep",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({caseId:selected.case_id,decision:{type:"REGISTER_COMMON_EXECUTION"}})});
+  await loadGmailCases();await loadRemoteCase(selected.case_id);state.page="operations";render();
+  notice("Common processing activated. Stage: "+result.stage);return;
+ }
  if(code==="OPEN_MANUAL_CASE"){
   if(!state.ledgerToken)throw Error("Connect the authorized shared ledger to register persistent manual cases.");
   state.manualCreate=true;state.manualDraftId="VD-"+crypto.randomUUID();
