@@ -69,6 +69,12 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator(".gmail-operational-workbench [data-action=REVIEW_GMAIL_CASE]").count(),0,"Separate Gmail review must not bypass standard worksteps");
   assert.equal(await page.locator(".gmail-operational-workbench [data-action=CLOSE_GMAIL_CASE]").count(),0,"Separate Gmail closure must not bypass standard worksteps");
   assert.match(await page.locator(".remote-source-panel").innerText(),/Shortage vendor debit/);
+  await page.locator('.gmail-operational-workbench [data-action="OPEN_CASE360"]').click();
+  await page.locator(".remote-360").waitFor();
+  assert.match(await page.locator(".remote-360").innerText(),/VD-COMMON-EMAIL-001/,
+   "Case 360 must open directly from the persisted workbench with no demo cases loaded");
+  await page.locator('.main-nav [data-nav="operations"]').click();
+  await page.locator(".gmail-operational-workbench").waitFor();
   assert.match(await page.locator(".gmail-common-workstep").innerText(),/INTAKE HOLD/);
   assert.match(await page.locator(".gmail-common-workstep").innerText(),/What did automation complete/);
   await page.locator(".gmail-operational-workbench summary").first().click();
