@@ -96,7 +96,7 @@ function gmailCaseCards(onlyExceptions=false){
   const stage=Number.isFinite(c.stageHours)?c.stageHours.toFixed(1)+"h":"Unknown";
   const deadline=c.dueAt?new Date(c.dueAt).toLocaleString():"Not configured";
   const remaining=Number.isFinite(c.remainingHours)?Math.abs(c.remainingHours).toFixed(1)+"h "+(c.remainingHours<0?"overdue":"remaining"):"";
-  return '<div class="detail-pair"><div><strong>'+esc(c.vendor||"Vendor not classified")+'</strong><small>'+esc(c.case_id)+' · '+esc(c.status)+' · Created '+esc(c.created_at||"Date unavailable")+'</small><small>Queue age '+esc(age)+' · Since last update '+esc(stage)+' · SLA '+esc(c.slaStatus||"NOT_CONFIGURED")+'</small><small>Deadline '+esc(deadline)+(remaining?" · "+esc(remaining):"")+'</small><small>'+esc(c.subject||"")+' · '+esc(c.claimType||"UNKNOWN")+' · '+esc(c.humanTasks||0)+' pending human task(s)</small></div><button class="outline mini" data-remote-case="'+esc(c.case_id)+'">Open Case 360°</button></div>';
+  return '<article class="gmail-queue-row"><div class="gmail-queue-primary"><div><strong>'+esc(c.vendor||"Vendor not classified")+'</strong><p class="muted tiny">'+esc(c.subject||"No subject")+'</p><small class="gmail-case-id">'+esc(c.case_id)+'</small></div><div class="gmail-queue-status">'+chip(c.status)+'<small>'+esc(c.claimType||"UNKNOWN")+' · '+esc(c.humanTasks||0)+' human task(s)</small><small>Age '+esc(age)+' · SLA '+esc(c.slaStatus||"NOT_CONFIGURED")+'</small></div><button class="outline mini" data-gmail-workbench="'+esc(c.case_id)+'">Process case</button><button class="outline mini" data-remote-case="'+esc(c.case_id)+'">Case 360°</button></div></article>';
  }).join("");
  return '<section class="card wide-panel" style="margin:14px 0"><div class="panel-headline"><div><h2>Gmail-originated cases</h2><p class="muted tiny">PostgreSQL intake records; separate from seeded demonstrations.</p></div><button class="outline mini" data-action="REFRESH_GMAIL_CASES">Refresh cases</button></div>'+
  '<div class="section-actions"><label>View <select id="gmailHistoryView">'+options+'</select></label><label>From <input type="date" id="gmailHistoryFrom" value="'+esc(from)+'"></label><label>To <input type="date" id="gmailHistoryTo" value="'+esc(to)+'"></label><label>Search <input id="gmailHistoryQuery" placeholder="Case ID / vendor / subject" value="'+esc(state.historyQuery)+'"></label><button class="outline mini" data-action="FILTER_GMAIL_CASES">Apply filters</button></div>'+
@@ -563,6 +563,23 @@ async function gmailCaseAction(action){
  await loadGmailCases();await loadRemoteCase(c.case_id);
  notice(action==="close"?"Case closed and retained in history.":"Human review recorded in the case event history.");
 }
+function gmailOperationalWorkbench(){
+ const r=state.remoteCase;if(!r||r.previewScope)return "";
+ const tasks=r.twin?.taskSnapshot?.tasks||r.tasks||[],events=r.twin?.events||r.events||[],messages=r.messages||[];
+ const intake=tasks.find(t=>t.agentId==="intake"),hold=tasks.filter(t=>t.state==="WAIT_HUMAN");
+ const type=intake?.output?.candidateClaimType||"UNKNOWN",last=events.at(-1);
+ const next=hold.length?"Human reviewer: inspect source correspondence, verify trade documents, then record a justified decision.":
+  r.status==="CLOSED"?"Closed — evidence and decision history retained.":"Review case timeline and determine the next authorized action.";
+ const actions=r.mailboxScope&&r.status!=="CLOSED"?
+  '<div class="section-actions"><button class="outline" data-action="RUN_GMAIL_AGENT">Run advisory agent</button><button class="outline" data-action="REVIEW_GMAIL_CASE">Record human review</button><button class="outline" data-action="CLOSE_GMAIL_CASE">Close reviewed case</button></div>':
+  '<p class="muted tiny">Human actions require the connected mailbox session.</p>';
+ return '<section class="card wide-panel gmail-operational-workbench"><div class="panel-headline"><div><div class="micro">LIVE CASE WORKBENCH · HUMAN CONTROL</div><h2>'+esc(r.case_id)+'</h2><p class="muted tiny">'+esc(r.vendor||"Unverified vendor")+' · '+esc(r.status)+'</p></div><button class="outline mini" data-action="CLOSE_GMAIL_WORKBENCH">Back to queue</button></div>'+
+ '<div class="gmail-workflow-grid"><article><small>Extracted claim candidate</small><strong>'+esc(type)+'</strong><p class="muted tiny">From unverified email; not an approved debit</p></article><article><small>Agent work</small><strong>'+tasks.filter(t=>t.state==="COMPLETED").length+' completed</strong><p class="muted tiny">'+tasks.length+' recorded task(s)</p></article><article><small>Human handoff</small><strong>'+hold.length+' awaiting review</strong><p class="muted tiny">'+esc(hold.map(t=>t.agentId||t.persona||"Reviewer").join(", ")||"No active hold")+'</p></article></div>'+
+ '<div class="gmail-workflow-grid"><article><h3>Extracted correspondence</h3>'+messages.map(m=>'<div class="gmail-message-item"><strong>'+esc(m.subject||"Untitled email")+'</strong><p>'+esc(m.summary||"No summary")+'</p><small>'+esc(m.message_id||"")+' · '+esc(m.sent_at||"")+'</small></div>').join("")+'</article>'+
+ '<article><h3>Agent execution and handoff</h3>'+tasks.map(t=>'<div class="gmail-message-item"><strong>'+esc(t.agentId||t.persona||"Agent")+'</strong> '+chip(t.state)+'<p>'+esc(t.output?.candidateClaimType?"Classification: "+t.output.candidateClaimType:t.output?.summary||t.review?.rationale||"Evidence or human review pending")+'</p><small>Source references: '+esc((t.inputRefs||[]).join(", ")||"None recorded")+'</small></div>').join("")+'</article>'+
+ '<article><h3>Next action</h3><p>'+esc(next)+'</p><small>Last recorded event: '+esc(last?.type||"None")+'</small>'+actions+'<p class="muted tiny">No financial posting or vendor acceptance is inferred from email.</p></article></div>'+
+ '<details class="gmail-audit-expand"><summary>Full evidence, agent proposals and audit timeline</summary>'+remoteCase360()+'</details></section>';
+}
 function remoteCase360(){
  const r=state.remoteCase;if(!r)return "";
  const events=r.twin?.events||r.events||[],messages=r.messages||[],files=r.twin?.attachments||[],output=r.outputs?.outputs||[];
@@ -723,15 +740,15 @@ function render(){
  updateRoleNav();
  if(state.page==="disputes"&&!isDisputeCase(getCase())){const first=all().find(isDisputeCase);if(first)state.selected=first.key;}
   if(state.page==="exceptions"&&!hasException(getCase()||{})){const first=all().find(hasException);if(first)state.selected=first.key;}
- if(state.demoLoaded&&!all().length&&!(state.remoteCase&&state.page==="case360")&&["command","operations","disputes","exceptions"].includes(state.page)){
+ if(state.demoLoaded&&!all().length&&!(state.remoteCase&&["case360","operations","disputes","exceptions","command"].includes(state.page))&&["command","operations","disputes","exceptions"].includes(state.page)){
   setHeading();root.innerHTML=heading("All active work completed","No active demonstration cases. Closed cases remain in Case 360° history.")+
   '<section class="card wide-panel"><h2>Zero active demonstration cases</h2><button class="outline" data-action="OPEN_DEMO_HISTORY">View historical cases</button></section>'+gmailCaseCards();
   return;
  }
- if(!state.demoLoaded&&!(state.remoteCase&&state.page==="case360")&&["command","operations","disputes","case360","exceptions"].includes(state.page)){
+ if(!state.demoLoaded&&!(state.remoteCase&&["case360","operations","disputes","exceptions","command"].includes(state.page))&&["command","operations","disputes","case360","exceptions"].includes(state.page)){
   setHeading();
   root.innerHTML=heading(state.page==="case360"?"Case 360°":"Vendor Debit Operations","No demonstration scenarios loaded. Gmail cases are retrieved independently from PostgreSQL.")+
-  '<section class="card wide-panel"><h2>Clean operational workspace</h2><p class="muted tiny">No synthetic scenarios are loaded. Real Gmail-originated cases, if any, appear below. Loading demo cases is optional.</p><div class="section-actions"><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect shared ledger</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+gmailCaseCards(state.page==="exceptions")+demoCommunicationCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
+  '<section class="card wide-panel"><h2>Operational case queue</h2><p class="muted tiny">No demonstration scenarios are loaded. Persistent Gmail cases can be processed below; loading demonstration cases is optional.</p><div class="section-actions"><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect shared ledger</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+gmailCaseCards(state.page==="exceptions")+gmailOperationalWorkbench()+demoCommunicationCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
   return;
  }
  if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the workflow API.</p></div>';return;}
@@ -863,6 +880,7 @@ async function handleAction(code){
  if(code==="COMMIT_MOCK_POSTING"){await postingDecision("commit");return;}
  if(code==="REFRESH_POSTING"){const cc=getCase();delete state.linkedPosting[cc.id];await loadLinkedCaseData(cc,"posting");return;}
   if(code==="LOAD_MORE_MESSAGES"){const c=getCase();if(c&&state.ledgerToken)await loadLinkedCaseData(c,"communication",true);return;}
+  if(code==="CLOSE_GMAIL_WORKBENCH"){state.remoteCase=null;render();return;}
   if(code==="CLOSE_REMOTE_CASE"){state.remoteCase=null;state.page="case360";render();return;}
   if(code==="OPEN_CASE360"){state.page="case360";state.case360Tab="timeline";render();return;}
   if(code==="OPEN_DEBIT"){state.page="operations";state.tab="overview";render();return;}
@@ -920,6 +938,7 @@ document.addEventListener("click",event=>{
  const demoHistory=event.target.closest("[data-demo-history]");if(demoHistory){state.selected=demoHistory.dataset.demoHistory;state.page="case360";state.remoteCase=null;render();return;}
  const row=event.target.closest("[data-case]");if(row){state.remoteCase=null;state.selected=row.dataset.case;if(["command","outputs"].includes(state.page))state.page="operations";state.tab="overview";state.eventIndex=null;render();return;}
  const em=event.target.closest("[data-email-action]");if(em){emailAction(em.dataset.emailAction,em.dataset.emailId).catch(err=>notice(err.message,true));return;}
+  const work=event.target.closest("[data-gmail-workbench]");if(work){loadRemoteCase(work.dataset.gmailWorkbench).then(()=>{state.page="operations";render();}).catch(e=>notice(e.message,true));return;}
   const remote=event.target.closest("[data-remote-case]");if(remote){loadRemoteCase(remote.dataset.remoteCase).catch(e=>notice(e.message,true));return;}
   const c360tab=event.target.closest("[data-case360-tab]");if(c360tab){state.case360Tab=c360tab.dataset.case360Tab;state.eventIndex=null;render();return;}
   const tab=event.target.closest("[data-tab]");if(tab){state.tab=tab.dataset.tab;state.eventIndex=null;render();return;}
