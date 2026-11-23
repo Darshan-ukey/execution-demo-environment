@@ -589,7 +589,7 @@ function manualCaseCreationForm(){
   field("commonIMEIReturn","Verified return IMEI")+'</div>'+
   '<label class="gmail-field"><span>Source-record provenance / human notes</span><textarea id="commonEvidenceRationale" rows="3" placeholder="Describe the source documents provided; do not assert verification without reviewing them."></textarea></label>'+
   '<label class="gmail-field"><input id="manualVerifiedSourceRefs" type="checkbox" style="width:auto"> I have checked the source document references and their supplied values</label>'+
-  '<button class="outline" data-action="SUBMIT_MANUAL_CASE">Create case and start agentic processing</button>'+
+  '<div class="section-actions"><button class="outline" data-action="SUBMIT_MANUAL_CASE">Create with supplied trade documents</button><button class="outline" data-action="SUBMIT_MANUAL_INTAKE_HOLD">Create intake hold — documents missing</button></div>'+
   '<p class="muted tiny">Unknown or unverified evidence produces a hold for a human processor. Financial posting always requires a separate reviewer.</p></section>';
 }
 function commonWorkstepPanel(r){
@@ -1039,6 +1039,23 @@ async function handleAction(code){
   state.page="operations";render();return;
  }
  if(code==="CANCEL_MANUAL_CASE"){state.manualCreate=false;render();return;}
+ if(code==="SUBMIT_MANUAL_INTAKE_HOLD"){
+  if(!state.manualCreate||!state.manualDraftId||!state.ledgerToken)throw Error("Start authorized manual case creation first.");
+  const value=id=>String(document.getElementById(id)?.value||"").trim();
+  const vendor=value("commonVendor"),claimType=value("commonClaimType"),country=value("commonCountry").toUpperCase(),
+   rationale=value("commonEvidenceRationale");
+  if(vendor.length<3||country.length!==2||rationale.length<12)
+   throw Error("Provide vendor, two-letter country and at least 12 characters of source context.");
+  if(!window.confirm("Register an incomplete case? It will remain on human intake hold until source documents are verified."))return;
+  const id=state.manualDraftId;
+  const result=await request("/api/case-ledger",{
+   method:"POST",headers:ledgerHeaders(),
+   body:JSON.stringify({type:"CREATE_CASE",channel:"MANUAL",caseId:id,
+    sourceId:"MANUAL-INCOMPLETE-"+id,batch:null,
+    candidate:{vendor,claimType,country,sourceNotes:rationale},verifiedSourceRefs:[]})});
+  state.manualCreate=false;await loadSharedCases();await loadRemoteCase(id);state.page="operations";render();
+  notice("Manual case created on "+result.stage+". An assigned human must supply evidence before AI validation.");return;
+ }
  if(code==="SUBMIT_MANUAL_CASE"){
   if(!state.manualCreate||!state.manualDraftId||!state.ledgerToken)throw Error("Start authorized manual case creation first.");
   const extracted=readVerifiedTradeBatch(state.manualDraftId);
