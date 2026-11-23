@@ -751,6 +751,10 @@ function render(){
   '<section class="card wide-panel"><h2>Operational case queue</h2><p class="muted tiny">No demonstration scenarios are loaded. Persistent Gmail cases can be processed below; loading demonstration cases is optional.</p><div class="section-actions"><button class="outline" data-action="LOAD_DEMO_SCENARIOS">Load seven demonstration cases</button><button class="outline" data-action="CONNECT_SHARED_LEDGER">Connect shared ledger</button><a class="outline" href="/vendor-debit/demo/communications.html">Open Gmail intake</a></div></section>'+gmailCaseCards(state.page==="exceptions")+gmailOperationalWorkbench()+demoCommunicationCards(state.page==="exceptions")+(state.page==="case360"?demoHistoryCards():"");
   return;
  }
+ if(!state.demoLoaded&&state.remoteCase&&["operations","disputes","exceptions","command"].includes(state.page)){
+  setHeading();root.innerHTML=heading("Vendor Debit case workbench","Source evidence, agent execution, human handoff and next action")+
+  gmailCaseCards(state.page==="exceptions")+gmailOperationalWorkbench();return;
+ }
  if(!state.order.length){root.innerHTML='<div class="empty-state"><h2>No cases available</h2><p>Check the workflow API.</p></div>';return;}
  setHeading();
  if(state.page==="command")renderCommand();
