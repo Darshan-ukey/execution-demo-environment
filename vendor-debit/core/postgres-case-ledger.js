@@ -5,6 +5,7 @@ const crypto=require("node:crypto");
 const {postingPacket,approvalReason}=require("./posting-review");
 const {message,decide}=require("./communication-index");
 const taskRuntime=require("./agent-task-runtime");
+const commonProcessing=require("./channel-neutral-case-processing");
 const LIMIT_CANDIDATES=100; // safety bound on an ambiguous match query; never a total-email limit
 class PostgresCaseLedger{
  constructor(pool,{workspaceId="demo"}={}){
@@ -190,6 +191,119 @@ class PostgresCaseLedger{
    await db.query("UPDATE vd_cases SET updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
    return {caseId,agent,mode:outcome.mode,reason:outcome.reason||null,runId:outcome.runId||null,
     proposal:outcome.proposal,requiresHumanReview:true,financialEffect:false};
+  });
+ }
+
+ // All intake channels register into the same persisted case/workstep snapshot.
+ // No ERP, Gmail send, external vendor call or unreviewed financial posting occurs.
+ async startCaseProcessing({channel,sourceId,caseId,batch=null,candidate=null,verifiedSourceRefs=[],actor="INTAKE_ADAPTER"}={}){
+  const session=commonProcessing.register({channel,sourceId,caseId,batch,candidate,verifiedSourceRefs});
+  if(typeof actor!=="string"||actor.length<3||actor.length>120)throw Error("INVALID_SOURCE_ACTOR");
+  const normalizedVendor=String(batch?.vendor||candidate?.vendor||"Vendor not yet verified").slice(0,120);
+  const status=["INTAKE_HOLD","EVIDENCE_HOLD","RULE_OR_POLICY_HOLD"].includes(session.stage)?"INTAKE_HOLD":"OPEN";
+  return this._tx(async db=>{
+   const existing=await db.query("SELECT vendor,status FROM vd_cases WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   if(!existing.rows.length){
+    if(channel==="EMAIL")throw Error("EMAIL_MUST_USE_MAIL_INTAKE");
+    await db.query("INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,status,first_subject) VALUES($1,$2,$3,$4,$5,$6)",
+     [this.workspace,caseId,normalizedVendor,normalizedVendor.toLowerCase(),status,"Registered via "+channel]);
+    await this._event(db,caseId,"CASE_CREATED",actor,this.workspace+":"+caseId+":CREATE",
+     {channel,sourceId,fromSyntheticFixture:false,financialEffect:false});
+   }else if(channel==="EMAIL"){
+    const scope=await db.query("SELECT 1 FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' AND message_id=$3 LIMIT 1",
+     [this.workspace,caseId,sourceId]);
+    if(!scope.rows.length)throw Error("EMAIL_SOURCE_NOT_FOUND");
+   }else if(existing.rows[0].status==="CLOSED")throw Error("CASE_ALREADY_CLOSED");
+   const snap=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",
+    [this.workspace,caseId]);
+   let state=snap.rows[0]?.state||taskRuntime.create(caseId);
+   if(state.execution){
+    if(state.execution.origin.channel===channel&&state.execution.origin.sourceId===sourceId)
+     return {...commonProcessing.project(state.execution),idempotent:true};
+    throw Error("CASE_EXECUTION_ALREADY_REGISTERED");
+   }
+   if(!state.tasks.some(t=>t.agentId==="intake")){
+    const id=caseId+":CLASSIFY";
+    state=taskRuntime.dispatch(state,{type:"PROPOSE",key:id+":REGISTRATION",taskId:id,agentId:"intake",
+     actor:"ORCHESTRATOR",inputRefs:(batch?.documents||[]).map(d=>d.ref),handoffTo:"CASE_EXECUTION"});
+    state=taskRuntime.dispatch(state,{type:"COMPLETE",key:id+":COMPLETED",taskId:id,agentId:"intake",
+     actor:"intake",output:{candidateClaimType:batch?.claimType||candidate?.claimType||"UNKNOWN",
+      modelUsed:false,verifiedTradeEvidence:false,sourceChannel:channel}});
+   }
+   // An existing Gmail evidence hold is retained. Otherwise create a persisted
+   // reviewable task for the current non-automatable stage.
+   state=this._syncCommonHumanTask(state,session);
+   state.execution=session;
+   await db.query("INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,$4) "+
+    "ON CONFLICT(workspace_id,case_id) DO UPDATE SET state=EXCLUDED.state,version=EXCLUDED.version,updated_at=now()",
+    [this.workspace,caseId,JSON.stringify(state),state.version]);
+   await db.query("UPDATE vd_cases SET status=$3,updated_at=now() WHERE workspace_id=$1 AND case_id=$2",
+    [this.workspace,caseId,status]);
+   await this._event(db,caseId,"COMMON_PROCESSING_STARTED",actor,
+    this.workspace+":"+caseId+":COMMON:"+channel+":"+sourceId,
+    {channel,sourceId,stage:session.stage,blocker:session.blocker,postingGate:session.stage==="POSTING_HUMAN_REQUIRED",
+     verifiedRefs:session.evidenceRefs,modelUsed:false,executedFinancialActions:0});
+   return {...commonProcessing.project(session),idempotent:false};
+  });
+ }
+ _syncCommonHumanTask(state,session){
+  const required=["INTAKE_HOLD","EVIDENCE_HOLD","RULE_OR_POLICY_HOLD","POSTING_HUMAN_REQUIRED"].includes(session.stage);
+  if(!required)return state;
+  const isPosting=session.stage==="POSTING_HUMAN_REQUIRED";
+  const active=state.tasks.find(t=>t.state==="WAIT_HUMAN");
+  if(active){
+   if(!isPosting||active.id.includes(":POSTING:"))return state;
+   // The evidence hold will be resolved by the human decision caller before
+   // this method is invoked; do not silently replace an unresolved task.
+   return state;
+  }
+  const id=session.caseId+(isPosting?":POSTING:":":HUMAN:")+session.version;
+  const agentId=isPosting?"debit_preparation":"evidence";
+  state=taskRuntime.dispatch(state,{type:"PROPOSE",key:id+":PROPOSE",taskId:id,agentId,actor:"ORCHESTRATOR",
+   inputRefs:session.evidenceRefs,handoffTo:isPosting?"FINANCIAL_PROCESSOR":"HUMAN_PROCESSOR"});
+  state=taskRuntime.dispatch(state,{type:"ESCALATE",key:id+":ESCALATE",taskId:id,actor:agentId,
+   reason:session.blocker||"HUMAN_DECISION_REQUIRED"});
+  return state;
+ }
+ async advanceCaseProcessing(caseId,{type,key,expectedVersion,actor,role,rationale,...rest}={}){
+  if(!/^[A-Za-z0-9_-]{3,48}$/.test(String(caseId||"")))throw Error("INVALID_CASE_ID");
+  const input={type,key,expectedVersion,actor,role,rationale,...rest};
+  return this._tx(async db=>{
+   const row=await db.query("SELECT status FROM vd_cases WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",
+    [this.workspace,caseId]);
+   if(!row.rows.length)throw Error("CASE_NOT_FOUND");
+   const snap=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",
+    [this.workspace,caseId]);
+   if(!snap.rows.length||!snap.rows[0].state?.execution)throw Error("COMMON_EXECUTION_NOT_STARTED");
+   let state=snap.rows[0].state;
+   const previous=state.execution;
+   const next=commonProcessing.applyHuman(previous,input);
+   if(next.version===previous.version)return {...commonProcessing.project(next),idempotent:true};
+   // The prior human hold is resolved only when a decision actually advances
+   // the common engine. REQUEST_EVIDENCE/ESCALATE do not pretend completion.
+   if(next.stage!==previous.stage&&!["REQUEST_EVIDENCE","ESCALATE"].includes(type)){
+    for(const task of state.tasks.filter(t=>t.state==="WAIT_HUMAN")){
+     const prefix=caseId+":COMMON:"+key+":TASK:"+task.id;
+     state=taskRuntime.dispatch(state,{type:"REVIEW_APPROVE",key:prefix+":REVIEW",taskId:task.id,
+      actor:"HUMAN",rationale:String(rationale||"").trim()});
+     state=taskRuntime.dispatch(state,{type:"RESUME",key:prefix+":RESUME",taskId:task.id,actor:"ORCHESTRATOR"});
+     state=taskRuntime.dispatch(state,{type:"COMPLETE",key:prefix+":COMPLETE",taskId:task.id,actor:"HUMAN",
+      output:{disposition:type,verifiedTradeEvidence:type==="VERIFY_EVIDENCE"||type==="CORRECT_EVIDENCE",
+       financialEffect:type==="AUTHORIZE_MOCK_POSTING",mockOnly:true}});
+    }
+   }
+   state=this._syncCommonHumanTask(state,next);
+   state.execution=next;
+   const status=next.stage==="CLOSED"?"CLOSED":["INTAKE_HOLD","EVIDENCE_HOLD","RULE_OR_POLICY_HOLD"].includes(next.stage)?"INTAKE_HOLD":"OPEN";
+   await db.query("UPDATE vd_task_snapshots SET state=$3::jsonb,version=$4,updated_at=now() WHERE workspace_id=$1 AND case_id=$2",
+    [this.workspace,caseId,JSON.stringify(state),state.version]);
+   await db.query("UPDATE vd_cases SET status=$3,updated_at=now() WHERE workspace_id=$1 AND case_id=$2",
+    [this.workspace,caseId,status]);
+   await this._event(db,caseId,"COMMON_HUMAN_WORKSTEP",actor,this.workspace+":"+caseId+":COMMON:"+key,
+    {type,role,rationale,from:previous.stage,to:next.stage,version:next.version,
+     postingAuthorization:next.runtime?.postingAuthorization||null,financialEffect:false,
+     mockOnly:type==="AUTHORIZE_MOCK_POSTING"});
+   return {...commonProcessing.project(next),idempotent:false};
   });
  }
  async executeTask(caseId,event){
