@@ -125,6 +125,21 @@ function createHandler({env=process.env,service=gmail}={}){
      [store.workspace,caseId]);
     if(!scoped.rows.length)return res.status(404).json({error:"GMAIL_CASE_NOT_FOUND"});
     const input=req.body?.decision||{};
+    if(input.type==="REGISTER_COMMON_EXECUTION"){
+     const origin=await store.pool.query(
+      "SELECT m.message_id, c.vendor, t.state FROM vd_messages m "+
+      "JOIN vd_cases c ON c.workspace_id=m.workspace_id AND c.case_id=m.case_id "+
+      "LEFT JOIN vd_task_snapshots t ON t.workspace_id=c.workspace_id AND t.case_id=c.case_id "+
+      "WHERE m.workspace_id=$1 AND m.case_id=$2 AND m.source='GMAIL' "+
+      "ORDER BY m.message_seq LIMIT 1",
+      [store.workspace,caseId]);
+     if(!origin.rows.length)return res.status(404).json({error:"GMAIL_CASE_NOT_FOUND"});
+     const first=origin.rows[0];
+     const claimType=first.state?.tasks?.find(t=>t.agentId==="intake")?.output?.candidateClaimType||"UNKNOWN";
+     return res.status(200).json(await store.startCaseProcessing({
+      channel:"EMAIL",sourceId:first.message_id,caseId,batch:null,
+      candidate:{vendor:first.vendor,claimType},verifiedSourceRefs:[],actor:mailboxSession}));
+    }
     if(!["CORRECT_EVIDENCE","VERIFY_EVIDENCE","REQUEST_EVIDENCE","NO_CLAIM_REQUIRED","ESCALATE","RECORD_VENDOR_RESPONSE","CORRECT_DISPUTE","CLOSE_OPERATIONAL_CASE"].includes(input.type))
      return res.status(403).json({error:"HUMAN_ACTION_NOT_PERMITTED"});
     try{
