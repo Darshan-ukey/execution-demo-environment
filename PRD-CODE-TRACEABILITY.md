@@ -1,3 +1,21 @@
+## PRD v1.3 — source-neutral execution and human/AI handoff trace (2026-11-23)
+
+PRD authority: `PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md` §29. Intake source is not a case execution route. Work is implemented incrementally under [PR #25](https://github.com/Darshan-ukey/execution-demo-environment/pull/25). Existing v1.2 scenario evidence remains valid for its historical test scope, not automatically for the v1.3 human-financial control.
+
+| PRD | Implemented code / evidence | Engineering status | Further acceptance |
+|---|---|---|---|
+| VD-25 channel-neutral intake | `vendor-debit/core/channel-neutral-case-processing.js` `register`; `vendor-debit/core/postgres-case-ledger.js` `startCaseProcessing`; `api/case-ledger.js` `CREATE_CASE`; `api/gmail-oauth.js` `workstep`; `vendor-debit/demo/workbench.js` structured manual, Gmail and Excel registration | Implemented on test branch | Live portal/EDI/ERP adapter only stubs; connected manual/Excel authorization and browser readback |
+| VD-26 existing engine reuse | `vendor-debit/core/workflow-runtime.js` `start` with `humanPostingRequired`; `demo-orchestrator.js` shared `init/validate/issue/vendor/ap`; domain rules unchanged; `core/agent-workflow.js` planning reused | Partial — controlled path implemented | Legacy demonstration invocation remains auto-mock-issuing until migrated |
+| VD-27 AI ↔ human worksteps | `channel-neutral-case-processing.js` `applyHuman` evidence correction, supervisor review, dispute correction, vendor response; `PostgresCaseLedger.advanceCaseProcessing`; shared task snapshots and events | Implemented on test branch | Full end-to-end live authenticated mailbox and actual LLM resumption remain unverified |
+| VD-28 mandatory finance posting | `workflow-runtime.authorizeMockPosting`; status `POSTING_HUMAN_REQUIRED`; second independent finance credential in `api/case-ledger.js` | Controlled common-path mock posting implemented | Migrate all older seeded scenario routes; verify no bypass on every claim type |
+| VD-29 common operation projections | `getCase` execution projection, `caseTwin` persisted tasks, updated workbench evidence fields, five-question handoff, agent planning versus actually executed steps, finance and vendor response controls | Partial — new UI built | Cross-persona real-browser QA and manual intake visual usability |
+| VD-30 source-neutral QA | `tests/channel-neutral-case-processing.test.js`, `channel-neutral-postgres.test.js`, `common-case-api.test.js`, `browser-common-processing.cjs`; disposable PG17 CI | Running; exact latest CI pass must be read back | Unverified external Gmail/provider, complete repeated-dispute scenarios, financial no-bypass across old demos |
+| VD-31 portal / EDI / ERP adapters | Contract enumerates sources but external production integrations intentionally omitted | Deferred P1 | Later governed integrations |
+
+**Critical distinctions:** A source-derived classification is not a verified trade calculation. An agent planner item is not a completed AI run. Human attestation is not independent OEM verification. A human-authorized MOCK posting is not ERP posting or AP settlement. Do not mark VD-25–30 fully verified until CI and live release gates are met. Production data and historical QA evidence must remain unchanged during branch QA.
+
+---
+
 ## Neon connection and release gate — 2026-11-20
 - Neon ChatGPT plugin connection is confirmed **installed**, but its callable service operations have not been surfaced to this runtime. GitHub's separate integration does not supply the Neon CLI an authenticated session or runtime env secrets.
 - Command attempted directly in execution container: `npm_config_fetch_retries=0 npm_config_fetch_timeout=8000 npm i -g neon@latest` → **FAIL** `getaddrinfo EAI_AGAIN registry.npmjs.org`. Fallback `npm_config_fetch_retries=0 npm_config_fetch_timeout=8000 npx neon@latest --version` → **FAIL** same DNS error. Browser sign-in did not open. Therefore `neon init -y --org-id org-jolly-hill-66037329 --project-id mute-term-50687766 --branch production --services postgres,auth,ai-gateway,object-storage,functions,realtime` and `neon deploy` were **NOT EXECUTED**.
