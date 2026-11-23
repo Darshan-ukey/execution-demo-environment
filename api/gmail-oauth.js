@@ -77,7 +77,23 @@ function createHandler({env=process.env,service=gmail}={}){
       FROM vd_cases c WHERE c.workspace_id=$1 AND EXISTS
       (SELECT 1 FROM vd_messages m WHERE m.workspace_id=c.workspace_id AND m.case_id=c.case_id AND m.source='GMAIL')
       ORDER BY c.updated_at DESC,c.case_id LIMIT $2`,[store.workspace,limit]);
-    return res.status(200).json({cases:rows.rows,source:"GMAIL_POSTGRES",readOnly:true});
+    // SLA is never fabricated: only an explicitly configured positive hour target
+    // yields a deadline or breach assessment. Queue age remains observable without one.
+    const target=Number(env.VD_GMAIL_TAT_HOURS);
+    const tatHours=Number.isFinite(target)&&target>0&&target<=8760?target:null;
+    const now=Date.now();
+    const cases=rows.rows.map(row=>{
+     const created=Date.parse(row.created_at);
+     const updated=Date.parse(row.updated_at);
+     const ageHours=Number.isFinite(created)?Math.max(0,(now-created)/3600000):null;
+     const stageHours=Number.isFinite(updated)?Math.max(0,(now-updated)/3600000):null;
+     const closed=row.status==="CLOSED";
+     const dueAt=tatHours!==null&&Number.isFinite(created)?new Date(created+tatHours*3600000).toISOString():null;
+     const remainingHours=dueAt&&!closed?(Date.parse(dueAt)-now)/3600000:null;
+     return {...row,ageHours,stageHours,tatHours,dueAt,remainingHours,
+      slaStatus:closed?"CLOSED":tatHours===null?"NOT_CONFIGURED":remainingHours<0?"BREACHED":remainingHours<=Math.min(4,tatHours*0.2)?"AT_RISK":"ON_TRACK"};
+    });
+    return res.status(200).json({cases,source:"GMAIL_POSTGRES",readOnly:true,slaPolicy:tatHours===null?"NOT_CONFIGURED":"CONFIGURED"});
    }
    if(route==="case"&&req.method==="GET"){
     if(!mailboxSession&&!viewer)return res.status(403).json({error:"GMAIL_BROWSER_CONSENT_REQUIRED"});
