@@ -30,7 +30,7 @@ class PostgresCaseLedger{
    await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:VENDOR:"+workspace+":"+m.vendorKey]);
    const prior=await c.query("SELECT case_id,content_hash FROM vd_messages WHERE workspace_id=$1 AND source=$2 AND message_id=$3",[workspace,m.source,m.id]);
    if(prior.rows.length){
-    if(prior.rows[0].content_hash!==m.hash)throw Error("CONFLICTING_MESSAGE_ID");
+    if(prior.rows[0].content_hash!==m.hash)return {caseId:prior.rows[0].case_id,messageId:m.id,source:m.source,decision:"CONTENT_CONFLICT_REVIEW",status:"CONTENT_CONFLICT_REVIEW",reason:"SAME_PROVIDER_ID_DIFFERENT_CONTENT",persistence:"POSTGRES",unchanged:true};
     return {caseId:prior.rows[0].case_id,messageId:m.id,source:m.source,decision:"DUPLICATE_DELIVERY",persistence:"POSTGRES"};
    }
    const pairs=JSON.stringify(Object.entries(m.refs).map(([type,value])=>({type,value})));
@@ -213,7 +213,7 @@ class PostgresCaseLedger{
   const w=this.workspace;
   const base=await this.pool.query("SELECT c.case_id,c.vendor,COALESCE(r.snapshot->>'status',c.status) AS status,c.status AS ledger_status,c.message_count,c.created_at,c.updated_at FROM vd_cases c LEFT JOIN vd_demo_replays r USING(workspace_id,case_id) WHERE c.workspace_id=$1 AND c.case_id=$2",[w,caseId]);
   if(!base.rows.length)return null;
-  const messages=await this.pool.query("SELECT message_seq,source,message_id,subject,summary,refs,thread_id,sent_at,indexed_at FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND message_seq>$3 ORDER BY message_seq LIMIT $4",[w,caseId,cursor,limit]);
+  const messages=await this.pool.query("SELECT message_seq,source,message_id,subject,body,summary,refs,thread_id,sent_at,indexed_at FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND message_seq>$3 ORDER BY message_seq LIMIT $4",[w,caseId,cursor,limit]);
   const events=await this.pool.query("SELECT event_id,type,actor,payload,created_at FROM vd_events WHERE workspace_id=$1 AND case_id=$2 ORDER BY event_id DESC LIMIT $3",[w,caseId,limit]);
   const tasks=await this.pool.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[w,caseId]);
   const last=messages.rows.at(-1);

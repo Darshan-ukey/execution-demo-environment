@@ -231,7 +231,12 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
    }
   }
   const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),vendorSource,senderAddress:from.slice(0,254),refs,attachments:evidence.metadata};
-  try{results.push(await store.ingestMessage(raw));}catch{results.push({messageId:m.id,status:"INGEST_FAILED",reason:"CASE_PERSISTENCE_NOT_CONFIRMED",caseId:null});}
+  try{results.push(await store.ingestMessage(raw));}catch(error){
+   // Safe diagnostics only: never return SQL, body, sender or credentials.
+   const known=new Set(["CONFLICTING_MESSAGE_ID","INVALID_ATTACHMENT_METADATA","INVALID_MESSAGE","INVALID_REFERENCE","INVALID_VENDOR","INVALID_TASK_TRANSITION"]);
+   const reason=known.has(error?.message)?error.message:error?.code==="23505"?"PERSISTENCE_UNIQUE_CONFLICT":error?.code==="23503"?"PERSISTENCE_REFERENCE_CONFLICT":error?.code==="23514"?"PERSISTENCE_CONSTRAINT_FAILED":"CASE_PERSISTENCE_NOT_CONFIRMED";
+   results.push({messageId:m.id,status:"INGEST_FAILED",reason,caseId:null,retryable:reason==="CASE_PERSISTENCE_NOT_CONFIRMED"});
+  }
  }
  return {processed:results.length,results,nextPageToken:page.nextPageToken||null,mailbox,mode:"INBOUND_ONLY",sent:0};
 }
