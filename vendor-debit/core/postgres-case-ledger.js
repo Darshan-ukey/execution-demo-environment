@@ -134,6 +134,7 @@ class PostgresCaseLedger{
    const terminal=["NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(decision);
    const current=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
    let state=current.rows[0]?.state||null;
+   let executionUpdated=false;
    // The historical mailbox review controls are an adapter to the same
    // source-neutral execution: a terminal no-claim decision cannot leave a
    // hidden, still-active common workflow behind.
@@ -142,6 +143,7 @@ class PostgresCaseLedger{
      type:terminal?"NO_CLAIM_REQUIRED":"REQUEST_EVIDENCE",
      key:reviewKey+":COMMON",expectedVersion:state.execution.version,actor,role:"processor",
      rationale:rationale.trim()});
+    executionUpdated=true;
    }
    const advanced=[];
    if(terminal&&state){
@@ -154,9 +156,9 @@ class PostgresCaseLedger{
      advanced.push(t.id);
      await this._event(db,caseId,"HUMAN_TASK_RESOLVED",actor,prefix+":JOURNAL",{taskId:t.id,disposition:decision,financialEffect:false});
     }
-    if(advanced.length)await db.query("UPDATE vd_task_snapshots SET state=$3::jsonb,version=$4,updated_at=now() WHERE workspace_id=$1 AND case_id=$2",
-     [this.workspace,caseId,JSON.stringify(state),state.version]);
    }
+   if(state&&(executionUpdated||advanced.length))await db.query("UPDATE vd_task_snapshots SET state=$3::jsonb,version=$4,updated_at=now() WHERE workspace_id=$1 AND case_id=$2",
+    [this.workspace,caseId,JSON.stringify(state),state.version]);
    await this._event(db,caseId,"HUMAN_CASE_REVIEWED",actor,reviewKey,
     {decision,rationale:rationale.trim(),resolvedTaskIds:advanced,terminal,financialEffect:false,verifiedVendorAcceptance:false});
    await db.query("UPDATE vd_cases SET updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
