@@ -84,6 +84,8 @@ jobs:
         run: node vendor-debit/tests/browser-gmail-lifecycle.cjs
       - name: Execute common manual-to-AI and human-to-agent Chromium journey
         run: node vendor-debit/tests/browser-common-processing.cjs
+      - name: Execute lifecycle processor and supervisor Chromium journeys
+        run: node vendor-debit/tests/browser-lifecycle.cjs
       - name: Upload browser evidence
         if: failure()
         uses: actions/upload-artifact@v4
@@ -91,3 +93,4 @@ jobs:
           name: vendor-debit-browser-evidence
           path: vendor-debit/tests/browser-evidence/
           if-no-files-found: warn
+

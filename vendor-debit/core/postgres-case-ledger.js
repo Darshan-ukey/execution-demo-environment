@@ -134,6 +134,7 @@ class PostgresCaseLedger{
    const terminal=["NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(decision);
    const current=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
    let state=current.rows[0]?.state||null;
+   if(state?.lifecycle)throw Error("LIFECYCLE_ROUTE_REQUIRED");
    let executionUpdated=false;
    // The historical mailbox review controls are an adapter to the same
    // source-neutral execution: a terminal no-claim decision cannot leave a
@@ -178,6 +179,7 @@ class PostgresCaseLedger{
    const review=await db.query("SELECT payload FROM vd_events WHERE workspace_id=$1 AND case_id=$2 AND type='HUMAN_CASE_REVIEWED' ORDER BY event_id DESC LIMIT 1",[this.workspace,caseId]);
    if(!review.rows.length||!["NO_CLAIM_REQUIRED","TEST_SCENARIO_COMPLETE"].includes(review.rows[0].payload?.decision))throw Error("CLOSURE_REQUIRES_TERMINAL_HUMAN_REVIEW");
    const current=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   if(current.rows[0]?.state?.lifecycle)throw Error("LIFECYCLE_ROUTE_REQUIRED");
    if(current.rows[0]?.state?.execution&&current.rows[0].state.execution.stage!=="CLOSED")
     throw Error("CLOSURE_REQUIRES_COMPLETED_COMMON_EXECUTION");
    if((current.rows[0]?.state?.tasks||[]).some(t=>["WAIT_HUMAN","READY","RUNNING"].includes(t.state)))throw Error("CLOSURE_REQUIRES_COMPLETED_TASKS");
@@ -293,6 +295,7 @@ class PostgresCaseLedger{
    if(!row.rows.length)throw Error("CASE_NOT_FOUND");
    const snap=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",
     [this.workspace,caseId]);
+   if(snap.rows[0]?.state?.lifecycle)throw Error("LIFECYCLE_ROUTE_REQUIRED");
    if(!snap.rows.length||!snap.rows[0].state?.execution)throw Error("COMMON_EXECUTION_NOT_STARTED");
    let state=snap.rows[0].state;
    const previous=state.execution;
@@ -561,3 +564,4 @@ class PostgresCaseLedger{
  }
 }
 module.exports={PostgresCaseLedger};
+

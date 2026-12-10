@@ -4,6 +4,7 @@ const {execFileSync}=require("node:child_process");
 const fs=require("node:fs");
 const path=require("node:path");
 const dirs=["api","vendor-debit/core","vendor-debit/neon","vendor-debit/demo","admin"];
+execFileSync(process.execPath,["vendor-debit/scripts/build-lifecycle-standalone.cjs"],{stdio:"inherit"});
 let count=0;
 for(const d of dirs){
  if(!fs.existsSync(d))continue;
@@ -57,3 +58,4 @@ for(const file of ["vendor-debit/demo/workbench.html","vendor-debit/demo/workben
 execFileSync(process.execPath,["--check","vendor-debit/scripts/verify-neon-live.cjs"],{stdio:"pipe"});
 console.log("STATIC OUTPUT PASS: "+staticAssetCount+" browser assets copied");
 console.log("BUILD PASS: "+count+" server/client JS modules syntax checked, 3 HTML entries validated, Neon TypeScript config/function checked");
+

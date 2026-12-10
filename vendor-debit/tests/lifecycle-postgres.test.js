@@ -1,0 +1,44 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const enabled=!!(process.env.VD_CI_DATABASE_URL||process.env.VD_PGLITE_MODULE);
+test('lifecycle PostgreSQL persistence, restart, replay, optimistic locking and source authority',{skip:!enabled},async()=>{
+ let pool,close;
+ if(process.env.VD_PGLITE_MODULE){const {PGlite}=require(process.env.VD_PGLITE_MODULE);const db=new PGlite();pool={query:(...a)=>db.query(...a),connect:async()=>({query:(...a)=>db.query(...a),release(){}})};close=()=>db.close();}
+ else{const {Pool}=require('pg');const admin=new Pool({connectionString:process.env.VD_CI_DATABASE_URL});const schema='qa_lifecycle_'+process.pid;await admin.query('CREATE SCHEMA '+schema);pool=new Pool({connectionString:process.env.VD_CI_DATABASE_URL,options:'-c search_path='+schema});close=async()=>{await pool.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();};}
+ try{
+  const ddl=fs.readFileSync(path.join(__dirname,'../db/001_unified_case_ledger.sql'),'utf8');
+  // PGlite query is single-statement; use its connection's exec for migration only.
+  if(process.env.VD_PGLITE_MODULE){const {PGlite}=require(process.env.VD_PGLITE_MODULE);void PGlite;for(const statement of ddl.replace(/^--.*$/gm,'').split(';').filter(s=>s.trim()))await pool.query(statement);}
+  else await pool.query(ddl);
+  const {PostgresCaseLedger}=require('../core/postgres-case-ledger');const {LifecycleStore}=require('../core/lifecycle-store');
+  const ledger=new PostgresCaseLedger(pool,{workspaceId:'qa_lifecycle'}),service=new LifecycleStore(ledger);const c=await service.create({fixtureId:'VD-011'},'QA actor');assert.equal(c.version,0);
+  let result=await service.act({caseId:c.id,expectedVersion:0,key:'validate-001',action:{type:'VALIDATE'}},'QA actor');assert.equal(result.version,1);
+  result=await service.act({caseId:c.id,expectedVersion:0,key:'validate-001',action:{type:'VALIDATE'}},'QA actor');assert.equal(result.idempotent,true);assert.equal(result.version,1);
+  await assert.rejects(service.act({caseId:c.id,expectedVersion:1,key:'validate-001',action:{type:'NOTE',reason:'Different operation reusing key'}},'QA actor'),/CONFLICTING/);
+  await assert.rejects(service.act({caseId:c.id,expectedVersion:0,key:'stale-001',action:{type:'SUBMIT'}},'QA actor'),/STALE/);
+  const restarted=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:'qa_lifecycle'}));assert.equal((await restarted.get(c.id)).reviewed,true);assert.equal((await restarted.list()).cases.length,1);
+  const next=await restarted.act({caseId:c.id,expectedVersion:1,key:'submit-001',action:{type:'SUBMIT'}},'QA actor');assert.equal(next.stage,1);assert.equal(next.version,2);assert.ok(next.snapshots[0]);
+  const other=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:'other_workspace'}));assert.equal((await other.list()).cases.length,0);assert.equal(await other.get(c.id),null);
+  const failedVersion=next.version;await assert.rejects(restarted.act({caseId:c.id,expectedVersion:failedVersion,key:'bad-001',action:{type:'AP_ACK'}},'QA actor'),/NOT_APPLICABLE/);assert.equal((await restarted.get(c.id)).version,failedVersion);
+  const event=await pool.query("SELECT actor,payload FROM vd_events WHERE workspace_id=$1 AND event_key=$2",['qa_lifecycle',c.id+':LC:submit-001']);assert.equal(event.rows[0].actor,'QA actor');assert.equal(event.rows[0].payload.stage,1);
+  const realSourceCase=await service.create({fixtureId:'VD-021'},'QA actor');let invoked=false;
+  const untrusted=new LifecycleStore(ledger,{extractor:async()=>{invoked=true;}});
+  await assert.rejects(untrusted.extractSource({caseId:realSourceCase.id,messageId:'not-found'},'QA actor'),/SOURCE_NOT_FOUND/);assert.equal(invoked,false);
+  const facts={pricingMode:'NEW_COST',validFrom:'2026-12-01',validTo:'2026-12-31',program:realSourceCase.program,approval:realSourceCase.approval,vendor:realSourceCase.vendor,country:realSourceCase.country,currency:realSourceCase.currency,reseller:realSourceCase.reseller,sku:realSourceCase.sku,approved:realSourceCase.approved,base:realSourceCase.base,rate:realSourceCase.rate,net:92};
+  const body=Object.entries(facts).map(([k,v])=>k+': '+v).join('\n');
+  await pool.query("INSERT INTO vd_messages(workspace_id,source,message_id,case_id,content_hash,vendor_key,subject,body,summary) VALUES($1,'GMAIL',$2,$3,$4,$5,'Program request',$6,'Source request')",['qa_lifecycle','mail-001',realSourceCase.id,'a'.repeat(64),realSourceCase.vendor.toLowerCase(),body]);
+  await ledger._tx(db=>ledger._event(db,realSourceCase.id,'EMAIL_INDEXED','INTAKE','SOURCE-MAIL-001',{messageId:'mail-001',senderAddress:'pm@aster.example.test'}));
+  await assert.rejects(untrusted.extractSource({caseId:realSourceCase.id,messageId:'mail-001'},'QA actor'),/SOURCE_NOT_AUTHORIZED/);assert.equal(invoked,false);
+  const {validateExtraction}=require('../core/lifecycle-extraction');let calls=0;
+  const trusted=new LifecycleStore(ledger,{env:{VD_LIFECYCLE_CONTACTS_JSON:JSON.stringify([{email:'pm@aster.example.test',vendorCode:'AST',country:'SG',role:'PROGRAM_MANAGER'}])},extractor:async({body,reference})=>{calls++;const fields=Object.fromEntries(Object.entries(facts).map(([k,v])=>[k,{value:v,quote:k+': '+v,confidence:.99}]));return {...validateExtraction({fields},body,reference),execution:{mode:'INJECTED_TEST_MODEL',provider:'fixture',model:'fixture'}};}});
+  const extracted=await trusted.extractSource({caseId:realSourceCase.id,messageId:'mail-001'},'QA actor');assert.equal(extracted.extraction.fields.program.status,'VALID');assert.equal(extracted.sourceEmail.sender,'pm@aster.example.test');assert.equal(extracted.version,1);const repeated=await trusted.extractSource({caseId:realSourceCase.id,messageId:'mail-001'},'QA actor');assert.equal(repeated.idempotent,true);assert.equal(calls,1);
+
+  await pool.query("INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,first_subject) VALUES($1,'VD-INBOX-101','Aster Technologies','aster technologies','Original email')",['qa_lifecycle']);
+  await pool.query("INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,'VD-INBOX-101',$2::jsonb,0)",['qa_lifecycle',JSON.stringify({tasks:[{id:'old-review',state:'WAIT_HUMAN'}],execution:{stage:'INTAKE_HOLD',runtime:null}})]);
+  await pool.query("INSERT INTO vd_messages(workspace_id,source,message_id,case_id,content_hash,vendor_key,subject,body,summary) VALUES($1,'GMAIL','original-inbox-101','VD-INBOX-101',$2,'aster technologies','Program request',$3,'Original source')",['qa_lifecycle','b'.repeat(64),body]);
+  const before=await pool.query('SELECT count(*)::int AS n FROM vd_cases');const attached=await service.create({fixtureId:'VD-021',caseId:'VD-INBOX-101'},'Lifecycle adapter');assert.equal(attached.id,'VD-INBOX-101');assert.equal(attached.requiresExtraction,true);const after=await pool.query('SELECT count(*)::int AS n FROM vd_cases');assert.equal(before.rows[0].n,after.rows[0].n);const projection=await pool.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id='VD-INBOX-101'",['qa_lifecycle']);assert.ok(projection.rows[0].state.priorLifecycleIntake.execution);assert.equal(projection.rows[0].state.execution,undefined);
+  await assert.rejects(service.act({caseId:'VD-INBOX-101',expectedVersion:0,key:'bypass-001',action:{type:'VALIDATE'}},'QA actor'),/EXTRACTION_REQUIRED/);
+  await assert.rejects(ledger.advanceCaseProcessing('VD-INBOX-101',{type:'NO_CLAIM_REQUIRED',key:'legacy-bypass-001',expectedVersion:0,actor:'QA legacy reviewer',role:'processor',rationale:'Attempt to close from an older workstep'}),/LIFECYCLE_ROUTE_REQUIRED/);
+
+ }finally{await close();}
+});

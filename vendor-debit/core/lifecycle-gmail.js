@@ -1,0 +1,18 @@
+'use strict';
+/** Opt-in adapter: the existing indexed Gmail case retains its identity and evidence. */
+const {LifecycleStore}=require('./lifecycle-store');
+const model=require('./lifecycle-model');
+function contacts(env){try{const c=JSON.parse(env.VD_LIFECYCLE_CONTACTS_JSON||'[]');return Array.isArray(c)?c:[];}catch{return [];}}
+function registeredVendor(sender,env){if(env.VD_LIFECYCLE_ENABLED!=='true')return null;const codes=[...new Set(contacts(env).filter(c=>c.email?.toLowerCase()===sender.toLowerCase()).map(c=>c.vendorCode))];if(codes.length!==1)return null;return model.VENDORS.find(v=>v.code===codes[0])?.name||null;}
+function matchFixture(body){return model.makeCases().filter(c=>{const key=c.program.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^A-Za-z0-9_-])'+key+'(?=$|[^A-Za-z0-9_-])','i').test(body);});}
+async function processMessage(ledger,message,env,{service=new LifecycleStore(ledger,{env})}={}){
+ if(env.VD_LIFECYCLE_ENABLED!=='true')return {status:'DISABLED'};
+ if(['HUMAN_REVIEW','CONTENT_CONFLICT_REVIEW'].includes(message.decision))return {status:'REVIEW_REQUIRED'};
+ let current=await service.get(message.caseId);
+ if(!current){const refs=matchFixture(message.body);if(refs.length!==1)return {status:'PROGRAM_REFERENCE_REQUIRED'};current=await service.create({fixtureId:refs[0].id,caseId:message.caseId},'GMAIL_LIFECYCLE_ADAPTER');}
+ if(current.stage!==0)return {status:'INDEXED_FOR_STAGE_REVIEW',stage:current.stage};
+ let result=await service.extractSource({caseId:message.caseId,messageId:message.messageId},'Lifecycle intake agent');
+ if(result.pendingClarification&&env.VD_LIFECYCLE_AUTO_EMAIL==='true'&&env.GMAIL_OUTBOUND_ENABLED==='true')result=await service.sendClarification(result.id,'Configured lifecycle clarification policy');
+ return {status:result.extraction.reviewRequired?'SOURCE_REVIEW_REQUIRED':'FIELDS_VALIDATED',caseId:result.id,stage:result.stage,modelUsed:result.extraction.execution.mode==='LIVE_MODEL',clarification:result.pendingClarification?.status||null,sentNow:!!result.clarificationSentNow};
+}
+module.exports={registeredVendor,matchFixture,processMessage};

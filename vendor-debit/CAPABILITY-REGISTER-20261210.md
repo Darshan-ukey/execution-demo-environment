@@ -106,3 +106,7 @@ See [demo UI checklist](DEMO-UI-CHECKLIST-20261210.md). UI portions of LC-01,06�
 
 ## Self-audit improvement evidence
 [UI self-audit](UI-SELF-AUDIT-20261210.md) adds reviewer briefing, explicit human control transfer, rework guards/notes, exception-only review/source locator and supervisor triage. Corrects personal/team metrics and actor attribution. 21 local Node tests pass. This improves UI portions of LC-06–08,16–17,24–25,27,30; it does not promote live/model/database acceptance. Browser visual verification remains pending.
+
+
+## Connected implementation checkpoint
+See [CONNECTED-LIFECYCLE-20261210.md](CONNECTED-LIFECYCLE-20261210.md) for exact boundaries. UI portions of LC-06–08/16–17/24–25/27–28/30 now have actual desktop/mobile Chromium evidence. LC-03–05/15 have typed source/contact, same-case Gmail/follow-up and guarded clarification adapters implemented; live mailbox/model/send acceptance remains open. LC-26–27 add ledger version/replay/source guards tested against isolated embedded PostgreSQL and connected Chromium. LC-14 remains partial: actual intake extraction adapter is implemented, but other specialist steps still use the configured reference model/simulated execution. LC-29 records 371 native passes,2 skips, original browser regressions and new30-case/connected browser checks. No production completion or successful provider response is claimed. Old REUSE/EXTEND/NEW counts describe the planning baseline, not a new completion percentage.

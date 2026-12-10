@@ -212,8 +212,9 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
   // Retain sender identity in case-event provenance; require evidence/HITL downstream.
   const match=body.match(/(?:^|\n)\s*(?:vendor|supplier)\s*:\s*([^\r\n]{2,120})/i);
   const declared=match?match[1].trim().replace(/[<>]/g,"").slice(0,120):"";
-  const vendor=declared||from.slice(0,120);
-  const vendorSource=declared?"UNVERIFIED_BODY_DECLARATION":"SENDER_ADDRESS";
+  const registryVendor=require("./lifecycle-gmail").registeredVendor(from,env);
+  const vendor=registryVendor||declared||from.slice(0,120);
+  const vendorSource=registryVendor?"SCOPED_CONTACT_REGISTRY":declared?"UNVERIFIED_BODY_DECLARATION":"SENDER_ADDRESS";
   const subject=String(h.subject||"Vendor correspondence").slice(0,300);
   if(!body){results.push({messageId:m.id,status:"SKIPPED_NO_PLAIN_TEXT"});continue;}
   const evidence=await attachments(m.payload,m.id,token,fetcher);
@@ -231,14 +232,19 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
    }
   }
   const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),vendorSource,senderAddress:from.slice(0,254),refs,attachments:evidence.metadata};
-  try{results.push(await store.ingestMessage(raw));}catch(error){
+  try{const result=await store.ingestMessage(raw);
+   if(env.VD_LIFECYCLE_ENABLED==="true"){
+    try{result.lifecycle=await require("./lifecycle-gmail").processMessage(store,{...result,body:raw.body},env);}catch(e){result.lifecycle={status:"PROCESSING_HELD",reason:/^(LIFECYCLE_|INVALID_EXTRACTION_)/.test(e.message||"")?e.message:"LIFECYCLE_PROCESSING_UNCONFIRMED"};}
+   }
+   results.push(result);
+  }catch(error){
    // Safe diagnostics only: never return SQL, body, sender or credentials.
    const known=new Set(["CONFLICTING_MESSAGE_ID","INVALID_ATTACHMENT_METADATA","INVALID_MESSAGE","INVALID_REFERENCE","INVALID_VENDOR","INVALID_TASK_TRANSITION"]);
    const reason=known.has(error?.message)?error.message:error?.code==="23505"?"PERSISTENCE_UNIQUE_CONFLICT":error?.code==="23503"?"PERSISTENCE_REFERENCE_CONFLICT":error?.code==="23514"?"PERSISTENCE_CONSTRAINT_FAILED":"CASE_PERSISTENCE_NOT_CONFIRMED";
    results.push({messageId:m.id,status:"INGEST_FAILED",reason,caseId:null,retryable:reason==="CASE_PERSISTENCE_NOT_CONFIRMED"});
   }
  }
- return {processed:results.length,results,nextPageToken:page.nextPageToken||null,mailbox,mode:"INBOUND_ONLY",sent:0};
+ return {processed:results.length,results,nextPageToken:page.nextPageToken||null,mailbox,mode:env.VD_LIFECYCLE_ENABLED==="true"?"INBOUND_WITH_LIFECYCLE":"INBOUND_ONLY",sent:results.filter(r=>r.lifecycle?.sentNow).length};
 }
 
 async function listOutbox(mailbox,env=process.env){
@@ -249,3 +255,4 @@ async function listOutbox(mailbox,env=process.env){
 }
 
 module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply,withTransaction};
+

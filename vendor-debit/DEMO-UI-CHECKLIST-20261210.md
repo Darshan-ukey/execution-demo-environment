@@ -57,3 +57,10 @@ The existing repository static build copies top-level demo HTML assets, so the s
 - [x] 21 local Node tests passing; no additional real-browser or live-provider claim.
 - [ ] Actual visual/user validation, shared typed contracts, server-side control and configurable timers.
 See UI-SELF-AUDIT-20261210.md for findings, source platforms and deferred gaps.
+
+## Superseding connected increment
+- [x] Actual Chromium desktop/mobile and30-case journey verification (browser runtime workaround resolved).
+- [x] Server ledger bridge, shared model, versioned actions, source extraction/citation adapter and same-case Gmail opt-in route.
+- [x] Connected Chromium/authenticated API/isolated embedded PostgreSQL and reload/reconnect test.
+- [ ] Hosted successful model response, source contacts, independent finance setup and live send/reply acceptance.
+See CONNECTED-LIFECYCLE-20261210.md. Prior statements that browser/server work was absent are historical checkpoints.

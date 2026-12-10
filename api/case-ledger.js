@@ -42,6 +42,11 @@ function createHandler({env=process.env,storeFactory=database}={}){
    const store=storeFactory(env),body=req.body||{},q=req.query||{};
    if(req.method==="GET"){
     if(!allowed("read"))return denied();
+    if(q.view==="lifecycle"||q.view==="lifecycle-status"){
+     const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
+     if(q.view==="lifecycle-status")return res.status(200).json({persistence:"POSTGRES",autoPolicy:env.VD_LIFECYCLE_AUTO_POLICY==="DEMO-AUTO-001",aiEnabled:env.AI_ENABLED==="true",providerConfigured:!!(env.OPENROUTER_API_KEY||env.GEMINI_API_KEY),financeConfigured:!!env.VD_FINANCE_REVIEWER_TOKEN});
+     return res.status(200).json(q.caseId?await service.get(String(q.caseId)):await service.list());
+    }
     if(q.view==="identity")return res.status(200).json({role:principal.role,actor:principal.actor,mode:principal.mode,namedIdentity:false,permissions:["read","ingest","replay","task","agent","feedback","posting"].filter(allowed)});
     if(q.view==="twin"){
      if(!q.caseId)return res.status(422).json({error:"CASE_ID_REQUIRED"});
@@ -71,6 +76,22 @@ function createHandler({env=process.env,storeFactory=database}={}){
    }
    if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
    if(JSON.stringify(body).length>260000)return res.status(413).json({error:"REQUEST_TOO_LARGE",hint:"Send subsequent messages in separate batches"});
+   if(["LIFECYCLE_CREATE","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND"].includes(body.type)){
+    const needed=body.type==="LIFECYCLE_CREATE"?"ingest":(body.type==="LIFECYCLE_EXTRACT"||body.type==="LIFECYCLE_CLARIFY_SEND")?"agent":"task";
+    if(!allowed(needed))return denied();
+    const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
+    if(body.type==="LIFECYCLE_CREATE")return res.status(200).json(await service.create({fixtureId:body.fixtureId,caseId:body.caseId},principal.actor));
+    if(body.type==="LIFECYCLE_CLARIFY_SEND")return res.status(200).json(await service.sendClarification(String(body.caseId||""),principal.actor));
+    if(body.type==="LIFECYCLE_EXTRACT")return res.status(200).json(await service.extractSource({caseId:body.caseId,messageId:body.messageId},principal.actor));
+    const action=body.action||{},current=await service.get(String(body.caseId||""));
+    const financial=action.type==="ADJUST"||(action.type==="SUBMIT"&&[1,3].includes(current?.stage));
+    if(financial){
+     if(!allowed("posting"))return denied();
+     if(!env.VD_FINANCE_REVIEWER_TOKEN||env.VD_FINANCE_REVIEWER_TOKEN===env.DEMO_OPERATOR_TOKEN||access.ROLES.some(role=>env[access.ENV_NAMES[role]]===env.VD_FINANCE_REVIEWER_TOKEN))return res.status(503).json({error:"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED"});
+     if(!tokenEquals(req.headers?.["x-demo-finance-token"],env.VD_FINANCE_REVIEWER_TOKEN))return res.status(403).json({error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
+    }
+    return res.status(200).json(await service.act({caseId:body.caseId,expectedVersion:body.expectedVersion,key:body.key,action},financial?(env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"):principal.actor));
+   }
    if(body.type==="AUTHORIZE_POSTING"){
     if(!allowed("posting"))return denied();
     if(!env.VD_FINANCE_REVIEWER_TOKEN||env.VD_FINANCE_REVIEWER_TOKEN===env.DEMO_OPERATOR_TOKEN||access.ROLES.some(role=>env[access.ENV_NAMES[role]]===env.VD_FINANCE_REVIEWER_TOKEN))return res.status(503).json({error:"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED"});
@@ -143,10 +164,11 @@ function createHandler({env=process.env,storeFactory=database}={}){
   }catch(e){
    const error=String(e.message||"ERROR");
    if(/^(STALE_|REVISION_CONFLICT|REPLAY_HISTORY_CONFLICT|REPLAY_SCENARIO_CONFLICT)/.test(error))return res.status(409).json({error});
-   if(/^(INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_|POSTING_|FINANCE_|SOURCE_|INTAKE_|CASE_EXECUTION_|EMAIL_)/.test(error))return res.status(422).json({error});
+   if(/^(LIFECYCLE_|INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_|POSTING_|FINANCE_|SOURCE_|INTAKE_|CASE_EXECUTION_|EMAIL_)/.test(error))return res.status(422).json({error});
    return res.status(503).json({error:"CASE_LEDGER_UNAVAILABLE"});
   }
  };
 }
 module.exports=createHandler();
 Object.assign(module.exports,{createHandler,authorized});
+

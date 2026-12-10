@@ -1,3 +1,14 @@
+## Connected lifecycle checkpoint — 10 December 2026
+- [x] Share lifecycle model between UI/server; add authenticated ledger persistence, action replay/version guards and finance controls.
+- [x] Add typed provider extraction, scoped source checks, follow-up citations and an opt-in same-case Gmail adapter.
+- [x] Add prepared clarification plus explicitly gated outbox send; no uncertain-send auto retry.
+- [x] Restore actual Chromium verification: all30 journeys, mobile, supervisor, connected API/PostgreSQL reload.
+- [x] Build/rehearsal and six original Chromium regression suites pass; 371 native passes /2 skips /0 failures with isolated SQL test.
+- [x] Read-only deployed database probe passes; existing live provider probe accurately reports PROVIDER_HTTP_ERROR fallback.
+- [ ] Successful hosted model inference and consented Gmail/outbound acceptance; contact/finance configuration still open.
+- [ ] Complete provider-backed specialist orchestration, configurable timers and final owner/operations review.
+Evidence: [connected lifecycle implementation](vendor-debit/CONNECTED-LIFECYCLE-20261210.md). Earlier limitations/counts below are dated checkpoints.
+
 ## Human / AI handoff self-audit — 10 December 2026
 - [x] Compare official Salesforce Agentforce, Intercom Fin and Front patterns with current prototype.
 - [x] Add reviewer brief, take-over/return controls, rejection/rework/resume and internal notes.
@@ -383,3 +394,4 @@ Documentation being committed is not application implementation or deployment. A
 
 ## Operating discipline
 Do not touch Atlas main. Do not store credentials in Git. Do not claim mock tests equal production execution. Keep checked items evidence-backed.
+
