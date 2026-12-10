@@ -1,6 +1,11 @@
 # Product Requirements — Vendor Debit Agentic Execution Platform (Ingram Demonstration Configuration)
-Version: 1.3 | 2026-11-23 | Status: ACTIVE — COMMON PROCESSING REFACTOR IN PROGRESS; PRIOR EVIDENCE PRESERVED
+Version: 1.4 | 2026-12-10 | Status: ACTIVE — EXPANDED LIFECYCLE DEMO PLANNED; IMPLEMENTATION/ACCEPTANCE OPEN
 Owner intent: demonstrate an existing generic Vendor Debit agentic execution product, configured with representative vendor, geography and claim examples for an Ingram-relevant demonstration. Do not portray the product as bespoke to Ingram.
+
+## Current delivery authority — 10 December 2026
+
+The current expanded lifecycle is tracked in [vendor-debit/CAPABILITY-REGISTER-20261210.md](vendor-debit/CAPABILITY-REGISTER-20261210.md), [scenario contracts](vendor-debit/LIFECYCLE-SCENARIOS-20261210.md) and [three-day demo plan](vendor-debit/DEMO-PLAN-20261210.md).
+These documents supersede older AP-excluded scope, PDF-as-authorization interpretation and human-only simulated posting policy for this demo. Historical test/deployment claims below remain dated evidence, not current new-scope completion.
 
 ## 1. Objective and success
 Demonstrate whether Capgemini-managed Vendor Debit operations can be automated fully or partly using deterministic controls, bounded AI assistance, workflow orchestration and human-in-the-loop (HITL). Measure potential productivity against the discussed **52% productivity-improvement target**, without claiming validated savings. The product is an executable demonstration, not a learning-only HTML model or production ERP integration.
@@ -433,3 +438,29 @@ Minimum typed contracts: IntakeSubmission; CaseRecord; EvidenceItem (source/veri
 **Release evidence:** Browser tests must cover persisted-only mode and coexistence with demonstration cases, source/agent/human visibility, both Debit and Dispute routing, the finance posting hold, Case 360° navigation, desktop and narrow viewports, and screenshots of the complete restored processing screen. Reused component code and a green deterministic test suite are engineering evidence, not proof of live autonomous LLM processing or owner UX sign-off. Do not deploy a UI alteration before the tested build is reviewed; do not imply real vendor acknowledgement or financial settlement.
 
 **Known open acceptance gates:** Autonomous provider-backed task execution and persisted model provenance, migration of older seeded paths to universal financial authorization, cross-persona UAT (including §27.3 five-question/30-second criterion), live authenticated mailbox UAT, and full external adapter integration remain separately tracked.
+
+## 31. Owner-directed three-day lifecycle demonstration — 10 December 2026
+This section governs the new demonstration where it conflicts with earlier scope or presentation policies. Existing evidence is retained without asserting completion of new work.
+
+### 31.1 Immediate purpose and scope
+Show ten provisional representative cases across Front Office program/discount loading, eligible sales and invoice validation, Back Office claims/debit-note generation, vendor submission/collection/dispute, credit notes, simulated AP posting/allocation/reconciliation/clearing and closure. Current organizational boundaries do not limit the demonstrated lifecycle. Refine scenario details with Capgemini operations input expected 11 December; stable capabilities proceed now.
+Prior exclusion of AP reconciliation/clearing is amended for simulated demonstration execution only. No real financial posting, collection receipt or settlement is implied. A 52% target in old text is not a validated demo outcome or current acceptance threshold.
+
+### 31.2 Workbench and source validation
+Preserve the existing workbench design. Use one source-versus-work workspace with stage-specific FO, BO claim, collection/dispute and AP/reconciliation forms. Display source email and optional PDF/illustrative evidence in a viewer. No dedicated screen per scenario.
+Validate sender/contact availability and authority for vendor/country/program scope; PM/GTM/internal requester may carry vendor approval. PDF receipt/hash is not authorization. Body holds primary case data. Each applicable field is AI-populated with source citation and separate confidence/business-check outcome. VALID green tick, REVIEW, FAIL, MISSING and grey NA must be distinguishable. Missing required facts are never NA. Correction revalidates dependent fields and calculations.
+
+### 31.3 Real agents, simulation and human modes
+AI actually performs interpretation/extraction, clarification, preparation and evidence-backed proposals. Deterministic tools calculate and enforce rules. Orchestration automatically invokes/records work; agent plans or deterministic classifications are not claimed as model runs.
+Assisted mode supplies a completed form/calculations/evidence for human validation and submit. Touchless mode uses the same lifecycle and history with an explicit demo policy authorizing simulated ERP/debit/AP actions. This owner direction amends the prior universal human-only mock-posting requirement for configured demonstration cases; without that policy the gate remains. Real external financial integrations remain excluded.
+Simulated system requests have explicit acknowledgement/readback and failures. Vendor acceptance, actual CN evidence, AP instruction, posting confirmation, clearing and closure are separate events.
+
+### 31.4 Clarification and workflow
+Missing/ambiguous data triggers an automatic targeted clarification to the designated authorized test source (vendor, PM or GTM), WAIT_INFORMATION, same-case reply correlation, re-extraction/revalidation and automatic resume. Preserve prior work/evidence and prevent duplicate requests on retry.
+Basic automatic stage/exception queue/person routing with reason, current owner/action and persistent history is mandatory now. Expanded supervisor work management and agent operations views follow once lifecycle acceptance passes. Generic workflow design canvas is later and not required to demonstrate workflow execution.
+
+### 31.5 Data, scenarios and release
+Independent demo registers supply programs, authority, products/resellers, eligible sales/invoices, prior claims and financial balances. Approved100 units/sold75 means claim75 only after eligibility/netting checks, not claim100. Distinguish authorized funding from actual claim.
+All ten scenarios have input/follow-up emails, applicable field/check contracts, expected calculations, routing/decisions and resolution continuations. Demo lifecycle completeness never forces false closure of unresolved residuals.
+Canonical current delivery IDs LC-01–LC-37, scenarios LC-S01–10 and gates G-A–G-J are defined in the linked register/scenario/plan documents. Historical VD-01–51 retain their original evidence meanings.
+Priority: P0 lifecycle and agent execution first; P1 supervisor/deeper agent UX/benefits/polished exports if P0 passes; P2 generic builder, enterprise rollout and real commercial benefits.

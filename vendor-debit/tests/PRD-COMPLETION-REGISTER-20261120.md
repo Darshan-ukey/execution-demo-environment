@@ -1,3 +1,9 @@
+# Current expanded scope notice — 10 December 2026
+Current capability status is [../CAPABILITY-REGISTER-20261210.md](../CAPABILITY-REGISTER-20261210.md), governed by root PRD v1.4 §31. Ten scenarios and demo acceptance are [../LIFECYCLE-SCENARIOS-20261210.md](../LIFECYCLE-SCENARIOS-20261210.md) and [../DEMO-PLAN-20261210.md](../DEMO-PLAN-20261210.md).
+The 51-row register below remains historical. AP-excluded, deferred workflow and human-only simulated posting entries are superseded only to the extent described in §31. No historical PASS establishes the expanded lifecycle. All new implementation/acceptance remains open.
+
+---
+
 # Vendor Debit — PRD Completion & Testing Register
 Canonical PRD: `PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md` v1.2.
 Admin governance runbook: [AGENT-GOVERNANCE-OPERATIONS.md](../AGENT-GOVERNANCE-OPERATIONS.md).

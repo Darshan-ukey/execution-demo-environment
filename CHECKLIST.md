@@ -1,3 +1,24 @@
+## Current delivery authority — 10 December 2026
+
+The current expanded lifecycle is tracked in [vendor-debit/CAPABILITY-REGISTER-20261210.md](vendor-debit/CAPABILITY-REGISTER-20261210.md), [scenario contracts](vendor-debit/LIFECYCLE-SCENARIOS-20261210.md) and [three-day demo plan](vendor-debit/DEMO-PLAN-20261210.md).
+These documents supersede older AP-excluded scope, PDF-as-authorization interpretation and human-only simulated posting policy for this demo. Historical test/deployment claims below remain dated evidence, not current new-scope completion.
+
+# Current checklist — 10 December 2026
+- [x] Read back owner discussion and map transcript-supported scenario families.
+- [x] Inspect existing checklist, completion register, PRD, code trace and relevant core implementation.
+- [x] Document revised scenario/field contracts, scope amendments, 37 capability rows and delivery priorities.
+- [x] Prepare three-day lifecycle-first plan and explicit acceptance gates.
+- [ ] LC-01–LC-29 P0 implementation and evidence (see capability register; all remain open).
+- [ ] LC-30–LC-34 P1 after P0 acceptance; attempt within window if feasible.
+- [ ] LC-35–LC-37 P2 longer-term platform/rollout/benefit validation.
+- [ ] Incorporate 11 December operations input and rerun affected scenario checks.
+- [ ] Finish ten complete scenario rehearsals and live Gmail/provider/hosted acceptance.
+- [ ] Record exact release SHA, test evidence, remaining gaps and owner review.
+
+Documentation being committed is not application implementation or deployment. All older checkpoints below are historical.
+
+---
+
 
 # RELEASE BLOCKER UPDATE — 2026-11-19 (supersedes pending merge line below)
 - [x] Process-first Vendor Debit workspace and event-backed twin implemented and MERGED in PR #14 to main at c5f80373f36dd52e7a0f42dd2f7a7fa4507e925b.

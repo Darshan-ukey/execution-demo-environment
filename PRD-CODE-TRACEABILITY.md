@@ -1,3 +1,22 @@
+## Current delivery authority — 10 December 2026
+
+The current expanded lifecycle is tracked in [vendor-debit/CAPABILITY-REGISTER-20261210.md](vendor-debit/CAPABILITY-REGISTER-20261210.md), [scenario contracts](vendor-debit/LIFECYCLE-SCENARIOS-20261210.md) and [three-day demo plan](vendor-debit/DEMO-PLAN-20261210.md).
+These documents supersede older AP-excluded scope, PDF-as-authorization interpretation and human-only simulated posting policy for this demo. Historical test/deployment claims below remain dated evidence, not current new-scope completion.
+
+# Current expanded lifecycle trace — 10 December 2026
+| Authority | Delivery mapping | Current finding |
+|---|---|---|
+| PRD §31.1 | LC-01,09–13,18–23,28–29 | New full lifecycle; FO program and CN/AP models require implementation |
+| PRD §31.2 | LC-02,04–08,16 | Preserve workbench; add field contract, contact authority and evidence viewer |
+| PRD §31.3 | LC-14,17–18,26–27 | Existing agents/gates are foundations; new-scope live execution unverified |
+| PRD §31.4 | LC-03,15–16,24–25,30–31 | Auto clarification/resume and routing required; deeper console P1 |
+| PRD §31.5 | LC-01–37, LC-S01–10, G-A–G-J | New register is current planning/acceptance view; historical counts not promoted |
+
+Known code gaps: Gmail common entry passes batch:null; PDF unsupported (full PDF parsing not needed); current trigger types do not implement promotional program calculations; workflow runtime has apExcluded:true; Gmail workstep role does not expose finance authorization; actual authority, sales eligibility and financial closure must be wired and verified.
+New-scope engineering, hosted UAT and owner acceptance remain open. No runtime tests executed for this documentation change.
+
+---
+
 ## PRD v1.3 — source-neutral execution and human/AI handoff trace (2026-11-23)
 
 PRD authority: `PRODUCT-REQUIREMENTS-VENDOR-DEBIT.md` §29. Intake source is not a case execution route. Work is implemented incrementally under [PR #25](https://github.com/Darshan-ukey/execution-demo-environment/pull/25). Existing v1.2 scenario evidence remains valid for its historical test scope, not automatically for the v1.3 human-financial control.
