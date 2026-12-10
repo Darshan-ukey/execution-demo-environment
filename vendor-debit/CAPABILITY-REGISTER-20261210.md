@@ -55,6 +55,9 @@ All engineering delivery/acceptance boxes below are initially open; documentatio
 For each ID record implementation commit, test/run and environment, expected vs observed result, demo/live/simulated boundary, residual gap and acceptance date. Suggested statuses progress NEW/EXTEND/REUSE -> IMPLEMENTED -> TESTED_SYNTHETIC -> VERIFIED_HOSTED_DEMO -> OWNER_ACCEPTED. Preserve historical evidence if later defects reopen a row.
 No existing root checklist checkbox, platform PRD or frozen UI instruction may be read as authority to suppress the newly requested lifecycle. Conversely, this scope does not make any production transaction real.
 
+## 10 December source audit
+Current row counts: 6 REUSE, 20 EXTEND, 8 NEW, 3 DEFER; these are not effort-weighted percentages. Read [implementation readiness audit](IMPLEMENTATION-READINESS-20261210.md) for concrete agent gateway/coordinator constraints and prerequisite checks. A [prepared golden fixture](fixtures/DEMO-GOLDEN-LC-S01.json) defines independent arithmetic and lifecycle expectations; it is not runtime implementation or acceptance.
+
 ## Delivery checklist
 - [ ] LC-01 implementation and applicable acceptance recorded
 - [ ] LC-02 implementation and applicable acceptance recorded

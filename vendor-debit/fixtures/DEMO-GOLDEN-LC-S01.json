@@ -1,0 +1,194 @@
+{
+  "schemaVersion": "demo-fixture-1.0",
+  "fixtureId": "DEMO-GOLDEN-LC-S01",
+  "scenario": "LC-S01",
+  "boundary": {
+    "fictional": true,
+    "erp": "SIMULATED",
+    "ap": "SIMULATED",
+    "mailboxMessages": "PREPARED_NOT_SENT",
+    "agentResults": "NOT_PREGENERATED"
+  },
+  "currency": "USD",
+  "currencyMinorDigits": 2,
+  "contacts": [
+    {
+      "address": "pm.alpha@example.test",
+      "role": "PROGRAM_MANAGER",
+      "vendorId": "V-ALPHA",
+      "country": "SG",
+      "authorizedActions": [
+        "REQUEST_PROGRAM",
+        "CONFIRM_PROGRAM"
+      ]
+    },
+    {
+      "address": "claims.alpha@example.test",
+      "role": "VENDOR_CLAIMS",
+      "vendorId": "V-ALPHA",
+      "country": "SG",
+      "authorizedActions": [
+        "RESPOND_TO_CLAIM",
+        "ISSUE_CREDIT"
+      ]
+    }
+  ],
+  "program": {
+    "id": "PROG-ALPHA-001",
+    "version": 1,
+    "approvalId": "APP-ALPHA-001",
+    "company": "DEMO-SG",
+    "country": "SG",
+    "vendorId": "V-ALPHA",
+    "resellerId": "R-001",
+    "sku": "SKU-001",
+    "validFrom": "2026-12-01",
+    "validTo": "2026-12-31",
+    "pricingMode": "DELTA",
+    "baseCostMinor": 10000,
+    "fundingPerUnitMinor": 1000,
+    "approvedQuantity": 100,
+    "previousClaimedQuantity": 0,
+    "fundingParty": "VENDOR"
+  },
+  "transaction": {
+    "invoiceId": "INV-001",
+    "lineId": "10",
+    "salesOrderId": "SO-001",
+    "invoiceDate": "2026-12-10",
+    "country": "SG",
+    "company": "DEMO-SG",
+    "vendorId": "V-ALPHA",
+    "resellerId": "R-001",
+    "sku": "SKU-001",
+    "invoicedQuantity": 75,
+    "returnedQuantity": 0,
+    "cancelledQuantity": 0,
+    "previousClaimedQuantity": 0
+  },
+  "credit": {
+    "id": "CN-001",
+    "vendorId": "V-ALPHA",
+    "company": "DEMO-SG",
+    "currency": "USD",
+    "debitReference": "DN-001",
+    "amountMinor": 75000
+  },
+  "emails": [
+    {
+      "event": "PROGRAM_REQUEST",
+      "from": "pm.alpha@example.test",
+      "subject": "[DEMO LC-S01] Load approved program PROG-ALPHA-001",
+      "body": "Please load approved vendor-funded program PROG-ALPHA-001, version 1, approval APP-ALPHA-001. Vendor V-ALPHA; company DEMO-SG; country SG; reseller R-001; SKU SKU-001. Valid 01–31 December 2026. Approved quantity 100 units. USD base unit cost 100.00; delta support USD 10.00 per unit. Vendor approval and requester authority are available in the demo reference register."
+    },
+    {
+      "event": "SALE_AVAILABLE",
+      "from": "pm.alpha@example.test",
+      "subject": "[DEMO LC-S01] Eligible sales for PROG-ALPHA-001",
+      "body": "Please prepare the claim for invoice INV-001, line 10, sales order SO-001, dated 10 December 2026. Program PROG-ALPHA-001 v1; company DEMO-SG; vendor V-ALPHA; reseller R-001; SKU SKU-001; quantity invoiced 75 units, returns 0, cancellations 0, currency USD. Compare with the simulated ERP sales register and previous claims before preparing the debit."
+    },
+    {
+      "event": "CREDIT_RECEIVED",
+      "from": "claims.alpha@example.test",
+      "subject": "[DEMO LC-S01] Credit CN-001 for debit DN-001",
+      "body": "Credit note CN-001 dated 10 December 2026 is issued against debit DN-001, program PROG-ALPHA-001, invoice INV-001 line 10. Vendor V-ALPHA; company DEMO-SG; SKU SKU-001; eligible quantity 75; support USD 10.00/unit; total credit USD 750.00."
+    }
+  ],
+  "expected": {
+    "netUnitCostMinor": 9000,
+    "totalAuthorizedFundingMinor": 100000,
+    "eligibleCurrentQuantity": 75,
+    "currentClaimMinor": 75000,
+    "remainingUnconsumedQuantity": 25,
+    "remainingPotentialFundingMinor": 25000,
+    "creditAppliedMinor": 75000,
+    "approvedAdjustmentMinor": 0,
+    "residualAfterClearingMinor": 0,
+    "claimBeforeSale": null,
+    "closeBeforeClearing": false,
+    "finalState": "CLOSED"
+  },
+  "lifecycle": [
+    "EMAIL_RECEIVED",
+    "SOURCE_AUTHORIZED",
+    "FIELDS_EXTRACTED",
+    "FIELDS_VALIDATED",
+    "PROGRAM_READY",
+    "PROGRAM_LOADED_SIMULATED",
+    "SALES_VALIDATED",
+    "CLAIM_CALCULATED",
+    "DEBIT_PREPARED",
+    "DEBIT_ISSUED_SIMULATED",
+    "VENDOR_SUBMITTED",
+    "CREDIT_RECEIVED",
+    "CREDIT_MATCHED",
+    "WAIT_AP",
+    "AP_POSTED_SIMULATED",
+    "LEDGER_CLEARED_SIMULATED",
+    "CLOSED"
+  ],
+  "modes": {
+    "assisted": {
+      "pauseBefore": [
+        "PROGRAM_LOADED_SIMULATED",
+        "DEBIT_ISSUED_SIMULATED",
+        "AP_POSTED_SIMULATED"
+      ],
+      "decision": "REVIEW_AND_SUBMIT_WITH_REVISION"
+    },
+    "touchless": {
+      "policyId": "DEMO-AUTO-001",
+      "allowedSimulatedActions": [
+        "LOAD_PROGRAM",
+        "ISSUE_DEBIT",
+        "POST_AP",
+        "CLEAR_LEDGER"
+      ],
+      "missingPolicy": "REQUIRE_HUMAN_GATE"
+    }
+  },
+  "negativeVariants": [
+    {
+      "id": "MISSING_DELTA",
+      "change": "omit fundingPerUnit from source email",
+      "expected": "WAIT_INFORMATION; targeted clarification; answer revalidates same case"
+    },
+    {
+      "id": "UNAUTHORIZED_SOURCE",
+      "change": "sender absent from scoped authorized contacts",
+      "expected": "HOLD_SOURCE_AUTHORITY; do not trust display name"
+    },
+    {
+      "id": "PRIOR_CLAIM_5",
+      "change": "5 of 75 eligible units already claimed",
+      "expectedEligibleQuantity": 70,
+      "expectedClaimMinor": 70000
+    },
+    {
+      "id": "OUTSIDE_VALIDITY",
+      "change": "invoice date 2027-01-01",
+      "expected": "HOLD_INELIGIBLE_DATE; no debit"
+    },
+    {
+      "id": "SHORT_CREDIT",
+      "change": "credit amount 70000",
+      "expectedResidualMinor": 5000,
+      "expected": "OPEN_RESIDUAL; no closure"
+    },
+    {
+      "id": "AP_PENDING",
+      "change": "no AP acknowledgement",
+      "expected": "WAIT_AP; not CLOSED"
+    },
+    {
+      "id": "DUPLICATE_EMAIL",
+      "change": "same source message replay",
+      "expected": "NO_ADDITIONAL_CASE_DN_OR_SEND"
+    },
+    {
+      "id": "PROVIDER_ERROR",
+      "change": "malformed extraction or timeout",
+      "expected": "RETRY_OR_HOLD; never label deterministic fallback as live model success"
+    }
+  ]
+}
