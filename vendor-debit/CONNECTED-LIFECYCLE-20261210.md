@@ -63,3 +63,13 @@ Local Node was 24; repository/CI target remains Node22. The normal CI path execu
 4. Refine per-vendor rules, line-level grouping, source schemas and scenarios with tomorrow's operations input. The current reference library is a bounded demo configuration, not a general Ingram rule catalog.
 5. Durable background scheduling/leases, configurable reminder/SLA timers, notifications and production identity/concurrency remain further work. Gmail opt-in processing currently runs within sync; use bounded demonstration batches, not a production worker claim.
 6. Owner review of the hosted preview and final BU-head rehearsal before production promotion.
+
+## Hosted preview receipt
+- Deployment: dpl_A3rnmRnnxkaDU1DxnxKmdGMjx9po; status READY; target preview (API target null).
+- Exact application commit: 5b593237dd5f6ffaaf312a3c04ea6f15bf1e3f9a.
+- URL: https://execution-demo-environment-6zaul5qdm-ukeydarsh-2051s-projects.vercel.app/vendor-debit/demo/lifecycle-standalone.html
+- Hosted HTML: HTTP200, expected lifecycle document returned.
+- Preview database health: HTTP200, verified LIVE_SCHEMA_QUERY.
+- Preview workspace: lifecycle_preview_20261210; simulated-action policy enabled for this branch only.
+- Production alias/main was not promoted or changed. Hosted case-write/provider/email acceptance remains distinct from static/schema readiness.
+- Pending user input: authorized dummy sender email for scoped live intake/clarification. Existing production OpenRouter probe failed with PROVIDER_HTTP_ERROR; no replacement key is presumed.
