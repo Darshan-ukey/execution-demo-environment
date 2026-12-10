@@ -1,3 +1,13 @@
+## UI-first implementation checkpoint — 10 December 2026
+The lifecycle front end and [demo-specific checklist](vendor-debit/DEMO-UI-CHECKLIST-20261210.md) are now added. [Standalone HTML](vendor-debit/demo/lifecycle-standalone.html) supports 30 fictional vendor cases across all ten scenarios, processor/supervisor queues, stage-specific evidence/forms, clarification/reply, assisted/touchless simulation, routing/history and outputs.
+- [x] Build isolated complete front-end prototype using the existing visual language.
+- [x] Generate offline single HTML from the same source modules.
+- [x] Pass 15 Node lifecycle/UI-harness tests, including 30 case closures and negative financial gates.
+- [ ] Actual browser visual/interactivity verification (local browser missing; download HTTP403).
+- [ ] Owner review and operations refinements.
+- [ ] Real Gmail/model/database integration and hosted release.
+Predefined outputs remain marked simulated in execution details. This checkpoint does not promote the backend/live acceptance boxes below.
+
 ## Current delivery authority — 10 December 2026
 
 The current expanded lifecycle is tracked in [vendor-debit/CAPABILITY-REGISTER-20261210.md](vendor-debit/CAPABILITY-REGISTER-20261210.md), [scenario contracts](vendor-debit/LIFECYCLE-SCENARIOS-20261210.md) and [three-day demo plan](vendor-debit/DEMO-PLAN-20261210.md).

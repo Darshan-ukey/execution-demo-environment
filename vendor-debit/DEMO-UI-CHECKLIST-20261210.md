@@ -1,0 +1,49 @@
+# Lifecycle UI delivery checklist
+
+10 December 2026. UI-first increment for PRD §31. This adds an isolated front-end route; existing workbench/backend routes are unchanged. The standalone HTML uses browser-local state and predefined simulated agent outputs. Real Gmail, provider, ERP or database calls are not made by this prototype.
+
+## Implemented front end
+- [x] 10 scenario definitions with 3 vendor cases each (30 unique cases).
+- [x] Processor start-of-day assigned queue, search, scenario/status filters.
+- [x] Front Office, Back Office, collection/dispute and AP/reconciliation queues.
+- [x] Supervisor overview, stage distribution, team case list and reassignment with rationale.
+- [x] Familiar navy/green source-versus-decision workspace; lifecycle rail and next owner/action.
+- [x] Source email, illustrative approval document and independent simulated-system reference panes.
+- [x] Stage-specific populated forms; green checks, review, failed and grey NA statuses; confidence separate from validity.
+- [x] Editable FO values; conflicting quantity/rate/reseller blocks progression; review invalidated after edit.
+- [x] Program funding, eligible-sale claim and recovery calculations; approved100/sold75 -> claim750.
+- [x] Delta/new cost/percentage, quantity amendment and line completeness paths.
+- [x] Missing information -> simulated clarification -> source reply -> same-case resume.
+- [x] Claim repair, duplicate exclusion/grouping and partial-credit/FO adjustment path.
+- [x] RTV replacement, delivery wait and no duplicate credit recovery.
+- [x] AP acknowledgement/clearing gates; unresolved residuals do not close.
+- [x] Assisted submit and touchless simulated policy; dependency events controlled by the presenter.
+- [x] Stage routing events, current queue, editable assignment and end-to-end history.
+- [x] Earlier stage snapshots retained read-only when stages are processed in this prototype.
+- [x] Agent-work details distinguish predefined simulated results from actual provider calls.
+- [x] Viewable debit/reconciliation outputs and case JSON export.
+- [x] Browser-local save/resume and isolated demo reset.
+- [x] Single-file offline HTML and reproducible build script.
+
+## Verification performed
+- [x] JavaScript syntax check.
+- [x] 15 Node tests: 30 full lifecycle closures; source correction/clarification; calculation examples; policy, AP/residual/replacement gates; snapshot retention; UI render/action harness and storage reload.
+- [x] Standalone generated from the same HTML/CSS/JS modules; no external runtime dependencies.
+- [ ] Actual Chromium visual/interactivity checks on desktop and mobile. Local browser executable is missing; Playwright download was denied HTTP403. Node DOM harness is not a real browser test.
+- [ ] Owner visual review and scenario refinements from operations.
+
+## Still pending after this UI increment
+- [ ] Real Gmail body/attachment data adapters and actual automatic email send/reply handling.
+- [ ] Real model extraction/proposals and server-side tool orchestration.
+- [ ] PostgreSQL persistence and authorization; browser-local state is not a server ledger.
+- [ ] Independent typed scenario field contracts shared with backend, dynamic vendor rules and prior-claim netting beyond the prepared fixtures.
+- [ ] Production route integration, tested deployment and hosted acceptance.
+- [ ] Additional supervisor SLA/reminder/escalation controls and robust long-running worker recovery.
+
+## Run
+Open `demo/lifecycle-standalone.html` directly in a browser. Alternatively serve `demo/lifecycle/index.html` with its CSS and JS. Use the queue to pick a case; validate and submit assisted work; use simulated source/vendor/AP event buttons to advance dependencies. Use the mode button for touchless stage progression. Open Agent work for execution provenance; Full history for audit; Outputs for debit/reconciliation records.
+
+Build: `node vendor-debit/scripts/build-lifecycle-standalone.cjs`.
+Test: `node --test vendor-debit/tests/lifecycle-ui.test.js`.
+
+The existing repository static build copies top-level demo HTML assets, so the standalone file is eligible for publishing when that build is deployed. The new nested module folder is a development source, not assumed published by the current non-recursive copy step. No deployment occurred in this increment.

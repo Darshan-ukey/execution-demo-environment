@@ -1,0 +1,12 @@
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const dir=path.join(__dirname,'../demo/lifecycle');
+let html=fs.readFileSync(path.join(dir,'index.html'),'utf8');
+const css=fs.readFileSync(path.join(dir,'lifecycle.css'),'utf8');
+const js=fs.readFileSync(path.join(dir,'lifecycle.js'),'utf8');
+if(/<\/script/i.test(js))throw Error('Inline script contains unsafe closing tag');
+html=html.replace('<link rel="stylesheet" href="lifecycle.css">',()=>'<style>'+css+'</style>').replace('<script src="lifecycle.js"></script>',()=>'<script>'+js+'</script>');
+const target=path.join(__dirname,'../demo/lifecycle-standalone.html');
+fs.writeFileSync(target,html);
+console.log('Standalone lifecycle HTML generated: '+Buffer.byteLength(html)+' bytes');

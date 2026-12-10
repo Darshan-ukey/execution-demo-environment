@@ -100,3 +100,6 @@ Current row counts: 6 REUSE, 20 EXTEND, 8 NEW, 3 DEFER; these are not effort-wei
 ## Sources
 Owner discussion 10 Dec supersedes prior AP-excluded demo scope and narrows PDF emphasis to source viewing. Transcript source map and per-scenario field contracts: [LIFECYCLE-SCENARIOS-20261210.md](LIFECYCLE-SCENARIOS-20261210.md).
 Historical implementation: core/channel-neutral-case-processing.js, workflow-runtime.js, transaction-intake.js, debit-triggers.js, domain-rules.js, gmail-oauth.js, agent-personas.js; api/gmail-oauth.js; tests/EVIDENCE-MVP-GMAIL-UAT-20261123.md; ../PRD-CODE-TRACEABILITY.md.
+
+## UI implementation evidence — 10 December 2026
+See [demo UI checklist](DEMO-UI-CHECKLIST-20261210.md). UI portions of LC-01,06–08,09–13,15–25,27–28,30,33 have a prepared prototype: ten scenarios/30 cases, shared workbench, supervisor queue, browser-local histories, routing, calculations and simulated actions. Fifteen local Node tests pass, including all30 lifecycle closures and a UI/action/storage harness. This does not establish actual browser rendering, backend policy enforcement, real model execution, Gmail send/receive or PostgreSQL persistence. All connected/live acceptance requirements remain open. Scenario data and actions are currently client-side definitions; the backend must validate independently.
