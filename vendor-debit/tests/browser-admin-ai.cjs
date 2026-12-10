@@ -27,7 +27,7 @@ const server=http.createServer((req,res)=>{
  }
  });
 });
-(async()=>{await new Promise(done=>server.listen(0,"127.0.0.1",done));const origin="http://127.0.0.1:"+server.address().port;const browser=await chromium.launch({headless:true});const outcomes=[];
+(async()=>{await new Promise(done=>server.listen(0,"127.0.0.1",done));const origin="http://127.0.0.1:"+server.address().port;const browser=await chromium.launch({headless:true,...(process.env.VD_BROWSER_EXECUTABLE?{executablePath:process.env.VD_BROWSER_EXECUTABLE,args:["--no-sandbox"]}:{})});const outcomes=[];
 try{
  const admin=await browser.newPage({viewport:{width:1450,height:950}}),errors=[];
  admin.on("pageerror",e=>errors.push(e.message));
@@ -43,6 +43,10 @@ try{
  await admin.locator("#agentSearch").fill("");
  assert.equal(await admin.locator("[data-agent-row]:visible").count(),13);
 
+ await admin.locator('#sharedProvider').selectOption('gemini');await admin.locator('#sharedModel').fill('demo-shared');await admin.locator('#applyShared').click();
+ assert.equal(store.revision,0,'Shared setup changes drafts only');
+ assert.equal(await admin.locator('[data-field="quality_control-primary-model"]').inputValue(),'demo-shared');
+ assert.equal(await admin.locator('[data-field="communication-primary-provider"]').inputValue(),'gemini');
  await admin.locator('[data-field="intake-primary-model"]').fill("demo-gemini");
  await admin.locator('[data-field="intake-prompt"]').fill("Require invoice and receipt source references before proposing next steps.");
  await admin.locator('[data-field="intake-promptVersion"]').fill("qa-ref-2");
@@ -125,3 +129,4 @@ try{
  assert.deepEqual(routingErrors,[]);outcomes.push({scenario:"ROUTING_OVERRIDE_CASE360_COCKPIT_FILTERS",status:"PASS",pageErrors:routingErrors});await routing.close();
 }finally{await browser.close();await new Promise(done=>server.close(done));fs.writeFileSync(path.join(evidence,"admin-ai-results.json"),JSON.stringify(outcomes,null,2));}console.log(JSON.stringify(outcomes,null,2));
 })().catch(e=>{console.error(e.stack);process.exitCode=1;server.close()});
+

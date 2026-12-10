@@ -395,3 +395,12 @@ Documentation being committed is not application implementation or deployment. A
 ## Operating discipline
 Do not touch Atlas main. Do not store credentials in Git. Do not claim mock tests equal production execution. Keep checked items evidence-backed.
 
+
+### Lifecycle specialist workflow — 10 December 2026
+- [x] Add durable orchestrator and seven specialist responsibilities on the existing case ledger.
+- [x] Reuse per-agent governed model configuration; shared-model draft setup.
+- [x] Add JSON handoff trace, bounded retries, concurrent-call exclusion and stale-result protection.
+- [x] Preserve human/finance controls and existing simulated financial adapters.
+- [ ] Verify actual provider inference and scoped Gmail clarification (not yet demonstrated).
+- [ ] Background scheduling and visual workflow editor (later scope).
+Details: vendor-debit/MULTI-AGENT-WORKFLOW-20261210.md.

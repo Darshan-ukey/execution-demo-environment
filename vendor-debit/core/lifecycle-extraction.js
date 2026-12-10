@@ -33,8 +33,10 @@ function validateExtraction(raw,body,reference){
 async function extract({body,reference},{env=process.env,fetchImpl=fetch}={}){
  if(typeof body!=='string'||!body.trim()||body.length>24000)throw Error('INVALID_SOURCE_BODY');
  if(env.AI_ENABLED!=='true')throw Error('LIFECYCLE_AI_DISABLED');
- const provider=env.LIFECYCLE_AI_PROVIDER||(env.OPENROUTER_API_KEY?'openrouter':'gemini');
- const model=provider==='openrouter'?(env.OPENROUTER_MODEL||'openai/gpt-4o-mini'):env.GEMINI_MODEL;
+ let assignment=null,configRevision=0;
+ if(env.DATABASE_URL){const config=await require('../../api/model-admin').readPg(env);assignment=config.agents?.intake;configRevision=config.revision;if(assignment?.enabled===false)throw Error('LIFECYCLE_INTAKE_AGENT_DISABLED');}
+ const provider=assignment?.primary?.provider||env.AGENT_INTAKE_PROVIDER||env.LIFECYCLE_AI_PROVIDER||(env.OPENROUTER_API_KEY?'openrouter':'gemini');
+ const model=assignment?.primary?.model||env.AGENT_INTAKE_MODEL||(provider==='openrouter'?(env.OPENROUTER_MODEL||'openai/gpt-4o-mini'):env.GEMINI_MODEL);
  const key=provider==='openrouter'?env.OPENROUTER_API_KEY:env.GEMINI_API_KEY;
  if(!key||!model)throw Error('LIFECYCLE_PROVIDER_NOT_CONFIGURED');
  if(!['openrouter','gemini'].includes(provider))throw Error('INVALID_PROVIDER');
@@ -49,7 +51,7 @@ async function extract({body,reference},{env=process.env,fetchImpl=fetch}={}){
   if(!response.ok)throw Error('LIFECYCLE_PROVIDER_HTTP_ERROR');
   const data=await response.json(),text=provider==='openrouter'?data?.choices?.[0]?.message?.content:data?.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');
   let parsed;try{parsed=JSON.parse(String(text||'').replace(/^```(?:json)?\s*|\s*```$/g,''));}catch{throw Error('INVALID_EXTRACTION_JSON');}
-  return {...validateExtraction(parsed,body,reference),execution:{mode:'LIVE_MODEL',provider,model,promptVersion:'lifecycle-extract-1',durationMs:Date.now()-started,usage:data.usage||null}};
+  return {...validateExtraction(parsed,body,reference),execution:{mode:'LIVE_MODEL',provider,model,promptVersion:'lifecycle-extract-1',configRevision,durationMs:Date.now()-started,usage:data.usage||null}};
  }catch(e){if(e.name==='AbortError')throw Error('LIFECYCLE_PROVIDER_TIMEOUT');throw e;}finally{clearTimeout(timer);}
 }
 module.exports={FIELD_SCHEMA,validateExtraction,extract};

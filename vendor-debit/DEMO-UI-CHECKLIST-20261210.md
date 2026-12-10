@@ -64,3 +64,13 @@ See UI-SELF-AUDIT-20261210.md for findings, source platforms and deferred gaps.
 - [x] Connected Chromium/authenticated API/isolated embedded PostgreSQL and reload/reconnect test.
 - [ ] Hosted successful model response, source contacts, independent finance setup and live send/reply acceptance.
 See CONNECTED-LIFECYCLE-20261210.md. Prior statements that browser/server work was absent are historical checkpoints.
+
+## Specialist workflow implementation — 10 December
+- [x] Durable specialist tasks with structured JSON handoff and prior outputs.
+- [x] Reuse governed per-agent model assignments; shared model draft setup.
+- [x] Task start/finish, failure reason, retries, concurrency and stale-input protection.
+- [x] Agent work tab task trace and run/retry actions.
+- [x] Native integration tests including PostgreSQL restart and human handoff.
+- [ ] Successful live provider run and real mailbox clarification rehearsal.
+- [ ] Continuous background workflow runner; visual workflow editing deferred.
+See MULTI-AGENT-WORKFLOW-20261210.md for precise scope and test receipts.

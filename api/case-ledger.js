@@ -76,10 +76,11 @@ function createHandler({env=process.env,storeFactory=database}={}){
    }
    if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
    if(JSON.stringify(body).length>260000)return res.status(413).json({error:"REQUEST_TOO_LARGE",hint:"Send subsequent messages in separate batches"});
-   if(["LIFECYCLE_CREATE","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND"].includes(body.type)){
-    const needed=body.type==="LIFECYCLE_CREATE"?"ingest":(body.type==="LIFECYCLE_EXTRACT"||body.type==="LIFECYCLE_CLARIFY_SEND")?"agent":"task";
+   if(["LIFECYCLE_CREATE","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT"].includes(body.type)){
+    const needed=body.type==="LIFECYCLE_CREATE"?"ingest":(body.type==="LIFECYCLE_EXTRACT"||body.type==="LIFECYCLE_CLARIFY_SEND"||body.type==="LIFECYCLE_AGENT_NEXT")?"agent":"task";
     if(!allowed(needed))return denied();
     const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
+    if(body.type==="LIFECYCLE_AGENT_NEXT")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-orchestrator").LifecycleOrchestrator)(service).next({caseId:body.caseId,expectedVersion:body.expectedVersion,retry:body.retry===true},principal.actor));
     if(body.type==="LIFECYCLE_CREATE")return res.status(200).json(await service.create({fixtureId:body.fixtureId,caseId:body.caseId},principal.actor));
     if(body.type==="LIFECYCLE_CLARIFY_SEND")return res.status(200).json(await service.sendClarification(String(body.caseId||""),principal.actor));
     if(body.type==="LIFECYCLE_EXTRACT")return res.status(200).json(await service.extractSource({caseId:body.caseId,messageId:body.messageId},principal.actor));
