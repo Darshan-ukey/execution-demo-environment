@@ -27,7 +27,7 @@
 
 ## Verification performed
 - [x] JavaScript syntax check.
-- [x] 15 Node tests: 30 full lifecycle closures; source correction/clarification; calculation examples; policy, AP/residual/replacement gates; snapshot retention; UI render/action harness and storage reload.
+- [x] 21 Node tests: 30 full lifecycle closures; source correction/clarification; calculation examples; policy, AP/residual/replacement gates; snapshot retention; UI render/action harness and storage reload.
 - [x] Standalone generated from the same HTML/CSS/JS modules; no external runtime dependencies.
 - [ ] Actual Chromium visual/interactivity checks on desktop and mobile. Local browser executable is missing; Playwright download was denied HTTP403. Node DOM harness is not a real browser test.
 - [ ] Owner visual review and scenario refinements from operations.
@@ -47,3 +47,13 @@ Build: `node vendor-debit/scripts/build-lifecycle-standalone.cjs`.
 Test: `node --test vendor-debit/tests/lifecycle-ui.test.js`.
 
 The existing repository static build copies top-level demo HTML assets, so the standalone file is eligible for publishing when that build is deployed. The new nested module folder is a development source, not assumed published by the current non-recursive copy step. No deployment occurred in this increment.
+
+## Self-audit improvement pass
+- [x] Handoff brief with reason, completed work, decision and next step.
+- [x] Human take-over / return-to-AI, guarded rework rejection/resolution and internal notes.
+- [x] Exception-focused fields and source locator.
+- [x] Correct queue-scope metrics and acting-person attribution.
+- [x] Supervisor intervention counts, priority/age ordering and visible next action.
+- [x] 21 local Node tests passing; no additional real-browser or live-provider claim.
+- [ ] Actual visual/user validation, shared typed contracts, server-side control and configurable timers.
+See UI-SELF-AUDIT-20261210.md for findings, source platforms and deferred gaps.

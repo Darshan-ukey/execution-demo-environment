@@ -103,3 +103,6 @@ Historical implementation: core/channel-neutral-case-processing.js, workflow-run
 
 ## UI implementation evidence — 10 December 2026
 See [demo UI checklist](DEMO-UI-CHECKLIST-20261210.md). UI portions of LC-01,06–08,09–13,15–25,27–28,30,33 have a prepared prototype: ten scenarios/30 cases, shared workbench, supervisor queue, browser-local histories, routing, calculations and simulated actions. Fifteen local Node tests pass, including all30 lifecycle closures and a UI/action/storage harness. This does not establish actual browser rendering, backend policy enforcement, real model execution, Gmail send/receive or PostgreSQL persistence. All connected/live acceptance requirements remain open. Scenario data and actions are currently client-side definitions; the backend must validate independently.
+
+## Self-audit improvement evidence
+[UI self-audit](UI-SELF-AUDIT-20261210.md) adds reviewer briefing, explicit human control transfer, rework guards/notes, exception-only review/source locator and supervisor triage. Corrects personal/team metrics and actor attribution. 21 local Node tests pass. This improves UI portions of LC-06–08,16–17,24–25,27,30; it does not promote live/model/database acceptance. Browser visual verification remains pending.

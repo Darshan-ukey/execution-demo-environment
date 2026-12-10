@@ -1,3 +1,11 @@
+## Human / AI handoff self-audit — 10 December 2026
+- [x] Compare official Salesforce Agentforce, Intercom Fin and Front patterns with current prototype.
+- [x] Add reviewer brief, take-over/return controls, rejection/rework/resume and internal notes.
+- [x] Add exception view/source locator; fix queue scope and acting-person attribution; improve supervisor triage.
+- [x] Pass 21 local Node lifecycle/UI-harness tests and rebuild standalone HTML.
+- [ ] Actual browser visual review and backend-connected acceptance remain open.
+Evidence: [UI self-audit](vendor-debit/UI-SELF-AUDIT-20261210.md). Earlier test counts below describe their historical checkpoints.
+
 ## UI-first implementation checkpoint — 10 December 2026
 The lifecycle front end and [demo-specific checklist](vendor-debit/DEMO-UI-CHECKLIST-20261210.md) are now added. [Standalone HTML](vendor-debit/demo/lifecycle-standalone.html) supports 30 fictional vendor cases across all ten scenarios, processor/supervisor queues, stage-specific evidence/forms, clarification/reply, assisted/touchless simulation, routing/history and outputs.
 - [x] Build isolated complete front-end prototype using the existing visual language.
