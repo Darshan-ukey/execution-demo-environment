@@ -14,7 +14,7 @@ function applyAction(c,action,{actor,autoPolicy=false}={}){
  if(c.requiresExtraction&&!c.extraction&&['VALIDATE','SUBMIT','RUN_NEXT'].includes(a))throw Error('LIFECYCLE_EXTRACTION_REQUIRED');
  if(c.extraction?.reviewRequired&&['VALIDATE','SUBMIT','RUN_NEXT'].includes(a))throw Error('LIFECYCLE_EXTRACTION_REVIEW_REQUIRED');
  if(a==='VALIDATE'){if(c.paused||model.blockers(c).length)throw Error('LIFECYCLE_VALIDATION_BLOCKED');c.reviewed=true;model.event(c,'Human field validation','Applicable fields validated at revision '+c.version,actor);}
- else if(a==='SUBMIT'){if(c.stage===0)model.submitFo(c,{actor});else model.advance(c,{actor});}
+ else if(a==='SUBMIT'){if(c.stage===0)model.submitFo(c,{actor});else if(c.stage===1)model.submitBo(c,{actor});else model.advance(c,{actor});}
  else if(a==='REVIEW_FO_FIELD')model.reviewFoField(c,action.field,actor,action.reason);
  else if(a==='RUN_NEXT'){if(!autoPolicy)throw Error('LIFECYCLE_AUTO_POLICY_REQUIRED');model.advance(c,{actor:'DEMO-AUTO-001 / '+actor,automatic:true});}
  else if(a==='TAKE_OVER')model.takeOver(c,actor,action.reason);

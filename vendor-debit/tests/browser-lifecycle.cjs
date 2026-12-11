@@ -32,11 +32,9 @@ let activeBrowser;
   const click=async name=>page.getByRole('button',{name,exact:true}).click();
   if(c.stage===0&&c.issue==='clarification'&&!c.clarified){if(!c.clarificationPending)await click('Request missing information');await click('Receive source reply · simulated');}
   if(c.stage===0&&c.issue==='completeness'&&!c.repaired)await click('Reconcile loaded lines');
-  if(c.stage===1&&c.issue==='repair'&&!c.repaired)await click('Verify payee and restore line');
-  if(c.stage===1&&c.issue==='duplicate'&&!c.duplicateResolved)await click('Exclude duplicate · preserve groups');
   if(c.stage===2){if(c.issue==='rtv'&&!c.delivery)await click('Receive delivery proof · simulated');else if(c.issue!=='rtv'&&!c.creditReceived)await click('Receive vendor credit · simulated');if(c.issue==='short'&&!c.adjusted){await click('Review FO correction and adjustment');await click('Confirm');}}
   if(c.stage===3&&!c.posted){await click('Open AP Posting');await click('Receive AP acknowledgement · simulated');await click('Return to Reconciliation');}
-  if(c.stage===0&&c.frontOffice?.fieldReviews?.reseller?.status==='REVIEW'){await click('Verify against email');await click('Confirm');}if(c.stage!==0)await click('Validate applicable fields');await click([c.issue==='rtv'?'Confirm context & route to Back Office':'Submit & load program','Approve & issue debit','Match & route to AP','Confirm clearing & close'][c.stage]);
+  if(c.stage===0&&c.frontOffice?.fieldReviews?.reseller?.status==='REVIEW'){await click('Verify against email');await click('Confirm');}if(c.stage>1)await click('Validate applicable fields');if(c.stage===1){assert.equal(await page.getByRole('button',{name:'Validate applicable fields',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Approve & issue debit',exact:true}).isEnabled(),true);}await click([c.issue==='rtv'?'Confirm context & route to Back Office':'Submit & load program','Approve & issue debit','Match & route to AP','Confirm clearing & close'][c.stage]);
  }
  assert.equal(await page.evaluate(id=>window.LifecycleDemo.getCases().find(c=>c.id===id).stage,initial.id),4,initial.id);
  }

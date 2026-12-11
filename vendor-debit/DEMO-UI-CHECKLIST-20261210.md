@@ -1,3 +1,5 @@
+Back Office current crosswalk: BACK-OFFICE-CHAT-CROSSWALK-20261211.md. Prepared claim lines, repair trace, grouped debit documents and single Submit implemented; cross-case duplicate/entitlement and live provider validation remain open.
+
 # Current FO owner-decision acceptance — 11 December 2026
 
 Follow [FO-D01–12 chat/master/build crosswalk](FRONT-OFFICE-CHAT-CROSSWALK-20261211.md). Historical checkpoints below are retained as dated evidence.

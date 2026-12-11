@@ -1,3 +1,5 @@
+Back Office current crosswalk: vendor-debit/BACK-OFFICE-CHAT-CROSSWALK-20261211.md. Prepared claim lines, repair trace, grouped debit documents and single Submit implemented; cross-case duplicate/entitlement and live provider validation remain open.
+
 # Current demo direction — Front Office chat crosswalk, 11 December 2026
 
 Current authority: [master register](vendor-debit/CAPABILITY-REGISTER-20261210.md) and [FO-D01–12 crosswalk](vendor-debit/FRONT-OFFICE-CHAT-CROSSWALK-20261211.md). The older dated checkpoints below are history, not competing requirements.

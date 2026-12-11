@@ -25,7 +25,7 @@ const {chromium}=require('playwright');
   for(let stage=0;stage<4;stage++){
    if(stage===2){await page.getByRole('button',{name:'Receive vendor credit · simulated',exact:true}).click();await wait(stage,++version);}
    if(stage===3){await page.getByRole('button',{name:'Open AP Posting',exact:true}).click();await page.getByRole('button',{name:'Receive AP acknowledgement · simulated',exact:true}).click();await page.getByRole('button',{name:'Return to Reconciliation',exact:true}).click();await wait(stage,++version);}
-   if(stage!==0){await page.getByRole('button',{name:'Validate applicable fields',exact:true}).click();await wait(stage,++version);}
+   if(stage>1){await page.getByRole('button',{name:'Validate applicable fields',exact:true}).click();await wait(stage,++version);}
    await page.getByRole('button',{name:['Submit & load program','Approve & issue debit','Match & route to AP','Confirm clearing & close'][stage],exact:true}).click();await wait(stage+1,++version);
   }
   const saved=await db.query("SELECT state->'lifecycle' AS c FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[env.VD_WORKSPACE_ID,'VD-011']);assert.equal(saved.rows[0].c.stage,4);assert.equal(saved.rows[0].c.cleared,true);
