@@ -29,9 +29,14 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
-      - run: npm install --no-save --package-lock=false @electric-sql/pglite
+      - run: npm install --no-save --package-lock=false @electric-sql/pglite playwright
+      - run: npm run build
+      - run: git diff --exit-code -- vendor-debit/demo/lifecycle-standalone.html
       - run: node --test vendor-debit/tests/lifecycle-auto-coordinator.test.js
       - run: npm test
         env:
           VD_PGLITE_MODULE: '@electric-sql/pglite'
           VD_CI_DATABASE_URL: postgresql://regression:disposable-ci-only@localhost:5432/regression
+
+      - run: npx playwright install --with-deps chromium
+      - run: node vendor-debit/scripts/g-series-browser.cjs
