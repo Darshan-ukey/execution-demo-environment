@@ -11,3 +11,10 @@ for(const initial of [{control:'HUMAN'},{paused:true},{stage:4},{agentWorkflow:{
 test('failure stops subsequent provider invocation',async()=>{const f=fixture({},[{agentWorkflow:{tasks:[{status:'FAILED'}]}}]);await run(f);assert.equal(f.calls.length,1);});
 test('version conflict yields current durable state',async()=>{const f=fixture({},[Error('STALE_LIFECYCLE_VERSION')]);assert.equal((await run(f)).version,0);assert.equal(f.calls.length,1);});
 test('bounded slice leaves continuation for next invocation',async()=>{const f=fixture({},[{stage:1},{stage:2}]);await run(f,{maxSteps:1});assert.equal(f.calls.length,1);await run(f,{maxSteps:1});assert.equal(f.calls.length,2);});
+
+test('recovery sweep rotates eligible cases and isolates failures',async()=>{
+ const {sweep}=require('../core/lifecycle-auto-coordinator');
+ const cases=[{id:'A',stage:0},{id:'B',stage:1},{id:'C',stage:4},{id:'D',stage:2,control:'HUMAN'},{id:'E',stage:2}];
+ const seen=[];const result=await sweep({list:async()=>({cases})},{after:'A',limit:3,run:async(s,id)=>{seen.push(id);if(id==='B')throw Error('test');}});
+ assert.deepEqual(seen,['B','E','A']);assert.equal(result.cursor,'A');assert.equal(result.processed,3);assert.equal(result.failures.length,1);
+});
