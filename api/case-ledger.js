@@ -88,7 +88,7 @@ function createHandler({env=process.env,storeFactory=database}={}){
     if(body.type==="LIFECYCLE_CLARIFY_SEND")return res.status(200).json(await service.sendClarification(String(body.caseId||""),principal.actor));
     if(body.type==="LIFECYCLE_EXTRACT")return res.status(200).json(await service.extractSource({caseId:body.caseId,messageId:body.messageId},principal.actor));
     const action=body.action||{},current=await service.get(String(body.caseId||""));
-    const financial=action.type==="ADJUST"||(action.type==="SUBMIT"&&[1,3].includes(current?.stage));
+    const financial=["ADJUST","AP_ACK"].includes(action.type)||(action.type==="SUBMIT"&&[1,3].includes(current?.stage));
     if(financial){
      if(!allowed("posting"))return denied();
      if(!env.VD_FINANCE_REVIEWER_TOKEN||env.VD_FINANCE_REVIEWER_TOKEN===env.DEMO_OPERATOR_TOKEN||access.ROLES.some(role=>env[access.ENV_NAMES[role]]===env.VD_FINANCE_REVIEWER_TOKEN))return res.status(503).json({error:"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED"});

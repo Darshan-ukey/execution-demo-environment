@@ -1,0 +1,47 @@
+# Remaining lifecycle: chat → master register → implemented work
+
+11 December 2026. Complements the Front Office and Back Office crosswalks. Scope remains ten scenario families and six reusable workbenches. Reference systems, vendor responses, debit submission and accounting actions are simulated; actual model executions are recorded separately.
+
+| Decision | Agreed experience | Earlier gap | Implemented record/control | Proof |
+|---|---|---|---|---|
+| LC-D01 | Approved versus actual eligible sales, including returns/cancellations | Zero-only fields | Gross 78 − returns 2 − cancellations 1 = eligible 75; preserved raw and net lines, 750 claim | Recovery unit + browser variants |
+| LC-D02 | Prevent same business claim in another email/case | Within-case duplicate only | Workspace-locked claim admission checks vendor/company/program/invoice-line/material/currency; prior registered quantity counts against cap; admission and debit commit in same transaction | Persisted registry restart test; duplicate fails, unique over-cap fails, remaining 25 succeeds |
+| LC-D03 | Vendor-dependent grouping | Scenario-only group label | Versioned synthetic vendor policy separates groups/period; real individual debit records. S07 120/80; S09 200/100 | BO + recovery tests |
+| LC-D04 | Disputes workbench and FO dependency | One fixed adjustment flag | Original claim, vendor reason, investigation, FO source/version comparison and handoff retained; approved correction records revised version/rate without rewriting original debit | Recovery + browser variants |
+| LC-D05 | Contest/resubmit when further credit is owed | Alternative absent | Same debit, residual-only correspondence; wait for supplementary CN; no adjustment or new original claim | 600 / 550 / further 50 closes; browser test |
+| LC-D06 | Collection workbench with workflow | Await-credit flag | Submission/debit references, recipient, open value, sequenced follow-ups, next-review cue, credit receipt and dispute route | Bounded reminder + browser tests |
+| LC-D07 | Reconciliation validates each credit and debit | Allocation text only | CN identity/vendor/payee/company/currency/program/invoice/quantity/price checks; unique per-credit/per-debit allocations; exact totals and signed residual | 300 → actual 200/100 documents; negative duplicate/currency/reference/excess checks |
+| LC-D08 | Unmatched credit investigated | No continuation | CN40 excluded from allocations and blocks settlement until simulated vendor evidence identifies another program and transfers investigation; never counted as recovery here | Unit + browser variant |
+| LC-D09 | Separate AP Posting workbench | Boolean acknowledgement | Instruction includes company/payee/currency, debit refs, allocation and adjustment rows, demo account mapping; finance-authorized acknowledgement binds exact instruction; changed or absent acknowledgement blocks closure | Unit + authenticated API/browser flow |
+| LC-D10 | Reconciliation closes only after posting | Closure depended on flags | Independent posting and clearing records; original claim, matched credit, approved adjustment/replacement and zero residual retained | All 30 lifecycle closures; negative altered-allocation/fake-posting test |
+| LC-D11 | RTV credit OR replacement | Replacement-only path | Route selection locks after evidence; original PO/RMA/replacement links; delivered/not-invoiced proof or CN500; mutual exclusion prevents double recovery | Both unit paths and credit-route browser variant |
+| LC-D12 | Human reviews completed work, one Submit | Blanket validation at later stages | No blanket Validate action on workbench UI; Submit checks exact records and retains actor/decision; AP receipt remains explicit external event | Chromium standard + variants |
+| LC-D13 | Workflow, supervisor and case history | Broad stage counters and prose | Six-workbench queue counts; dispute/collection/AP/reconciliation handoffs, structured investigation/communication/credit/allocation/instruction/receipt histories | UI/reload + connected persistence tests |
+| LC-D14 | Specialist orchestration and configurable models | Generic downstream context | BO and recovery entity inputs supplied as JSON; dispute investigation and FO review specialist steps, provider tasks/version/stale/retry controls retained | Orchestrator tests; real provider rehearsal recorded separately |
+
+## Field coverage by workbench
+
+| Workbench | Required extracted/prepared data | Validation/reference | Human / handoff |
+|---|---|---|---|
+| Back Office | FO agreement/version/approval; invoice line/date; SKU/reseller; quantity/gross/returned/cancelled; rate; currency; payee/type; grouping policy; prior/reserved/available quantity | Independent synthetic source lines and program cap; line identity once; vendor policy; exact minor-unit total | Prepared repairs and exclusions visible; final Submit generates debit(s) and routes Collection |
+| Disputes | Original DN and source/version; CN, vendor reason, difference; loaded/source rate; FO finding/handoff; decision, actor/rationale, revision or residual resubmission | Original financial history preserved; adjustment only supported 50 correction; resubmission cannot duplicate original debit | Review correction or contest; pending credit remains open |
+| Collection | Vendor recipient; submission/evidence status; debit refs; outstanding amount; reminders; next review; received credit; dispute/recovery route | Separate submission, receipt and settlement; bounded sequenced reminders; no invented actual vendor receipt | Incoming simulated event resumes same case; financial residual routes Disputes |
+| Reconciliation | CN/DN refs; vendor/company/payee/currency; invoice; quantity/unit rate; allocations; unmatched CN; adjustment; residual; AP/clearing refs | Credit unique; exact per-document allocation; no over-recovery; unassigned value remains investigation | Final submit only after exact posting match and zero residual |
+| AP Posting | Instruction, company, payee, vendor, currency, mapping, debit/credit allocation rows, adjustment/replacement route, posting ref | Independent finance authorization on acknowledgement; exact instruction fingerprint retained | Simulated receipt routes Reconciliation; no real accounting entry |
+
+NA is used only for inapplicable credit/replacement/adjustment/serial fields. Missing information remains a blocking exception. Monetary values and configured demo policies are fabricated; source transcripts do not approve a global grouping, tolerance, tax or GL matrix.
+
+## Source validation and boundaries
+
+Consolidated discovery paragraphs 299–315 support payee/type repair, omitted eligible lines, grouping, DN submission/tracking, CN matching and AP-dependent closure. Paragraphs 346–367 support exception automation. APAC VDD supports the separate replacement/credit recovery concept. Owner chat controls the expanded lifecycle demo regardless of actual operational ownership.
+
+Live provider inference, actual Gmail indexing/clarification delivery and owner acceptance require their own evidence. A passing injected-provider test or prepared HTML does not establish live operation. Real ERP, real accounting posting, production skills/capacity WFM and unconfirmed Ingram-specific thresholds remain outside this demo.
+
+## Verification checkpoint
+
+- Native suite: **423 tests; 421 pass; 2 skips; zero failures** (isolated PostgreSQL/PGlite enabled).
+- Build: server/client syntax, HTML packaging and TypeScript checks pass.
+- Chromium: all 30 standard lifecycle closures, reload, supervisor and mobile pass; four additional netting/dispute/unmatched/RTV-credit variants pass.
+- Chromium → authenticated API → isolated PostgreSQL: finance-controlled lifecycle and reload/reconnect pass. Stable instruction comparison survives database JSON key ordering.
+- Persisted cross-case test: duplicate rejected after service restart; unique over-cap claim rejected; unique remaining 25 accepted; workspace separation retained.
+- Live provider checkpoint before this deployment: existing production probe returned `DETERMINISTIC_FALLBACK / PROVIDER_HTTP_ERROR`; no successful inference claimed. Provider/OAuth configuration targets have been enabled for preview without copying secret values into source. Live rehearsal follows the preview deployment.

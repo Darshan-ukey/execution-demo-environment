@@ -10,7 +10,7 @@ const {chromium}=require('playwright');
  const {PostgresCaseLedger}=require('../core/postgres-case-ledger');
  const env={DATABASE_URL:'isolated-pglite',DEMO_OPERATOR_TOKEN:'local-test-operator',VD_FINANCE_REVIEWER_TOKEN:'local-test-finance',VD_FINANCE_REVIEWER_LABEL:'Isolated finance reviewer',VD_WORKSPACE_ID:'browser_lifecycle'};
  const handler=require('../../api/case-ledger').createHandler({env,storeFactory:()=>new PostgresCaseLedger(pool,{workspaceId:env.VD_WORKSPACE_ID})});
- const server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');if(u.pathname==='/api/case-ledger'){req.query=Object.fromEntries(u.searchParams);let data='';for await(const part of req)data+=part;req.body=data?JSON.parse(data):{};res.status=n=>{res.statusCode=n;return res;};res.json=obj=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(obj));};await handler(req,res);return;}const root=path.resolve('.'),file=path.resolve('.'+u.pathname);if(!file.startsWith(root+path.sep)){res.writeHead(403);res.end();return;}res.setHeader('Content-Type',file.endsWith('.html')?'text/html':'text/plain');res.end(fs.readFileSync(file));}catch(e){res.writeHead(500);res.end('LOCAL_TEST_FAILURE');}});
+ const server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');if(u.pathname==='/api/case-ledger'){req.query=Object.fromEntries(u.searchParams);let data='';for await(const part of req)data+=part;req.body=data?JSON.parse(data):{};res.status=n=>{res.statusCode=n;return res;};res.json=obj=>{if(obj.error)console.error('API response',obj.error);res.setHeader('Content-Type','application/json');res.end(JSON.stringify(obj));};await handler(req,res);return;}const root=path.resolve('.'),file=path.resolve('.'+u.pathname);if(!file.startsWith(root+path.sep)){res.writeHead(403);res.end();return;}res.setHeader('Content-Type',file.endsWith('.html')?'text/html':'text/plain');res.end(fs.readFileSync(file));}catch(e){res.writeHead(500);res.end('LOCAL_TEST_FAILURE');}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  let browser;
  try{
@@ -25,8 +25,7 @@ const {chromium}=require('playwright');
   for(let stage=0;stage<4;stage++){
    if(stage===2){await page.getByRole('button',{name:'Receive vendor credit · simulated',exact:true}).click();await wait(stage,++version);}
    if(stage===3){await page.getByRole('button',{name:'Open AP Posting',exact:true}).click();await page.getByRole('button',{name:'Receive AP acknowledgement · simulated',exact:true}).click();await page.getByRole('button',{name:'Return to Reconciliation',exact:true}).click();await wait(stage,++version);}
-   if(stage>1){await page.getByRole('button',{name:'Validate applicable fields',exact:true}).click();await wait(stage,++version);}
-   await page.getByRole('button',{name:['Submit & load program','Approve & issue debit','Match & route to AP','Confirm clearing & close'][stage],exact:true}).click();await wait(stage+1,++version);
+   await page.getByRole('button',{name:['Submit & load program','Approve & issue debit','Match & route to AP','Confirm clearing & close'][stage],exact:true}).click();try{await wait(stage+1,++version);}catch(e){console.error('Failed stage',stage,'UI',await page.locator('#toast').innerText());throw e;}
   }
   const saved=await db.query("SELECT state->'lifecycle' AS c FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[env.VD_WORKSPACE_ID,'VD-011']);assert.equal(saved.rows[0].c.stage,4);assert.equal(saved.rows[0].c.cleared,true);
   // Credentials are not persisted; reconnect after reload reads the same durable state.

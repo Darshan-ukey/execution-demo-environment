@@ -14,7 +14,7 @@ function applyAction(c,action,{actor,autoPolicy=false}={}){
  if(c.requiresExtraction&&!c.extraction&&['VALIDATE','SUBMIT','RUN_NEXT'].includes(a))throw Error('LIFECYCLE_EXTRACTION_REQUIRED');
  if(c.extraction?.reviewRequired&&['VALIDATE','SUBMIT','RUN_NEXT'].includes(a))throw Error('LIFECYCLE_EXTRACTION_REVIEW_REQUIRED');
  if(a==='VALIDATE'){if(c.paused||model.blockers(c).length)throw Error('LIFECYCLE_VALIDATION_BLOCKED');c.reviewed=true;model.event(c,'Human field validation','Applicable fields validated at revision '+c.version,actor);}
- else if(a==='SUBMIT'){if(c.stage===0)model.submitFo(c,{actor});else if(c.stage===1)model.submitBo(c,{actor});else model.advance(c,{actor});}
+ else if(a==='SUBMIT'){if(c.stage===0)model.submitFo(c,{actor});else if(c.stage===1)model.submitBo(c,{actor});else model.submitRecovery(c,{actor});}
  else if(a==='REVIEW_FO_FIELD')model.reviewFoField(c,action.field,actor,action.reason);
  else if(a==='RUN_NEXT'){if(!autoPolicy)throw Error('LIFECYCLE_AUTO_POLICY_REQUIRED');model.advance(c,{actor:'DEMO-AUTO-001 / '+actor,automatic:true});}
  else if(a==='TAKE_OVER')model.takeOver(c,actor,action.reason);
@@ -26,10 +26,18 @@ function applyAction(c,action,{actor,autoPolicy=false}={}){
  else if(a==='SOURCE_REPLY')model.reply(c);
  else if(a==='REPAIR'){if(!['repair','completeness'].includes(c.issue)||![0,1].includes(c.stage))throw Error('LIFECYCLE_ACTION_NOT_APPLICABLE');if(c.stage===0)model.repairFoLines(c);else c.repaired=true;model.event(c,'Source-to-target repair','Reference line counts, totals and payee checked.',actor);}
  else if(a==='DEDUPE'){if(c.issue!=='duplicate'||c.stage!==1)throw Error('LIFECYCLE_ACTION_NOT_APPLICABLE');c.duplicateResolved=true;model.event(c,'Duplicate line excluded','A120 / B80 grouped separately; repeated source line excluded.',actor);}
- else if(a==='CREDIT'){if(c.stage!==2||c.issue==='rtv'||c.creditReceived)throw Error('LIFECYCLE_ACTION_NOT_APPLICABLE');c.creditReceived=true;if(c.issue==='short')c.queue='Disputes';model.event(c,'Credit received · simulated',c.credit+' received; amount '+model.totals(c).credit,actor);}
- else if(a==='ADJUST'){if(c.stage!==2||c.issue!=='short'||!c.creditReceived||c.adjusted||!text(action.reason,600)||action.reason.length<12)throw Error('INVALID_ADJUSTMENT');c.adjusted=true;c.queue='Collection';model.event(c,'Supported adjustment approved','50 adjustment, not recovery. '+action.reason,actor);}
- else if(a==='DELIVERY'){if(c.stage!==2||c.issue!=='rtv'||c.delivery)throw Error('LIFECYCLE_ACTION_NOT_APPLICABLE');c.delivery=true;model.event(c,'Delivery verified · simulated','Replacement PO delivered, not invoiced; credit route excluded.',actor);}
- else if(a==='AP_ACK'){if(c.stage!==3||c.posted)throw Error('LIFECYCLE_ACTION_NOT_APPLICABLE');c.posted=true;model.event(c,'AP posting acknowledged · simulated','POST-'+c.id,actor);}
+ else if(a==='CREDIT')model.receiveCredit(c);
+ else if(a==='ADJUST')model.approveAdjustment(c,actor,action.reason);
+ else if(a==='DELIVERY')model.receiveDelivery(c,actor);
+ else if(a==='AP_ACK')model.acknowledgeAP(c,actor);
+ else if(a==='FOLLOW_UP')model.followUp(c,actor);
+ else if(a==='INVESTIGATE')model.investigateDispute(c,actor);
+ else if(a==='RESUBMIT')model.resubmitDispute(c,actor,action.reason);
+ else if(a==='SUPPLEMENT_CREDIT')model.receiveCredit(c,{supplement:true});
+ else if(a==='UNMATCHED_CREDIT')model.receiveCredit(c,{unmatched:true});
+ else if(a==='RESOLVE_UNMATCHED')model.resolveUnmatched(c,actor);
+ else if(a==='RECOVERY_ROUTE')model.selectRecovery(c,action.route,actor);
+ else if(a==='SALES_NETTING')model.salesNettingVariant(c);
  else if(a==='REASSIGN'){if(!['Aisha Shah','Rohan Patel','Morgan Lee'].includes(action.owner)||!text(action.reason,600))throw Error('INVALID_ASSIGNMENT');c.owner=action.owner;model.event(c,'Case reassigned',action.owner+': '+action.reason,actor);}
  else if(a==='EDIT'){if(c.stage!==0||!['approved','rate','reseller'].includes(action.field)||!['string','number'].includes(typeof action.value)||String(action.value).length>200)throw Error('INVALID_FIELD_EDIT');c.edits[action.field]=action.value;c.reviewed=false;model.event(c,'Field correction captured',action.field+': '+action.value,actor);}
  else if(a==='EXTRACTION_REVIEW'){if(!c.extraction||!text(action.reason,600)||action.reason.length<12)throw Error('INVALID_EXTRACTION_REVIEW');if(Object.values(c.extraction.fields).some(f=>['FAIL','MISSING'].includes(f.status)))throw Error('LIFECYCLE_SOURCE_CORRECTION_REQUIRED');for(const f of Object.values(c.extraction.fields)){if(f.status==='REVIEW'){f.status='VALID';f.humanReviewed=true;f.reviewReason=action.reason;}}c.extraction.reviewRequired=false;c.extraction.complete=true;if(c.issue==='clarification'&&c.extraction.fields.basis?.status==='VALID')c.clarified=true;model.event(c,'Extraction reviewed',action.reason,actor);}
@@ -49,17 +57,18 @@ class LifecycleStore{
   const old=snap.rows[0]?.state;if(existing.rows.length&&old?.execution?.runtime)throw Error('LIFECYCLE_EXISTING_ACTIVE_EXECUTION');
   if(existing.rows.length&&old?.lifecycle)throw Error('LIFECYCLE_EXISTING_ACTIVE_EXECUTION');
   if(!existing.rows.length)await db.query("INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,first_subject) VALUES($1,$2,$3,$4,$5)",[this.workspace,caseId,ref.vendor,ref.vendor.toLowerCase(),ref.name]);
-  ref.id=caseId;ref.fixtureId=fixtureId;ref.version=0;ref.execution='SIMULATED';ref.persistence='POSTGRES';
+  ref.id=caseId;if(caseId!==fixtureId){ref.debit='DN-'+caseId;ref.credit='CN-'+caseId;}ref.fixtureId=fixtureId;ref.version=0;ref.execution='SIMULATED';ref.persistence='POSTGRES';
   if(existing.rows.length){ref.stage=0;ref.queue='Front Office';ref.reviewed=false;ref.requiresExtraction=true;ref.frontOffice.fieldReviews={};ref.frontOffice.humanTask=null;delete ref.control;delete ref.handoffReason;ref.frontOffice.preparedForReview=false;ref.clarificationPending=false;ref.pendingClarification=null;if(intake.simple(this.env))ref.frontOffice={...model.fo(ref),intakeMode:'PM_GTM_MAIL',approvalEvidence:{kind:'PDF_ATTACHMENT',present:false,documents:[]}};ref.history=[];model.event(ref,'Indexed Gmail case attached','Original case identity and prior intake evidence retained; actual typed extraction is required.',actor);const source=await db.query("SELECT message_id,subject,body FROM vd_messages WHERE workspace_id=$1 AND case_id=$2 AND source='GMAIL' ORDER BY message_seq LIMIT 1",[this.workspace,caseId]);if(!source.rows.length)throw Error('LIFECYCLE_GMAIL_SOURCE_REQUIRED');ref.sourceEmail={messageId:source.rows[0].message_id,subject:source.rows[0].subject,body:source.rows[0].body,sender:'Pending source verification'};}
   const newState={tasks:[],lifecycle:ref,...(old?{priorLifecycleIntake:old}:{})};if(snap.rows.length)await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(newState)]);else await db.query('INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,0)',[this.workspace,caseId,JSON.stringify(newState)]);
   await this.ledger._event(db,caseId,'LIFECYCLE_CREATED',actor,caseId+':LIFECYCLE:CREATE',{fixtureId,simulation:true});return ref;
  });}
  async act({caseId,expectedVersion,key,action},actor){if(!text(caseId)||!text(key,100)||!Number.isSafeInteger(expectedVersion)||!action||JSON.stringify(action).length>6000)throw Error('INVALID_LIFECYCLE_REQUEST');return this.ledger._tx(async db=>{
-  const r=await db.query('SELECT state,version FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);if(!r.rows[0]?.state?.lifecycle)throw Error('LIFECYCLE_CASE_NOT_FOUND');
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:CLAIM_REGISTRY:'+this.workspace]);
+ const r=await db.query('SELECT state,version FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);if(!r.rows[0]?.state?.lifecycle)throw Error('LIFECYCLE_CASE_NOT_FOUND');
   const eventKey=caseId+':LC:'+key,fingerprint=hash(action),prior=await db.query('SELECT payload FROM vd_events WHERE workspace_id=$1 AND event_key=$2',[this.workspace,eventKey]);
   if(prior.rows.length){if(prior.rows[0].payload.fingerprint!==fingerprint)throw Error('CONFLICTING_LIFECYCLE_KEY');return {...r.rows[0].state.lifecycle,idempotent:true};}
   const state=clone(r.rows[0].state),c=model.upgradeFo(state.lifecycle);if(c.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
-  const version=c.version;try{applyAction(c,action,{actor,autoPolicy:this.env.VD_LIFECYCLE_AUTO_POLICY==='DEMO-AUTO-001'});}catch(e){throw Error('LIFECYCLE_ACTION_BLOCKED:'+e.message);}c.version=version+1;
+  const version=c.version;if(['CREDIT','SUPPLEMENT_CREDIT','UNMATCHED_CREDIT'].includes(action.type)){const creditId=action.type==='UNMATCHED_CREDIT'?'CN-UNMATCHED-'+c.id:action.type==='SUPPLEMENT_CREDIT'?c.credit+'-SUP':c.credit;const otherCredits=await db.query("SELECT state->'lifecycle' AS lifecycle FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id<>$2 AND state ? 'lifecycle'",[this.workspace,c.id]);if(otherCredits.rows.some(x=>x.lifecycle?.vendorCode===c.vendorCode&&x.lifecycle?.recovery?.credits?.some(cr=>cr.id===creditId)))throw Error('BUSINESS_DUPLICATE_CREDIT');}if(c.stage===1&&['SUBMIT','RUN_NEXT'].includes(action.type)){const claims=await db.query("SELECT case_id,state->'lifecycle' AS lifecycle FROM vd_task_snapshots WHERE workspace_id=$1 AND state ? 'lifecycle'",[this.workspace]);const receipt=model.checkClaimRegistry(c,claims.rows.map(x=>x.lifecycle));model.event(c,'Cross-case claim admission checked','Business keys and remaining program entitlement checked under workspace lock.',actor,{registry:receipt});}try{applyAction(c,action,{actor,autoPolicy:this.env.VD_LIFECYCLE_AUTO_POLICY==='DEMO-AUTO-001'});}catch(e){throw Error('LIFECYCLE_ACTION_BLOCKED:'+e.message);}c.version=version+1;
   await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
   await db.query("UPDATE vd_cases SET status=$3,updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId,c.stage===4?'CLOSED':'OPEN']);
   await this.ledger._event(db,caseId,'LIFECYCLE_'+action.type,actor,eventKey,{fingerprint,version:c.version,stage:c.stage,simulation:true});return c;

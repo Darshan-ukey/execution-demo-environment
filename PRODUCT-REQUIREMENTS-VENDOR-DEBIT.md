@@ -479,3 +479,8 @@ Authority and implementation evidence: vendor-debit/FRONT-OFFICE-CHAT-CROSSWALK-
 ### 31.8 Back Office chat alignment — 11 December 2026
 
 Use the existing shared Back Office screen, with FO program version, independent synthetic invoice lines, eligibility/cap checks, exact per-line and group amounts, prepared repairs and excluded duplicate evidence. Final Submit records the decision and creates individual simulated debit documents before routing to Collection. No blanket Validate step. See `vendor-debit/BACK-OFFICE-CHAT-CROSSWALK-20261211.md` for current scope and explicit remaining limits. Cross-case claim registration, nonzero return netting and live SAP/provider execution are not completed by this prepared-demo correction.
+
+
+### 31.9 Remaining lifecycle correction — 11 December 2026
+
+Use six shared workbenches and one case model. BO admission checks cross-case business keys and registered entitlement atomically; net sales retain returns/cancellations. Downstream records comprise individual debit documents, vendor credit sources, exact allocations, dispute/FO investigation and approved correction or contest/resubmission, bounded collection reminders, unmatched-credit investigation, exclusive RTV credit/replacement routes, AP instructions, finance-authorized posting acknowledgement and clearing. Human final Submit checks the prepared applicable records without blanket validation. See `vendor-debit/LIFECYCLE-CHAT-CROSSWALK-20261211.md` for field/control mapping and evidence. Real SAP/AP writes, actual vendor financial correspondence and unconfirmed global thresholds remain outside the synthetic demo.

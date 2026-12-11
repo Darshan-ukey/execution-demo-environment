@@ -1,3 +1,5 @@
+Update: cross-case claim admission, net returns/cancellations and versioned demo grouping policy are now implemented; see [remaining lifecycle crosswalk](LIFECYCLE-CHAT-CROSSWALK-20261211.md). The earlier OPEN statements below describe the prior BO checkpoint.
+
 # Back Office: finalized chat → master → implementation
 
 11 December 2026. This extends the existing ten scenarios and shared workbench. It does not introduce new scenario families or actual ERP transactions.

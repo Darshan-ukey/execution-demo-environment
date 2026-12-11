@@ -29,7 +29,7 @@ const SPECS=Object.freeze({
   "exposure_analysis": [
     "openai/gpt-4.1-mini",
     "openai/gpt-4o-mini",
-    "Summarize recorded claim, accepted, disputed and open balances without recalculating or changing canonical financial data. AP reconciliation is excluded."
+    "Summarize recorded claim, accepted, disputed and open balances without recalculating or changing canonical financial data. Inspect supplied simulated allocation and AP acknowledgement records when present; do not claim actual accounting settlement."
   ],
   "hitl_briefing": [
     "openai/gpt-4.1-mini",
@@ -70,3 +70,4 @@ const SPECS=Object.freeze({
 const MODELS=Object.freeze(["openai/gpt-4o-mini","openai/gpt-4.1-mini","openai/gpt-4.1","google/gemini-2.5-flash"]);
 function defaultAgentAssignments(){return Object.fromEntries(Object.entries(SPECS).map(([id,[primary,fallback,prompt]])=>[id,{enabled:true,primary:{provider:"openrouter",model:primary},fallback:{provider:"openrouter",model:fallback},prompt,promptVersion:"mvp-20261121-v1"}]));}
 module.exports={SPECS,MODELS,defaultAgentAssignments};
+
