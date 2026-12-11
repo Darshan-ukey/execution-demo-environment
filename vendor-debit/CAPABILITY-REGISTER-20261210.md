@@ -1,4 +1,6 @@
-Latest verification: **427 tests / 425 pass / 2 skips / 0 failures**, all-30 Chromium and four variant journeys pass; deployed API/PostgreSQL synthetic financial lifecycle closed. Paid OpenRouter HTTP402 and free-model HTTP429 are explicit external blockers, not inferred success.
+Must-have implementation closure: [MUST-HAVE-CLOSURE-20261211.md](MUST-HAVE-CLOSURE-20261211.md). Amendment variants and durable ERP rejection/retry are now tested. Only live-service prerequisites and owner acceptance remain unchecked in the current must-have list.
+
+Latest verification: **434 tests / 432 pass / 2 skips / 0 failures**, all-30 Chromium and four variant journeys pass; deployed API/PostgreSQL synthetic financial lifecycle closed. Paid OpenRouter HTTP402 and free-model HTTP429 are explicit external blockers, not inferred success.
 
 Current downstream authority: [LIFECYCLE-CHAT-CROSSWALK-20261211.md](LIFECYCLE-CHAT-CROSSWALK-20261211.md), LC-D01–14. This supersedes older downstream OPEN entries for the prepared demo only. Live execution and owner acceptance remain separate.
 
@@ -37,16 +39,16 @@ The original delivery checkbox list is retained as a historical full-capability 
 | LC-06 | P0 | Side-by-side evidence and work form | FO DEMO TESTED; REAL PDF REHEARSAL OPEN | One shared FO business form beside source email and PDF/reference viewer; exact source locator. Integration diagnostics stay out of the primary human-review task. FO-D02–04. |
 | LC-07 | P0 | Scenario/stage field applicability | FO RULES IMPLEMENTED / DEMO TESTED | Required/missing vs low-confidence vs grey NA; data changes per scenario, not separate screens. Program-only fields are NA for RTV context; technical metadata is system context. FO-D06/09. |
 | LC-08 | P0 | Per-field validation vs extraction confidence | FO PER-FIELD REVIEW IMPLEMENTED | Valid fields are already green. Human verifies only uncertain fields against cited email; each confirmation is separate, and missing/failed facts cannot be waived. FO-D04. |
-| LC-09 | P0 | FO program loading and amendment | FO DEMO CORRECTED; VARIANTS OPEN | Agents prepare delta/net/percentage/amendment values and line checks; one final Submit loads the simulated agreement. RTV confirms inherited source context. More amendment variants remain open. FO-D03/06–09. |
+| LC-09 | P0 | FO program loading and amendment | SELECTED AMENDMENT VARIANTS IMPLEMENTED / TESTED | Incremental and replacement intent, stale revision and cap-below-consumed holds; targeted source reply resumes same case. Prior terms/version and current claim entitlement retained. One final Submit. |
 | LC-10 | P0 | Eligible sale/invoice event | NET SALES VARIANT TESTED | Gross 78 minus returned 2/cancelled 1 gives 75 eligible; exact 750 claim. Original/source and net line records retained. LC-D01. |
-| LC-11 | P0 | Deterministic multi-line calculations | FO AND BO MINOR-UNIT MATH TESTED | Line and group totals use minor units; 100 approved / 75 sold yields 750. Multi-currency conversion remains open. BO-D03. |
+| LC-11 | P0 | Deterministic multi-line calculations | FO AND BO MINOR-UNIT MATH TESTED | Line and group totals use minor units; 100 approved / 75 sold yields 750. The selected demo uses same-currency claims; conversion is optional LC-34 depth, not a required operation in these ten cases. BO-D03. |
 | LC-12 | P0 | BO claim repair and grouping | VERSIONED DEMO GROUPING POLICY TESTED | Synthetic vendor policy and period enforced; separate 120/80 and 200/100 documents. Unconfirmed real approval thresholds are not hard-coded. LC-D03. |
 | LC-13 | P0 | Business duplicate/entitlement control | PERSISTED CROSS-CASE CLAIM ADMISSION TESTED | Workspace lock and atomic debit commit block repeat invoice lines across emails/cases and cap overrun; remaining unique work allowed after restart. LC-D02. |
 | LC-14 | P0 | Live multi-agent work execution | WORKFLOW TESTED; LIVE PROVIDER QUOTA BLOCKED | Specialist JSON handoffs and persistence tested. Live paid-model probe returned HTTP402; bounded free-model attempt returned HTTP429. No actual inference success claimed; API key/quota availability is the remaining external prerequisite. Prepared HTML remains usable. |
 | LC-15 | P0 | Automatic clarification and resume | FO DEMO / INJECTED OUTBOX TESTED; LIVE OPEN | Automatic targeted request → WAIT_INFORMATION → answer on same case → revalidate. Human does not manually initiate the routine request. Low confidence routes to human review, not a missing-data email. FO-D05. |
 | LC-16 | P0 | Ready-to-review human task | SINGLE-SUBMIT UX ACROSS WORKBENCHES | Prepared work reviewed with final Submit; no blanket Validate step. External credit/delivery/AP evidence remains a distinct event. LC-D12. |
 | LC-17 | P0 | Assisted vs touchless demo policy | FO CONTROL LOGIC TESTED; LIVE EXECUTION OPEN | Same case model for assisted/touchless; uncertainty creates a human task; final FO decision is retained on handoff. All workbench record gates tested; live model execution remains provider-quota dependent. FO-D11 / LC-D01–14. |
-| LC-18 | P0 | Simulated ERP action and acknowledgement | FO SIMULATED RECEIPT TESTED; FAILURE VARIANT OPEN | FO Submit records prepared lines, checks and simulated acknowledgement; return context uses a context receipt. Actual ERP and adapter failure/retry acceptance are not claimed. FO-D08–09. |
+| LC-18 | P0 | Simulated ERP action and acknowledgement | SUCCESS / DEFINITE REJECTION / DURABLE RETRY TESTED | Simulated load rejection retains case in FO with no receipt or debit. Explicit retry uses unchanged payload/idempotency key and creates one acknowledgement; source changes block retry. Failure, restart and replay are tested. RTV uses context receipt. |
 | LC-19 | P0 | Debit generation and submission | PREPARED DEBIT DOCUMENTS TESTED | Distinct debit identities, grouped lines, quantity, currency and amount retained in case history; vendor submission simulated. Real send/provider execution remains open. BO-D08. |
 | LC-20 | P0 | Vendor response and dispute/FO loop | BOTH PREPARED DISPUTE OUTCOMES TESTED | Source-backed FO correction with original/revised versions retained, or residual-only contest/resubmit followed by supplementary credit. LC-D04–05. Actual vendor interpretation remains live-dependent. |
 | LC-21 | P0 | CN receipt and collection tracking | PREPARED COLLECTION RECORDS TESTED | Submission references, outstanding amount, sequenced reminders, next review, credit receipt and dispute handoff; actual sends are not implied. LC-D06. |
@@ -57,7 +59,7 @@ The original delivery checkbox list is retained as a historical full-capability 
 | LC-26 | P0 | Agent honesty and reliability | TASK / FAILURE / PROVENANCE CONTRACTS TESTED | Versioned task inputs/outputs, model/prompt provenance, bounded retries, stale/concurrent-result rejection and safe provider diagnostics tested; actual successful inference remains quota-blocked. |
 | LC-27 | P0 | Persistent restart and idempotency | LEDGER RESTART / IDEMPOTENCY TESTED | Case actions use expected version and idempotency keys; cross-case checks serialize under transaction; exact allocations and receipts persist. LC-D02/10. |
 | LC-28 | P0 | Lifecycle-first presentation and reset | PREPARED DEMO REHEARSAL; OWNER REVIEW OPEN | Standalone HTML is an agreed fallback. Test the actual human journey, not only simulated stage closure. Retain honest prepared/live boundaries; reset/reload remains available. FO-D10. |
-| LC-29 | P0 | Release acceptance evidence | ALL WORKBENCH TESTS + DEPLOYED FINANCIAL REHEARSAL | 427 tests / 425 pass / two skips, 30 Chromium lifecycles plus four variants, authenticated API/PostgreSQL restart and deployed synthetic posting/clearing evidence. Live mail/model and owner acceptance remain separate. |
+| LC-29 | P0 | Release acceptance evidence | ALL WORKBENCH TESTS + DEPLOYED FINANCIAL REHEARSAL | 434 tests / 432 pass / two skips, 30 Chromium lifecycles plus four variants, authenticated API/PostgreSQL restart and deployed synthetic posting/clearing evidence. Live mail/model and owner acceptance remain separate. |
 | LC-30 | P1 | Supervisor work management | DEMO SUPERVISOR VERIFIED; ADVANCED WFM DEFERRED | Six workbench counts, My/team work, synthetic aging, reassignment, follow-up/reminder records and exception history present. Capacity/skills scheduling and actual SLAs require later inputs. |
 | LC-31 | P1 | Agent operations console | EXTEND: agent directory/admin | Live task progress, retries, quality, prompts/models, per-run costs where provider exposes; existing admin preserved |
 | LC-32 | P1 | Productivity/quality story | EXTEND: weighted productivity views | Measured touches/time vs explicitly assumed baseline; waiting distinct from effort; no unsupported FTE/52% savings claim |
@@ -74,7 +76,27 @@ No existing root checklist checkbox, platform PRD or frozen UI instruction may b
 ## 10 December source audit
 Current row counts: 6 REUSE, 20 EXTEND, 8 NEW, 3 DEFER; these are not effort-weighted percentages. Read [implementation readiness audit](IMPLEMENTATION-READINESS-20261210.md) for concrete agent gateway/coordinator constraints and prerequisite checks. A [prepared golden fixture](fixtures/DEMO-GOLDEN-LC-S01.json) defines independent arithmetic and lifecycle expectations; it is not runtime implementation or acceptance.
 
-## Delivery checklist
+## Current must-have checklist — 11 December 2026
+
+- [x] Ten agreed scenario families / 30 prepared cases, six reusable workbenches and complete case histories.
+- [x] FO extraction/validation contracts, field-specific review, genuine NA and one final Submit.
+- [x] Incremental/replacement amendments, stale version and entitlement-cap hold → source reply → same-case resume.
+- [x] Simulated ERP load success and definite rejection → durable explicit retry → exactly one receipt.
+- [x] BO exact calculations, net sales, claim repair, vendor grouping and cross-case duplicate/cap admission.
+- [x] Dispute correction and contest/additional-credit alternatives; collection follow-up records.
+- [x] Exact credit allocation, unmatched-credit investigation, mutually exclusive RTV routes and AP/clearing records.
+- [x] Prepared UI, persistent API, negative controls and browser tests recorded in the current crosswalk.
+- [ ] Live gate: Gmail owner reauthorization — Google returned GMAIL_REAUTH_REQUIRED.
+- [ ] Live gate: usable model quota/key — paid model402 / free-model429 observed; successful inference not claimed.
+- [ ] Live acceptance: authorized email/PDF → actual extraction → missing-information send → reply/resume, after the two prerequisites above.
+- [ ] Owner walkthrough/acceptance. This is a review gate, not an unimplemented feature.
+
+Same-currency USD/EUR claims are the selected ten-case scope. FX conversion, additional reserve scenario families, rich exports, advanced WFM and generic workflow design retain their P1/P2 priorities; they are not relabelled as incomplete core demo work. Production promotion follows release review; the preview is the current review environment.
+
+<details>
+<summary>Archived 10 December planning checklist — historical only; not current pending work</summary>
+
+### Original planning baseline
 - [ ] LC-01 implementation and applicable acceptance recorded
 - [ ] LC-02 implementation and applicable acceptance recorded
 - [ ] LC-03 implementation and applicable acceptance recorded
@@ -112,6 +134,8 @@ Current row counts: 6 REUSE, 20 EXTEND, 8 NEW, 3 DEFER; these are not effort-wei
 - [ ] LC-35 implementation and applicable acceptance recorded
 - [ ] LC-36 implementation and applicable acceptance recorded
 - [ ] LC-37 implementation and applicable acceptance recorded
+
+</details>
 
 ## Sources
 Owner discussion 10 Dec supersedes prior AP-excluded demo scope and narrows PDF emphasis to source viewing. Transcript source map and per-scenario field contracts: [LIFECYCLE-SCENARIOS-20261210.md](LIFECYCLE-SCENARIOS-20261210.md).

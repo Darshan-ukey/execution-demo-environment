@@ -38,6 +38,10 @@ function applyAction(c,action,{actor,autoPolicy=false}={}){
  else if(a==='RESOLVE_UNMATCHED')model.resolveUnmatched(c,actor);
  else if(a==='RECOVERY_ROUTE')model.selectRecovery(c,action.route,actor);
  else if(a==='SALES_NETTING')model.salesNettingVariant(c);
+ else if(a==='AMENDMENT_VARIANT')model.amendmentVariant(c,action.variant,actor);
+ else if(a==='AMENDMENT_REPLY')model.amendmentReply(c,actor);
+ else if(a==='ERP_FAIL_ONCE')model.setErpFailure(c,actor);
+ else if(a==='ERP_RETRY')model.retryErp(c,{actor});
  else if(a==='REASSIGN'){if(!['Aisha Shah','Rohan Patel','Morgan Lee'].includes(action.owner)||!text(action.reason,600))throw Error('INVALID_ASSIGNMENT');c.owner=action.owner;model.event(c,'Case reassigned',action.owner+': '+action.reason,actor);}
  else if(a==='EDIT'){if(c.stage!==0||!['approved','rate','reseller'].includes(action.field)||!['string','number'].includes(typeof action.value)||String(action.value).length>200)throw Error('INVALID_FIELD_EDIT');c.edits[action.field]=action.value;c.reviewed=false;model.event(c,'Field correction captured',action.field+': '+action.value,actor);}
  else if(a==='EXTRACTION_REVIEW'){if(!c.extraction||!text(action.reason,600)||action.reason.length<12)throw Error('INVALID_EXTRACTION_REVIEW');if(Object.values(c.extraction.fields).some(f=>['FAIL','MISSING'].includes(f.status)))throw Error('LIFECYCLE_SOURCE_CORRECTION_REQUIRED');for(const f of Object.values(c.extraction.fields)){if(f.status==='REVIEW'){f.status='VALID';f.humanReviewed=true;f.reviewReason=action.reason;}}c.extraction.reviewRequired=false;c.extraction.complete=true;if(c.issue==='clarification'&&c.extraction.fields.basis?.status==='VALID')c.clarified=true;model.event(c,'Extraction reviewed',action.reason,actor);}

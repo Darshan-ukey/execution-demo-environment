@@ -1,3 +1,5 @@
+Current must-have closure (11 December): selected amendments and simulated ERP rejection/retry implemented/tested; see vendor-debit/MUST-HAVE-CLOSURE-20261211.md and the current checked list in vendor-debit/CAPABILITY-REGISTER-20261210.md. Earlier checkpoints below are historical. Live Gmail consent and usable model quota remain external gates.
+
 Current remaining-lifecycle correction: vendor-debit/LIFECYCLE-CHAT-CROSSWALK-20261211.md. Prepared Disputes/Collection/Reconciliation/AP records and controls implemented; current evidence and live limits supersede historical gaps below.
 
 Back Office current crosswalk: vendor-debit/BACK-OFFICE-CHAT-CROSSWALK-20261211.md. Prepared claim lines, repair trace, grouped debit documents and single Submit implemented; cross-case duplicate/entitlement and live provider validation remain open.
