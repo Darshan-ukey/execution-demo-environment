@@ -13,6 +13,11 @@ async function processMessage(ledger,message,env,{service=new LifecycleStore(led
  if(current.stage!==0)return {status:'INDEXED_FOR_STAGE_REVIEW',stage:current.stage};
  let result=await service.extractSource({caseId:message.caseId,messageId:message.messageId},'Lifecycle intake agent');
  if(result.pendingClarification&&env.VD_LIFECYCLE_AUTO_EMAIL==='true'&&env.GMAIL_OUTBOUND_ENABLED==='true')result=await service.sendClarification(result.id,'Configured lifecycle clarification policy');
+ if(env.VD_LIFECYCLE_AUTONOMY==='true'&&env.AI_ENABLED==='true'){
+  const sentNow=!!result.clarificationSentNow;
+  result=await require('./lifecycle-auto-coordinator').drain(service,result.id,{maxSteps:1});
+  result={...result,clarificationSentNow:sentNow};
+ }
  return {status:result.pendingClarification?'WAITING_INFORMATION':result.extraction.reviewRequired?'SOURCE_REVIEW_REQUIRED':result.frontOffice&&model.blockers(result).length?'PROGRAM_CHECKS_PENDING':'FIELDS_VALIDATED',caseId:result.id,stage:result.stage,modelUsed:result.extraction.execution.mode==='LIVE_MODEL',clarification:result.pendingClarification?.status||null,sentNow:!!result.clarificationSentNow};
 }
 module.exports={registeredVendor,matchFixture,processMessage};
