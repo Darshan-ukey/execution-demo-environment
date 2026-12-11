@@ -4,6 +4,7 @@ const {Pool}=require("pg");
 const SCOPES=["https://www.googleapis.com/auth/gmail.readonly","https://www.googleapis.com/auth/gmail.send"];
 let pool;
 function db(env){if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CONFIGURED");if(!pool)pool=new Pool({connectionString:env.DATABASE_URL,max:2,connectionTimeoutMillis:5000});return pool;}
+function connectionWorkspace(env){const w=env.GMAIL_CONNECTION_WORKSPACE_ID||env.VD_WORKSPACE_ID||"demo";if(!/^[A-Za-z0-9_-]{2,40}$/.test(w))throw Error('INVALID_GMAIL_CONNECTION_WORKSPACE');return w;}
 function config(env){
  const {GOOGLE_OAUTH_CLIENT_ID:id,GOOGLE_OAUTH_CLIENT_SECRET:secret,GMAIL_TOKEN_ENCRYPTION_KEY:key,GMAIL_OAUTH_REDIRECT_URI:redirect}=env;
  if(!id||!secret||!key||!redirect||!/^[0-9a-f]{64}$/i.test(key)||!/^https:\/\//.test(redirect))throw Error("GMAIL_OAUTH_NOT_CONFIGURED");
@@ -19,7 +20,7 @@ async function googleToken(params,cfg,fetcher=fetch){
 }
 async function start(env=process.env){
  if(!validAllowed(env))throw Error('GMAIL_ALLOWED_MAILBOX_NOT_CONFIGURED');
- const cfg=config(env),state=random(),verifier=random(),workspace=env.VD_WORKSPACE_ID||"demo";
+ const cfg=config(env),state=random(),verifier=random(),workspace=connectionWorkspace(env);
  await db(env).query("INSERT INTO vd_gmail_oauth_states(state_hash,workspace_id,code_verifier,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')",[hash(state),workspace,verifier]);
  const challenge=crypto.createHash("sha256").update(verifier).digest("base64url");
  const url=new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -52,7 +53,8 @@ async function callback(query,env=process.env,fetcher=fetch){
  return {connected:true,mailbox:emailAddress};
 }
 async function access(mailbox,env=process.env,fetcher=fetch){
- const cfg=config(env),workspace=env.VD_WORKSPACE_ID||"demo";
+ if(!validAllowed(env)||mailbox.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error("MAILBOX_NOT_ALLOWED");
+ const cfg=config(env),workspace=connectionWorkspace(env);
  const q=await db(env).query("SELECT encrypted_refresh_token FROM vd_gmail_connections WHERE workspace_id=$1 AND mailbox=$2",[workspace,mailbox.toLowerCase()]);
  if(!q.rowCount)throw Error("GMAIL_NOT_CONNECTED");
  const refresh_token=unseal(q.rows[0].encrypted_refresh_token,cfg.key);
@@ -84,7 +86,7 @@ function references(subject,body){
  return refs;
 }
 async function status(env=process.env){
- const q=await db(env).query("SELECT mailbox,connected_at,updated_at FROM vd_gmail_connections WHERE workspace_id=$1 ORDER BY connected_at DESC LIMIT 10",[env.VD_WORKSPACE_ID||"demo"]);
+ const q=await db(env).query("SELECT mailbox,connected_at,updated_at FROM vd_gmail_connections WHERE workspace_id=$1 ORDER BY connected_at DESC LIMIT 10",[connectionWorkspace(env)]);
  return {connected:q.rows.length>0,mailboxes:q.rows,tokenValuesExposed:false};
 }
 function mailRaw({to,subject,body}){
@@ -198,7 +200,8 @@ async function attachments(payload,messageId,token,fetcher=fetch){
 async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fetch){
  const token=await access(mailbox,env,fetcher);
  if(pageToken&&(typeof pageToken!=="string"||pageToken.length>2048||!/^[A-Za-z0-9_+=\/-]+$/.test(pageToken)))throw Error("INVALID_GMAIL_PAGE_TOKEN");
- const params=new URLSearchParams({maxResults:String(Math.min(Math.max(Number(max)||10,1),20)),q:"in:inbox"});
+ const intake=require("./lifecycle-intake");const senderFilter=intake.simple(env)?intake.requester(env):null;
+ const params=new URLSearchParams({maxResults:String(Math.min(Math.max(Number(max)||10,1),20)),q:"in:inbox"+(senderFilter?" from:"+senderFilter:"")});
  if(pageToken)params.set("pageToken",pageToken);
  const page=await gmailGet("messages?"+params,token,fetcher);
  const {PostgresCaseLedger}=require("./postgres-case-ledger");
@@ -264,5 +267,5 @@ async function listOutbox(mailbox,env=process.env){
  return {drafts:q.rows,mailbox:mailbox.toLowerCase(),limited:30};
 }
 
-module.exports={readPdf,SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply,withTransaction};
+module.exports={connectionWorkspace,readPdf,SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply,withTransaction};
 

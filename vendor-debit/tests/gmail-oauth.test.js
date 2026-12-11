@@ -20,3 +20,6 @@ test("Gmail start and sync require operator authentication",async()=>{
   assert.equal(res.code,401);
  }
 });
+
+
+test("explicit server connection workspace reuses OAuth without changing case workspace",()=>{const env={VD_WORKSPACE_ID:"isolated_cases",GMAIL_CONNECTION_WORKSPACE_ID:"existing_connection"};assert.equal(g.connectionWorkspace(env),"existing_connection");assert.equal(env.VD_WORKSPACE_ID,"isolated_cases");assert.equal(g.connectionWorkspace({VD_WORKSPACE_ID:"isolated_cases"}),"isolated_cases");assert.throws(()=>g.connectionWorkspace({GMAIL_CONNECTION_WORKSPACE_ID:"../other"}),/INVALID/);});

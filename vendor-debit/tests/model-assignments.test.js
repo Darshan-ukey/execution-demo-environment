@@ -34,4 +34,4 @@ test("attempt to select unapproved OpenRouter model fails closed",()=>{
 });
 
 
-test("explicit demo free mode keeps each specialist separate without paid fallback",()=>{const agents=roster.defaultAgentAssignments({free:true});admin.validateAgents(agents,{OPENROUTER_ENFORCE_MODEL_ALLOWLIST:"true"});for(const x of Object.values(agents)){assert.equal(x.primary.model,"openrouter/free");assert.equal(x.fallback,null);assert.equal(x.promptVersion,"demo-free-20261211-v1");}assert.equal(admin.defaultAgents({VD_LIFECYCLE_FREE_MODE:"true"}).intake.primary.model,"openrouter/free");});
+test("explicit demo free mode keeps each specialist separate without paid fallback",()=>{const agents=roster.defaultAgentAssignments({free:true});admin.validateAgents(agents,{OPENROUTER_ENFORCE_MODEL_ALLOWLIST:"true"});for(const x of Object.values(agents)){assert.equal(x.primary.model,"liquid/lfm-3-1.7b:free");assert.equal(x.fallback.model,"google/gemma-4-26b-a4b-it:free");assert.equal(x.promptVersion,"demo-free-20261211-v1");}assert.equal(admin.defaultAgents({VD_LIFECYCLE_FREE_MODE:"true"}).intake.primary.model,"liquid/lfm-3-1.7b:free");});

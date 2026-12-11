@@ -67,7 +67,7 @@ const SPECS=Object.freeze({
     "Identify missing controls, ungrounded AI claims, failed handoffs and version drift from event evidence. Report precise suspected defect and corrective review; never mutate the case."
   ]
 });
-const MODELS=Object.freeze(["openrouter/free","openai/gpt-4o-mini","openai/gpt-4.1-mini","openai/gpt-4.1","google/gemini-2.5-flash"]);
-function defaultAgentAssignments({free=false}={}){if(free)return Object.fromEntries(Object.entries(SPECS).map(([id,[primary,fallback,prompt]])=>[id,{enabled:true,primary:{provider:"openrouter",model:"openrouter/free"},fallback:null,prompt,promptVersion:"demo-free-20261211-v1"}]));return Object.fromEntries(Object.entries(SPECS).map(([id,[primary,fallback,prompt]])=>[id,{enabled:true,primary:{provider:"openrouter",model:primary},fallback:{provider:"openrouter",model:fallback},prompt,promptVersion:"mvp-20261121-v1"}]));}
+const MODELS=Object.freeze(["openrouter/free","liquid/lfm-3-1.7b:free","google/gemma-4-26b-a4b-it:free","openai/gpt-4o-mini","openai/gpt-4.1-mini","openai/gpt-4.1","google/gemini-2.5-flash"]);
+function defaultAgentAssignments({free=false}={}){if(free)return Object.fromEntries(Object.entries(SPECS).map(([id,[primary,fallback,prompt]])=>[id,{enabled:true,primary:{provider:"openrouter",model:"liquid/lfm-3-1.7b:free"},fallback:{provider:"openrouter",model:"google/gemma-4-26b-a4b-it:free"},prompt,promptVersion:"demo-free-20261211-v1"}]));return Object.fromEntries(Object.entries(SPECS).map(([id,[primary,fallback,prompt]])=>[id,{enabled:true,primary:{provider:"openrouter",model:primary},fallback:{provider:"openrouter",model:fallback},prompt,promptVersion:"mvp-20261121-v1"}]));}
 module.exports={SPECS,MODELS,defaultAgentAssignments};
 

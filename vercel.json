@@ -110,5 +110,16 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/agents.js": {
+      "maxDuration": 60
+    },
+    "api/case-ledger.js": {
+      "maxDuration": 60
+    },
+    "api/gmail-oauth.js": {
+      "maxDuration": 60
+    }
+  }
 }
