@@ -60,7 +60,7 @@ function createHandler({env=process.env,storeFactory=database}={}){
     }
     if(q.view==="lifecycle"||q.view==="lifecycle-status"){
      const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
-     if(q.view==="lifecycle-status")return res.status(200).json({persistence:"POSTGRES",autoPolicy:env.VD_LIFECYCLE_AUTO_POLICY==="DEMO-AUTO-001",aiEnabled:env.AI_ENABLED==="true",providerConfigured:!!(env.OPENROUTER_API_KEY||env.GEMINI_API_KEY),financeConfigured:!!env.VD_FINANCE_REVIEWER_TOKEN,intakeMode:env.VD_LIFECYCLE_INTAKE_MODE||"LEGACY_SCOPED_CONTACTS",pmGtmSenderConfigured:!!require("../vendor-debit/core/lifecycle-intake").requester(env),gmailOAuthConfigured:!!(env.GOOGLE_OAUTH_CLIENT_ID&&env.GOOGLE_OAUTH_CLIENT_SECRET),clarificationAutoEnabled:env.VD_LIFECYCLE_AUTO_EMAIL==="true"&&env.GMAIL_OUTBOUND_ENABLED==="true"});
+     if(q.view==="lifecycle-status")return res.status(200).json({persistence:"POSTGRES",autoPolicy:env.VD_LIFECYCLE_AUTO_POLICY==="DEMO-AUTO-001",aiEnabled:env.AI_ENABLED==="true",autonomyEnabled:env.VD_LIFECYCLE_AUTONOMY==="true"&&env.AI_ENABLED==="true",schedulerCredentialConfigured:!!env.CRON_SECRET,providerConfigured:!!(env.OPENROUTER_API_KEY||env.GEMINI_API_KEY),financeConfigured:!!env.VD_FINANCE_REVIEWER_TOKEN,intakeMode:env.VD_LIFECYCLE_INTAKE_MODE||"LEGACY_SCOPED_CONTACTS",pmGtmSenderConfigured:!!require("../vendor-debit/core/lifecycle-intake").requester(env),gmailOAuthConfigured:!!(env.GOOGLE_OAUTH_CLIENT_ID&&env.GOOGLE_OAUTH_CLIENT_SECRET),clarificationAutoEnabled:env.VD_LIFECYCLE_AUTO_EMAIL==="true"&&env.GMAIL_OUTBOUND_ENABLED==="true"});
      return res.status(200).json(q.caseId?await service.get(String(q.caseId)):await service.list());
     }
     if(q.view==="identity")return res.status(200).json({role:principal.role,actor:principal.actor,mode:principal.mode,namedIdentity:false,permissions:["read","ingest","replay","task","agent","feedback","posting"].filter(allowed)});
@@ -101,12 +101,12 @@ function createHandler({env=process.env,storeFactory=database}={}){
      try{return await require("../vendor-debit/core/lifecycle-auto-coordinator").drain(service,result.id,{maxSteps:1});}
      catch{return result;} // committed business event remains authoritative; recovery can resume
     };
-    if(body.type==="LIFECYCLE_AGENT_NEXT")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-orchestrator").LifecycleOrchestrator)(service).next({caseId:body.caseId,expectedVersion:body.expectedVersion,retry:body.retry===true},principal.actor));
+    if(body.type==="LIFECYCLE_AGENT_NEXT")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-orchestrator").LifecycleOrchestrator)(service).next({caseId:body.caseId,expectedVersion:body.expectedVersion,retry:body.retry===true,allowAutoAdvance:(await service.get(String(body.caseId||"")))?.stage===0},principal.actor));
     if(body.type==="LIFECYCLE_CREATE")return res.status(200).json(await continueEligible(await service.create({fixtureId:body.fixtureId,caseId:body.caseId},principal.actor)));
     if(body.type==="LIFECYCLE_CLARIFY_SEND")return res.status(200).json(await service.sendClarification(String(body.caseId||""),principal.actor));
     if(body.type==="LIFECYCLE_EXTRACT")return res.status(200).json(await continueEligible(await service.extractSource({caseId:body.caseId,messageId:body.messageId},principal.actor)));
     const action=body.action||{},current=await service.get(String(body.caseId||""));
-    const financial=["ADJUST","AP_ACK"].includes(action.type)||(action.type==="SUBMIT"&&[1,3].includes(current?.stage));
+    const financial=["ADJUST","AP_ACK"].includes(action.type)||(["SUBMIT","RUN_NEXT"].includes(action.type)&&[1,3].includes(current?.stage));
     if(financial){
      if(!allowed("posting"))return denied();
      if(!env.VD_FINANCE_REVIEWER_TOKEN||env.VD_FINANCE_REVIEWER_TOKEN===env.DEMO_OPERATOR_TOKEN||access.ROLES.some(role=>env[access.ENV_NAMES[role]]===env.VD_FINANCE_REVIEWER_TOKEN))return res.status(503).json({error:"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED"});
