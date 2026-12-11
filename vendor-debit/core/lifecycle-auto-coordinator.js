@@ -8,12 +8,15 @@ async function drain(service,caseId,{runner=new LifecycleOrchestrator(service),m
   if(c.stage===4||c.paused||c.control==='HUMAN')return c;
   const tasks=c.agentWorkflow?.tasks||[];
   const last=tasks.at(-1);
-  if(last&&['FAILED','RUNNING','STALE'].includes(last.status))return c;
+  const interrupted=last?.status==='RUNNING'&&Number.isFinite(Date.parse(last.startedAt))&&clock()-Date.parse(last.startedAt)>=120000;
+  if(last?.status==='FAILED'||(last?.status==='RUNNING'&&!interrupted))return c;
+  // A stale proposal is never reused; the engine recomputes the current input digest.
+  if(last?.status==='STALE'&&last.inputVersion===c.version)return c;
   if(last?.status==='WAITING_INFORMATION'&&c.clarificationPending)return c;
   if(last?.status==='WAITING_HUMAN'&&c.extraction?.reviewRequired)return c;
   // Automatic specialist proposals may run, but never automatically submit a financial stage.
   const before=c.version;
-  try{c=await runner.next({caseId,expectedVersion:before,allowAutoAdvance:c.stage===0},actor);}
+  try{c=await runner.next({caseId,expectedVersion:before,retry:interrupted,allowAutoAdvance:c.stage===0},actor);}
   catch(e){if(/^(STALE_LIFECYCLE_VERSION|LIFECYCLE_AGENT_|LIFECYCLE_ACTION_BLOCKED)/.test(e.message))return service.get(caseId);throw e;}
   if(c.version===before)return c;
  }
