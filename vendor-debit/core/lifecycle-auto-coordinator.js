@@ -16,7 +16,7 @@ async function drain(service,caseId,{runner=new LifecycleOrchestrator(service),m
   if(last?.status==='WAITING_HUMAN'&&c.extraction?.reviewRequired)return c;
   // Automatic specialist proposals may run, but never automatically submit a financial stage.
   const before=c.version;
-  try{c=await runner.next({caseId,expectedVersion:before,retry:interrupted,allowAutoAdvance:c.stage===0},actor);}
+  try{c=await runner.next({caseId,expectedVersion:before,retry:interrupted,allowAutoAdvance:c.stage===0,automated:true},actor);}
   catch(e){if(/^(STALE_LIFECYCLE_VERSION|LIFECYCLE_AGENT_|LIFECYCLE_ACTION_BLOCKED)/.test(e.message))return service.get(caseId);throw e;}
   if(c.version===before)return c;
  }
