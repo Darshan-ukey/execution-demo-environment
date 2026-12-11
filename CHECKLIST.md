@@ -1,3 +1,17 @@
+# Current demo direction — Front Office chat crosswalk, 11 December 2026
+
+Current authority: [master register](vendor-debit/CAPABILITY-REGISTER-20261210.md) and [FO-D01–12 crosswalk](vendor-debit/FRONT-OFFICE-CHAT-CROSSWALK-20261211.md). The older dated checkpoints below are history, not competing requirements.
+
+- [x] Crosswalk finalized chat decisions against master main rows and actual FO build.
+- [x] Correct the existing master rows, including the superseded multi-source authority requirement.
+- [x] Restore one final FO Submit, with per-field low-confidence review rather than blanket validation.
+- [x] Remove mandatory email burden for system company/revision/type; make SO/base/pricing fields conditional.
+- [x] Prepared agents handle line repair and missing-data request before human review; record their work.
+- [x] RTV confirms existing source context rather than loading a promotional agreement.
+- [ ] Owner review of the corrected FO experience; live model/mailbox acceptance remains separate.
+
+---
+
 ## Connected lifecycle checkpoint — 10 December 2026
 - [x] Share lifecycle model between UI/server; add authenticated ledger persistence, action replay/version guards and finance controls.
 - [x] Add typed provider extraction, scoped source checks, follow-up citations and an opt-in same-case Gmail adapter.

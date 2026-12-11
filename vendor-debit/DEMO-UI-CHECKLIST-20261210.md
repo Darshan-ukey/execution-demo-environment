@@ -1,3 +1,16 @@
+# Current FO owner-decision acceptance — 11 December 2026
+
+Follow [FO-D01–12 chat/master/build crosswalk](FRONT-OFFICE-CHAT-CROSSWALK-20261211.md). Historical checkpoints below are retained as dated evidence.
+
+- [x] One reusable FO screen; same ten scenario families and 30 prepared cases.
+- [x] Prepared checks/calculations precede the human task; only uncertain fields require individual confirmation.
+- [x] Clean FO uses one final Submit. No blanket Validate-all button or routine manual clarification/line repair.
+- [x] System metadata is not required mail input; commercial fields use scenario applicability and grey NA.
+- [x] Missing-basis case is already waiting on an automatic request; return context does not load a new promotional agreement.
+- [ ] Owner visual acceptance and successful live provider/mailbox rehearsal.
+
+---
+
 # Lifecycle UI delivery checklist
 
 10 December 2026. UI-first increment for PRD §31. This adds an isolated front-end route; existing workbench/backend routes are unchanged. The standalone HTML uses browser-local state and predefined simulated agent outputs. Real Gmail, provider, ERP or database calls are not made by this prototype.
@@ -41,7 +54,7 @@
 - [ ] Additional supervisor SLA/reminder/escalation controls and robust long-running worker recovery.
 
 ## Run
-Open `demo/lifecycle-standalone.html` directly in a browser. Alternatively serve `demo/lifecycle/index.html` with its CSS and JS. Use the queue to pick a case; validate and submit assisted work; use simulated source/vendor/AP event buttons to advance dependencies. Use the mode button for touchless stage progression. Open Agent work for execution provenance; Full history for audit; Outputs for debit/reconciliation records.
+Open `demo/lifecycle-standalone.html` directly in a browser. Alternatively serve `demo/lifecycle/index.html` with its CSS and JS. Use the queue to pick a case; verify only uncertain FO fields and use one final FO Submit (other workbenches retain their current validation gates); use simulated source/vendor/AP event buttons to advance dependencies. Use the mode button for touchless stage progression. Open Agent work for execution provenance; Full history for audit; Outputs for debit/reconciliation records.
 
 Build: `node vendor-debit/scripts/build-lifecycle-standalone.cjs`.
 Test: `node --test vendor-debit/tests/lifecycle-ui.test.js`.

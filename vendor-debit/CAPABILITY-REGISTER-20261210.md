@@ -1,47 +1,57 @@
 # Vendor Debit — current capability and acceptance register
-Updated 10 December 2026. Authority: Vendor Debit PRD §31 and owner discussion on this date.
+Updated 11 December 2026. Authority: finalized owner decisions in this chat, including simplified intake and workbench-specific UX; Vendor Debit PRD §31. The owner decisions take precedence over earlier transcript-derived assumptions.
 This is the current delivery view; the older 51 VD requirements and dated evidence remain historical and are not erased or promoted.
 
-## Scope and evidence
-Immediate audience: BU head reviewing ten representative business cases and their entire lifecycle. Real AI performs extraction, interpretation, clarification and preparation. Deterministic tools perform exact calculations, validations and controlled state changes. ERP/SAP, vendor financial records and AP posting are simulated. Core routing/history supports the demo now; deeper workflow/agent administration is the next presentation phase.
-Scenarios are provisional until 11 December operations input. “10K” in the discussion is interpreted as the ten cases discussed throughout, not 10,000 cases.
+## Current Front Office acceptance crosswalk
+
+The controlling FO review is [chat → master → build crosswalk](FRONT-OFFICE-CHAT-CROSSWALK-20261211.md), decisions FO-D01–FO-D12. It identifies where the previous master or implementation drifted and specifies the correction. The same ten scenario families remain; no separate scenario screens are introduced.
+
+FO-D01–12 verification: 401 native tests, 399 pass/two skips; explicit FO Chromium assertions, all-30-case and connected PostgreSQL rehearsals pass. Owner acceptance and real mail/model verification remain open.
+
+Current FO requirements: one PM/GTM sender; loading facts in email with supporting PDF; agent-prepared fields/checks/calculation; human confirmation only for uncertain fields; genuine NA; automatic missing-information request; one final Submit; simulated acknowledgement and same-case BO handoff; inspectable history. System metadata is not a new mandatory email burden. RTV links prior return context instead of creating a promotional agreement.
+
+Status is separated into **prepared standalone demo**, **connected/injected-provider test**, **real live rehearsal**, and **owner acceptance**. The first two do not establish the last two. Main capability rows below now reflect the owner direction; dated checkpoints at the end are historical.
+
+## Delivery boundary and historical baseline
+Immediate audience: BU head reviewing ten representative business cases and their entire lifecycle. Target connected execution uses real AI for extraction, interpretation, clarification and preparation; the agreed standalone HTML fallback uses prepared cases without claiming actual provider execution. Deterministic tools perform exact calculations, validations and controlled state changes. ERP/SAP, vendor financial records and AP posting are simulated. Core routing/history supports the demo now; deeper workflow/agent administration is the next presentation phase.
+The ten demo families are retained. Detailed source rules remain provisional until operations input is received; a calendar date is not approval. “10K” in the discussion is interpreted as the ten cases discussed throughout, not 10,000 cases.
 Source reviewed: main 9810cfa3fccf2159868044212903d85912f57cba. No new runtime tests in this documentation change.
 Latest detailed source trace inspected records 333 native passes at a pre-final checkpoint (PR #26 / run 45162278883); earlier Gmail evidence records 319. Neither count proves this new scope works today.
 Status: REUSE = source foundation exists, new-scope UAT open; EXTEND = partial foundation; NEW = new work; VERIFY = configuration/live behaviour unknown; DEFER = outside three-day core. No new capability below is accepted merely because specified.
 Priority: P0 = mandatory lifecycle demo; P1 = after P0 acceptance, time permitting in same three days; P2 = later.
-All engineering delivery/acceptance boxes below are initially open; documentation completion is tracked separately in CHECKLIST.md.
+The original delivery checkbox list is retained as a historical full-capability acceptance list. Current FO evidence is the crosswalk above; downstream and live/owner acceptance remain open. Documentation completion alone does not close a capability.
 
 | ID | Priority | Capability | Current state / evidence | Work and acceptance required |
 |---|---|---|---|---|
-| LC-01 | P0 | Ten scenario packs and expected results | EXTEND: old S1–S5/P1/R1 differ from new scope | New LC-S01–10, fields/checks, emails and independent arithmetic; operations changes versioned |
-| LC-02 | P0 | Independent demo reference registers | NEW | Vendor/contact/authority, product/reseller, program, sales/invoice, prior claim, credit and simulated ledger records |
-| LC-03 | P0 | Gmail intake and same-case follow-ups | REUSE: gmail-oauth, ledger/correlation tests | Live mailbox smoke; thread/business-reference matching, replay and unrelated-message checks |
-| LC-04 | P0 | Typed business extraction from body | EXTEND: common Gmail entry uses batch:null | Real-model structured extraction with raw spans, unknowns and schema validation; no fixture substituted |
-| LC-05 | P0 | Authorized source and approval scope | EXTEND: sender provenance exists | Actual address/contact role/vendor/country/scope; internal PM/GTM request with vendor approval; unknown authority -> review |
-| LC-06 | P0 | Side-by-side evidence and work form | REUSE: original source/decision workbench | Email plus attachment/reference viewer; relevant source highlight; preserve familiar workbench |
-| LC-07 | P0 | Scenario/stage field applicability | NEW | One schema-driven form; populated applicable fields; genuine NA greyed, required missing shown missing |
-| LC-08 | P0 | Per-field validation vs extraction confidence | EXTEND: evidence UI | Separate confidence and business-check result; valid/review/failed/missing/NA; expected/actual and reference version |
-| LC-09 | P0 | FO program loading and amendment | NEW | Delta/new cost/percentage; cap, dates, reseller/SKU, versioning, loading readback and source-line completeness |
+| LC-01 | P0 | Ten scenario packs and expected results | FO DEMO: retained LC-S01–10 / 30 cases | Preserve agreed families and shared workbench; FO-D10 checks exact IDs and paths. Other scenario branches remain tracked, not newly invented. |
+| LC-02 | P0 | Independent demo reference registers | FO REFERENCE FIXTURES PRESENT; BO/FINANCIAL REFERENCES OPEN | Prepared vendor/program/product/customer context and source/prepared lines support the agreed FO cases. Full downstream prior-claim, allocation and ledger references remain open; arbitrary new-program onboarding is not a new FO demo gate. |
+| LC-03 | P0 | Gmail intake and same-case follow-ups | FO ADAPTER TESTED; LIVE UNVERIFIED | Single receiving Gmail inbox and same-case follow-up. Actual mailbox smoke remains open; keep replay/correlation safeguards. |
+| LC-04 | P0 | Typed business extraction from body | FO TYPED CONTRACT TESTED; LIVE UNVERIFIED | Email supplies required business facts. Source spans and actual confidence retained. System company/revision/type are not mandatory mail inputs; SO/base/prices conditional. FO-D06. |
+| LC-05 | P0 | Authorized source and approval scope | FO DEMO CONFIGURED / LOGIC TESTED | One designated PM/GTM sender for the demo; attached/illustrative PDF supports approval. No separate vendor-origin mail, forwarding-chain or country/contact-role discovery. FO-D01–02 supersede the older requirement. |
+| LC-06 | P0 | Side-by-side evidence and work form | FO DEMO TESTED; REAL PDF REHEARSAL OPEN | One shared FO business form beside source email and PDF/reference viewer; exact source locator. Integration diagnostics stay out of the primary human-review task. FO-D02–04. |
+| LC-07 | P0 | Scenario/stage field applicability | FO RULES IMPLEMENTED / DEMO TESTED | Required/missing vs low-confidence vs grey NA; data changes per scenario, not separate screens. Program-only fields are NA for RTV context; technical metadata is system context. FO-D06/09. |
+| LC-08 | P0 | Per-field validation vs extraction confidence | FO PER-FIELD REVIEW IMPLEMENTED | Valid fields are already green. Human verifies only uncertain fields against cited email; each confirmation is separate, and missing/failed facts cannot be waived. FO-D04. |
+| LC-09 | P0 | FO program loading and amendment | FO DEMO CORRECTED; VARIANTS OPEN | Agents prepare delta/net/percentage/amendment values and line checks; one final Submit loads the simulated agreement. RTV confirms inherited source context. More amendment variants remain open. FO-D03/06–09. |
 | LC-10 | P0 | Eligible sale/invoice event | NEW | Program 100 units -> independent eligible sales 75 -> current claim 75 minus prior claims/returns; remaining entitlement visible |
-| LC-11 | P0 | Deterministic multi-line calculations | EXTEND: four old claim types | Decimal/minor-unit math, basis/sign, per-unit/header total, rounding, cumulative amendment and currency |
+| LC-11 | P0 | Deterministic multi-line calculations | FO EXACT CALCULATIONS TESTED; BO OPEN | Pricing-specific minor-unit calculations; do not require a supplied value when it is deterministically derived. BO multi-line/general currency depth remains open. FO-D06–07. |
 | LC-12 | P0 | BO claim repair and grouping | NEW | Missing payee/type, omitted line, source-to-claim totals, vendor grouping policy; prevent threshold-avoidance splitting |
 | LC-13 | P0 | Business duplicate/entitlement control | EXTEND: message replay exists | Duplicate invoice-line claim in a different email blocked; valid follow-up/new line accepted |
-| LC-14 | P0 | Live multi-agent work execution | EXTEND: personas/contracts/gateway/admin | Focused intake, program/eligibility, claim, correspondence/dispute, reconciliation agents; persisted validated results |
-| LC-15 | P0 | Automatic clarification and resume | EXTEND: approval-gated outbox, source holds | Identify exact gaps -> auto-reply designated test source -> WAIT_INFORMATION -> matched answer -> revalidate/resume same case |
-| LC-16 | P0 | Ready-to-review human task | REUSE: five-question handoff/human worksteps | Completed checks, evidence, calculations, only unresolved fields/decision; correction reruns dependent checks and persists |
-| LC-17 | P0 | Assisted vs touchless demo policy | EXTEND: common engine requires human posting | Assisted mode retains gate; explicit owner-authorized demo policy permits simulated touchless steps; fail closed if policy absent |
-| LC-18 | P0 | Simulated ERP action and acknowledgement | EXTEND: mock issuance | Submit from form -> durable adapter request -> explicit simulated success/failure/readback; visible mock label |
+| LC-14 | P0 | Live multi-agent work execution | FO ROLE/HANDOFF LOGIC TESTED; REAL PROVIDER OPEN | Intake/validation prepares work; missing facts route to communication, supplied uncertain facts to human briefing. Typed JSON task traces persist. Prepared HTML remains the agreed fallback; no actual provider call is inferred. |
+| LC-15 | P0 | Automatic clarification and resume | FO DEMO / INJECTED OUTBOX TESTED; LIVE OPEN | Automatic targeted request → WAIT_INFORMATION → answer on same case → revalidate. Human does not manually initiate the routine request. Low confidence routes to human review, not a missing-data email. FO-D05. |
+| LC-16 | P0 | Ready-to-review human task | FO REVIEW UX CORRECTED / DEMO TESTED | AI-prepared work, field-specific exception confirmation, one final Submit. No extra blanket Validate-all step on FO; final decision recorded server-side. FO-D03–04. |
+| LC-17 | P0 | Assisted vs touchless demo policy | FO CONTROL LOGIC TESTED; LIVE EXECUTION OPEN | Same case model for assisted/touchless; uncertainty creates a human task; final FO decision is retained on handoff. Other workbench gates and live acceptance remain separate. FO-D11. |
+| LC-18 | P0 | Simulated ERP action and acknowledgement | FO SIMULATED RECEIPT TESTED; FAILURE VARIANT OPEN | FO Submit records prepared lines, checks and simulated acknowledgement; return context uses a context receipt. Actual ERP and adapter failure/retry acceptance are not claimed. FO-D08–09. |
 | LC-19 | P0 | Debit generation and submission | EXTEND: mock debit/AP packet | Viewable DN with references/lines/totals; recipient is vendor/claim desk; actual test email or labelled simulated submission |
 | LC-20 | P0 | Vendor response and dispute/FO loop | REUSE: rejection/partial/correction runtime | Real response interpretation; approved correction/revision/resubmit without duplicate claim; unresolved value persists |
 | LC-21 | P0 | CN receipt and collection tracking | NEW beyond acceptance/AP handover | Distinct acceptance, expected credit, received CN, follow-up and residual; actual collection never invented |
 | LC-22 | P0 | Credit allocation, AP posting and clearing | NEW: current runtime apExcluded:true | Simulated ledger allocation, WAIT_AP, confirmed posting/reclass/clearing, unmatched/partial CN and residual |
 | LC-23 | P0 | RTV credit/replacement route | EXTEND: simple return amount exists | RMA/original and replacement PO link, delivery prerequisite, no double recovery, clearing proof |
-| LC-24 | P0 | Automatic work routing | EXTEND: queues/assignment routing | Stage and exception -> proper queue/person with reason; agent-ready tasks and human task ownership |
-| LC-25 | P0 | Complete case history | REUSE: persisted events/Case 360/twin | Per-stage received/processed/validated/calculated/sent/results; FO/program/claim/CN/AP lineage; no premature closure |
+| LC-24 | P0 | Automatic work routing | FO QUEUE HANDOFF TESTED; DEEPER ROUTING OPEN | Completed FO routes same case to BO; field uncertainty routes to human review. Country/vendor/skills/capacity routing is not implied by stage navigation. FO-D08/11. |
+| LC-25 | P0 | Complete case history | FO TRACE ENRICHED / DEMO TESTED | FO history includes source references, field confirmations, check results, calculation and execution receipt. Later stages and actual model-run proof remain separate. FO-D12. |
 | LC-26 | P0 | Agent honesty and reliability | EXTEND: fallback/provenance contracts | Actual model/prompt/input/output/latency, deterministic vs LLM vs replay labels; timeout/malformed-output recovery |
 | LC-27 | P0 | Persistent restart and idempotency | REUSE: ledger/concurrency controls | Refresh/restart after review/clarification; resume without duplicate emails, DNs or credit allocation |
-| LC-28 | P0 | Lifecycle-first presentation and reset | NEW | Ten selectable runnable journeys, deterministic expected results, isolated run reset, pacing/event trigger controls, labelled replay |
-| LC-29 | P0 | Release acceptance evidence | EXTEND: old tests | Ten new outcomes plus negative paths, calculation/closure checks, real Gmail/provider UAT and hosted browser checks |
+| LC-28 | P0 | Lifecycle-first presentation and reset | PREPARED DEMO REHEARSAL; OWNER REVIEW OPEN | Standalone HTML is an agreed fallback. Test the actual human journey, not only simulated stage closure. Retain honest prepared/live boundaries; reset/reload remains available. FO-D10. |
+| LC-29 | P0 | Release acceptance evidence | FO CHAT ACCEPTANCE TESTS ADDED | front-office-chat-crosswalk.test.js plus native/PostgreSQL and browser checks. Passing tests do not close live Gmail/provider or owner visual acceptance. |
 | LC-30 | P1 | Supervisor work management | EXTEND: manager/queue views | My/team work, aging, assignment, reassignment, follow-up date, reminders/escalation, bottleneck visibility |
 | LC-31 | P1 | Agent operations console | EXTEND: agent directory/admin | Live task progress, retries, quality, prompts/models, per-run costs where provider exposes; existing admin preserved |
 | LC-32 | P1 | Productivity/quality story | EXTEND: weighted productivity views | Measured touches/time vs explicitly assumed baseline; waiting distinct from effort; no unsupported FTE/52% savings claim |

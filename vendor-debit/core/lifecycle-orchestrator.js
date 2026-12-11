@@ -4,18 +4,20 @@ const crypto=require('node:crypto');
 const model=require('./lifecycle-model');
 const digest=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const WORKFLOW=Object.freeze([
- {id:'program-validation',stage:0,agent:'policy_analysis',objective:'Validate program terms, authorized source, dates, applicable pricing and extraction checks.'},
+ {id:'program-validation',stage:0,agent:'policy_analysis',objective:'Validate the applicable program or inherited return authorization, source, dates and pricing checks. Do not create a promotional loading step for RETURN context.'},
  {id:'claim-preparation',stage:1,agent:'debit_preparation',objective:'Inspect eligible sales, source completeness, duplicates and the deterministic claim calculation.'},
  {id:'collection-review',stage:2,agent:'vendor_response',objective:'Inspect recorded vendor response and recovery evidence. Do not manufacture receipt or acceptance.'},
  {id:'reconciliation',stage:3,agent:'exposure_analysis',objective:'Inspect credit allocation, remaining balance, adjustment evidence and AP acknowledgment.'},
  {id:'closure-quality',stage:3,agent:'quality_control',objective:'Review lifecycle evidence and unresolved controls before a separate closure decision.'}
 ]);
-function inputFor(c){return {contractVersion:'lifecycle-handoff-1',caseId:c.id,stage:c.stage,ruleVersion:'DEMO-v1',fixtureId:c.fixtureId||c.id,source:c.sourceEmail||{kind:'PREPARED_FIXTURE',reference:c.program},extraction:c.extraction||null,terms:{program:c.program,approval:c.approval,vendor:c.vendor,country:c.country,currency:c.currency,approved:c.approved,sold:c.sold,rate:c.rate},calculation:model.totals(c),checks:model.blockers(c),edits:c.edits||{},repaired:!!c.repaired,duplicateResolved:!!c.duplicateResolved,reviewed:c.reviewed,paused:!!c.paused,control:c.control||null,creditReceived:!!c.creditReceived,adjusted:!!c.adjusted,posted:!!c.posted,delivery:!!c.delivery};}
+function inputFor(c){return {contractVersion:'lifecycle-handoff-1',caseId:c.id,stage:c.stage,frontOfficeContext:{requestType:model.fo(c).requestType,pricingMode:model.fo(c).pricingMode,humanTask:c.frontOffice?.humanTask||null,fieldReviews:c.frontOffice?.fieldReviews||{}},ruleVersion:'DEMO-v1',fixtureId:c.fixtureId||c.id,source:c.sourceEmail||{kind:'PREPARED_FIXTURE',reference:c.program},extraction:c.extraction||null,terms:{program:c.program,approval:c.approval,vendor:c.vendor,country:c.country,currency:c.currency,approved:c.approved,sold:c.sold,rate:c.rate},calculation:model.totals(c),checks:model.blockers(c),edits:c.edits||{},repaired:!!c.repaired,duplicateResolved:!!c.duplicateResolved,reviewed:c.reviewed,paused:!!c.paused,control:c.control||null,creditReceived:!!c.creditReceived,adjusted:!!c.adjusted,posted:!!c.posted,delivery:!!c.delivery};}
 function plan(c){
  if(c.stage===4)return [];
- if(c.stage===0&&c.requiresExtraction&&(!c.extraction||c.extraction.schemaVersion!=='lifecycle-fields-2'))return [{id:'source-extraction',agent:'intake',kind:'EXTRACTION',stage:0}];
+ if(c.stage===0&&c.requiresExtraction&&(!c.extraction||c.extraction.schemaVersion!=='lifecycle-fields-3'))return [{id:'source-extraction',agent:'intake',kind:'EXTRACTION',stage:0}];
  const blocked=model.blockers(c);
- if(c.stage===0&&(c.extraction?.reviewRequired||blocked.length))return [{id:'clarification',agent:'communication',kind:'PROPOSAL',stage:0,objective:'Prepare an unsent request limited to unresolved fields. Do not imply that low-confidence facts are missing or promise settlement.'}];
+ const fields=Object.values(c.extraction?.fields||{}),needsSource=!!c.clarificationPending||!!c.pendingClarification||fields.some(f=>['MISSING','FAIL'].includes(f.status));
+ if(c.stage===0&&!needsSource&&(c.extraction?.reviewRequired||blocked.length))return [{id:'human-review-brief',agent:'hitl_briefing',kind:'PROPOSAL',stage:0,objective:'Prepare the source comparison and field-specific decision brief for the human. Do not request already supplied information from the PM/GTM sender.'}];
+ if(c.stage===0&&needsSource)return [{id:'clarification',agent:'communication',kind:'PROPOSAL',stage:0,objective:'Prepare an unsent request limited to unresolved fields. Do not imply that low-confidence facts are missing or promise settlement.'}];
  return WORKFLOW.filter(s=>s.stage===c.stage).map(s=>({...s,kind:'PROPOSAL'}));
 }
 function validateResult(result){
@@ -51,7 +53,7 @@ class LifecycleOrchestrator{
  }catch(e){error=/^(AGENT_|LIFECYCLE_|INVALID_)/.test(e.message)?e.message:'AGENT_EXECUTION_FAILED';}
  await this.update(caseId,async(c,db)=>{const stored=c.agentWorkflow.tasks.find(t=>t.taskId===task.taskId);if(stored.status!=='RUNNING')throw Error('LIFECYCLE_AGENT_TASK_CONFLICT');
  const changed=step.kind!=='EXTRACTION'&&digest(inputFor(c))!==task.inputHash;
- stored.finishedAt=new Date(this.clock()).toISOString();stored.status=error?'FAILED':changed?'STALE':step.id==='clarification'?'WAITING_INFORMATION':c.extraction?.reviewRequired?'WAITING_HUMAN':'COMPLETED';stored.error=error||(changed?'INPUT_CHANGED_DURING_INFERENCE':null);if(outcome){stored.output=outcome.proposal;stored.execution={mode:outcome.mode,provider:outcome.provider||outcome.execution?.provider,model:outcome.model||outcome.execution?.model,runId:outcome.runId||null};}
+ stored.finishedAt=new Date(this.clock()).toISOString();stored.status=error?'FAILED':changed?'STALE':step.id==='clarification'?'WAITING_INFORMATION':step.id==='human-review-brief'||c.extraction?.reviewRequired?'WAITING_HUMAN':'COMPLETED';stored.error=error||(changed?'INPUT_CHANGED_DURING_INFERENCE':null);if(outcome){stored.output=outcome.proposal;stored.execution={mode:outcome.mode,provider:outcome.provider||outcome.execution?.provider,model:outcome.model||outcome.execution?.model,runId:outcome.runId||null};}
  model.event(c,'Agent '+stored.status.toLowerCase(),step.agent+': '+(stored.error||stored.output?.summary||''),actor,{taskId:task.taskId});await this.ledger._event(db,caseId,'LIFECYCLE_AGENT_FINISHED',actor,caseId+':AGENT:'+task.taskId+':END',{taskId:task.taskId,status:stored.status,error:stored.error});return c;
  });return this.service.get(caseId);
  }
