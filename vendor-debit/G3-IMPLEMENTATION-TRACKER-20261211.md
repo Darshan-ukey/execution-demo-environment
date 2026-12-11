@@ -8,15 +8,15 @@ Authority: FINAL-ACCEPTANCE-GATES-20261211.md and CAPABILITY-REGISTER-20261210.m
 | G3-03 | Case creation and human decision triggers | Implemented | 99284293 | Pending |
 | G3-04 | Gmail intake and reply trigger | Implemented | 60127bdf | Pending |
 | G3-05 | Bounded recovery sweep | Implemented | b748205a | Pending |
-| G3-06 | Scheduler authentication | Implemented | d4f992ef | Pending |
+| G3-06 | Scheduler authentication | Implemented | d4f992ef | CI 4/4 security tests; hosted unauthorized 401 |
 | G3-07 | Expired claim recovery and stale reevaluation | Implemented | c7ede65e | Pending |
 | G3-08 | Coordinator tests | 15 written | 98bc977f | PASS 15/15; run 48766267072 |
 | G3-09 | Scheduler activation and preview config | Partial: branch-only autonomy flag enabled | Vercel MjM4JHwvTadKNdYV | Recurring trigger pending |
 | G3-10 | Workbench automatic progression status | Implemented | 4428123c | CI PASS; browser pending |
 | G3-11 | API/Gmail integration and authorization tests | Partial | 6c847ff0 | Four scheduler security tests PASS; hosted pending |
 | G3-12 | Full regression including PostgreSQL tests | Implemented | b64d6901 | PASS 454/454; run 48785734696 |
-| G3-13 | Hosted autonomous lifecycle acceptance | Pending | — | Pending |
-| G3-14 | Master reconciliation and owner acceptance | Pending | — | Pending |
+| G3-13 | Hosted autonomous lifecycle acceptance | Partial | fe5ca242 | READY; live schema query 200; unauthorized scheduler 401; positive execution pending |
+| G3-14 | Master reconciliation and owner acceptance | Partial | this revision | Tracker reconciled; owner acceptance pending |
 
 ## Open engineering review
 - Verify provider duration against function budget; sweep must not exceed host timeout.
@@ -26,3 +26,6 @@ Authority: FINAL-ACCEPTANCE-GATES-20261211.md and CAPABILITY-REGISTER-20261210.m
 - Preview autonomy flag configured on lifecycle branch only; runtime readback pending. No production promotion.
 - Gmail reauthorization and provider quota remain external live acceptance dependencies.
 - CI run 48766267072: 15/15 coordinator tests and 450/450 full suite, zero skipped or failed, disposable PostgreSQL 17. Hosted acceptance remains open.
+
+## Hosted evidence — 11 Dec 2026
+Deployment dpl_9WEs5YRyiHY2vQBGNisYBvSbjAZ1, commit fe5ca242, READY. GET health=1&verify=1 returned 200 LIVE_SCHEMA_QUERY; unauthenticated autonomy-sweep returned 401 SCHEDULER_ACCESS_REQUIRED. CI 48785734696: 454/454, zero failures/skips. Connector cannot supply custom application authorization headers. No recurring scheduler or positive hosted execution certified. Production unchanged.
