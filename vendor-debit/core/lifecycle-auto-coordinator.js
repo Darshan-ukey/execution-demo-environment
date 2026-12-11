@@ -19,4 +19,17 @@ async function drain(service,caseId,{runner=new LifecycleOrchestrator(service),m
  }
  return c;
 }
-module.exports={drain};
+// Round-robin cursor is supplied by the durable scheduler; no automatic provider retries.
+async function sweep(service,{after='',limit=10,deadline=Date.now()+20000,clock=Date.now,run=drain}={}){
+ const {cases}=await service.list();
+ const ordered=cases.filter(c=>c.stage<4&&!c.paused&&c.control!=='HUMAN').sort((a,b)=>a.id.localeCompare(b.id));
+ const rotated=[...ordered.filter(c=>c.id>after),...ordered.filter(c=>c.id<=after)];
+ let cursor=after,processed=0;const failures=[];
+ for(const c of rotated.slice(0,limit)){
+  if(clock()>=deadline)break;
+  try{await run(service,c.id,{maxSteps:1,deadline,clock});}catch(e){failures.push({caseId:c.id,reason:'AUTONOMY_SLICE_FAILED'});}
+  cursor=c.id;processed++;
+ }
+ return {cursor,processed,failures};
+}
+module.exports={drain,sweep};
