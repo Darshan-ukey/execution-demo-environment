@@ -1,0 +1,22 @@
+name: G3 regression
+on:
+  push:
+    branches: [docs/ingram-lifecycle-demo-20261210]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false @electric-sql/pglite
+      - run: node --test vendor-debit/tests/lifecycle-auto-coordinator.test.js
+      - run: npm test
+        env:
+          VD_PGLITE_MODULE: '@electric-sql/pglite'
