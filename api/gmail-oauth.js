@@ -54,7 +54,7 @@ function createHandler({env=process.env,service=gmail}={}){
   if(!operator&&req.method==="POST"&&!sameOrigin(req,env))return res.status(403).json({error:"SAME_ORIGIN_REQUIRED"});
   try{
    if(route==="status"&&req.method==="GET"){
-    const data=await service.status(env);
+    const data=await service.status(env);if(req.query?.verify==="true"&&viewer)return res.status(200).json({...data,...await service.checkConnection(env)});
     if(!viewer)return res.status(200).json({connected:data.mailboxes.some(x=>x.mailbox===mailboxSession),mailbox:mailboxSession});
     return res.status(200).json(data);
    }
@@ -230,3 +230,4 @@ function createHandler({env=process.env,service=gmail}={}){
  };
 }
 module.exports=createHandler();module.exports.createHandler=createHandler;
+

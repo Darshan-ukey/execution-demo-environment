@@ -59,3 +59,9 @@ Updated native checkpoint: **424 tests, 422 pass, two skips, zero failures**. Sc
 The existing designated receiving inbox is connected in the original workspace, but its OAuth grant was absent from the isolated preview workspace. A server-only connection-workspace setting now explicitly reuses that same mailbox grant; case, outbox and agent records remain isolated. Access still requires the configured allowed mailbox. Simple PM/GTM-mode inbox queries are constrained to the one permitted sender. No consent grant or refresh token is copied into source.
 
 The free router failed the first proposal check (provider/schema error, not successful inference). The explicit free demo configuration now uses the current OpenRouter public model catalog's structured-output-capable `liquid/lfm-3-1.7b:free` primary and `google/gemma-4-26b-a4b-it:free` fallback. Separate specialist prompts/tasks are retained; no paid fallback. Bounded provider timeout/schema diagnostics identify failure without exposing raw content. Latest unit checkpoint before deployment: 425 tests, 423 pass, 2 skips, zero failures.
+
+## Current external limit
+
+On ready preview `b4340d079d471e76ce0876402a9f8f9d7dd7b26a`, the scoped existing inbox connection is visible. The explicit free-model attempt returned HTTP429 (OpenRouter / free Gemma fallback), following the paid-model HTTP402 and router failure. These are recorded as failed tasks, never agent execution success. No further automatic quota retries, paid purchases or real vendor financial messages were attempted. Usable provider quota/credits or an alternative valid API key remains external; the completed prepared-demo lifecycle and deployed financial rehearsal remain independently reviewable.
+
+Mailbox status now offers an authenticated, read-only profile verification: refresh existing grant and check permitted inbox identity without reading message bodies or sending mail. Outbound delivery remains separately unverified.

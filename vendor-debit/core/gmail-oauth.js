@@ -89,6 +89,7 @@ async function status(env=process.env){
  const q=await db(env).query("SELECT mailbox,connected_at,updated_at FROM vd_gmail_connections WHERE workspace_id=$1 ORDER BY connected_at DESC LIMIT 10",[connectionWorkspace(env)]);
  return {connected:q.rows.length>0,mailboxes:q.rows,tokenValuesExposed:false};
 }
+async function checkConnection(env=process.env,fetcher=fetch){if(!validAllowed(env))throw Error('GMAIL_ALLOWED_MAILBOX_NOT_CONFIGURED');const token=await access(env.GMAIL_ALLOWED_MAILBOX,env,fetcher),profile=await gmailGet('profile',token,fetcher);if(profile.emailAddress?.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error('GMAIL_PROFILE_MISMATCH');return {readVerified:true,mailbox:env.GMAIL_ALLOWED_MAILBOX.toLowerCase(),outboundVerified:false};}
 function mailRaw({to,subject,body}){
  if(!/^\S+@\S+\.\S+$/.test(to)||/[\r\n]/.test(to)||to.length>254)throw Error("INVALID_RECIPIENT");
  if(!subject||subject.length>300||/[\r\n]/.test(subject)||!body||body.length>12000)throw Error("INVALID_OUTBOUND_CONTENT");
@@ -267,5 +268,5 @@ async function listOutbox(mailbox,env=process.env){
  return {drafts:q.rows,mailbox:mailbox.toLowerCase(),limited:30};
 }
 
-module.exports={connectionWorkspace,readPdf,SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply,withTransaction};
+module.exports={checkConnection,connectionWorkspace,readPdf,SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply,withTransaction};
 
