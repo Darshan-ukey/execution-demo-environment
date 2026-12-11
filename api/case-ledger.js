@@ -34,6 +34,19 @@ function createHandler({env=process.env,storeFactory=database}={}){
     return res.status(503).json({available:false,persistence:"POSTGRES",verified:false,error:"DATABASE_HEALTH_FAILED"});
    }
   }
+  // Scheduler uses its own secret and cannot invoke human/finance operations.
+  if(req.method==="GET"&&req.query?.view==="autonomy-sweep"){
+   if(!env.CRON_SECRET||!tokenEquals(req.headers?.authorization,"Bearer "+env.CRON_SECRET))return res.status(401).json({error:"SCHEDULER_ACCESS_REQUIRED"});
+   if(env.VD_LIFECYCLE_AUTONOMY!=="true"||env.AI_ENABLED!=="true")return res.status(200).json({status:"DISABLED"});
+   try{
+    const store=storeFactory(env);
+    const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
+    // Time-derived rotation avoids always starting at the first case after a restart.
+    const {cases}=await service.list();const ids=cases.map(c=>c.id).sort();
+    const after=ids.length?ids[Math.floor(Date.now()/60000)%ids.length]:"";
+    return res.status(200).json(await require("../vendor-debit/core/lifecycle-auto-coordinator").sweep(service,{after,limit:4}));
+   }catch{return res.status(503).json({error:"AUTONOMY_SWEEP_FAILED"});}
+  }
   const principal=access.principal(req,env);
   if(!principal)return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
   const allowed=operation=>access.permitted(principal,operation);
