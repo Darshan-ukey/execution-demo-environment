@@ -1,0 +1,28 @@
+# G3 implementation tracker — 2026-12-11
+Authority: FINAL-ACCEPTANCE-GATES-20261211.md and CAPABILITY-REGISTER-20261210.md. This tracker supplements, not replaces, the master. Status: EXECUTING. Implemented means committed source, not runtime acceptance.
+
+| ID | Planned deliverable | Implementation | Evidence commit | Verification |
+|---|---|---|---|---|
+| G3-01 | Bounded specialist coordinator | Implemented | 36b4a104 | Pending |
+| G3-02 | Financial transition guard | Implemented | a855f127 | Pending |
+| G3-03 | Case creation and human decision triggers | Implemented | 99284293 | Pending |
+| G3-04 | Gmail intake and reply trigger | Implemented | 60127bdf | Pending |
+| G3-05 | Bounded recovery sweep | Implemented | b748205a | Pending |
+| G3-06 | Scheduler authentication | Implemented | d4f992ef | Pending |
+| G3-07 | Expired claim recovery and stale reevaluation | Implemented | c7ede65e | Pending |
+| G3-08 | Coordinator tests | 15 written | 98bc977f | Not run |
+| G3-09 | Scheduler activation and preview config | Pending | — | Pending |
+| G3-10 | Workbench automatic progression status | Pending | — | Pending |
+| G3-11 | API/Gmail integration and authorization tests | Pending | — | Pending |
+| G3-12 | Full regression including PostgreSQL tests | Pending | — | Pending |
+| G3-13 | Hosted autonomous lifecycle acceptance | Pending | — | Pending |
+| G3-14 | Master reconciliation and owner acceptance | Pending | — | Pending |
+
+## Open engineering review
+- Verify provider duration against function budget; sweep must not exceed host timeout.
+- Verify expired claim recovery against actual database concurrency, not only mock runner.
+- Verify stale task reevaluation, extraction/human handoff, financial gate and retry limits.
+- Scheduler endpoint exists but no active schedule or configured secret is verified.
+- Preview flag remains unverified; no production promotion.
+- Gmail reauthorization and provider quota remain external live acceptance dependencies.
+- No fresh test execution evidence yet. Do not mark G3 passed until evidence is recorded.
