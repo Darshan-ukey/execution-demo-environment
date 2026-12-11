@@ -10,11 +10,11 @@ Authority: FINAL-ACCEPTANCE-GATES-20261211.md and CAPABILITY-REGISTER-20261210.m
 | G3-05 | Bounded recovery sweep | Implemented | b748205a | Pending |
 | G3-06 | Scheduler authentication | Implemented | d4f992ef | Pending |
 | G3-07 | Expired claim recovery and stale reevaluation | Implemented | c7ede65e | Pending |
-| G3-08 | Coordinator tests | 15 written | 98bc977f | Not run |
+| G3-08 | Coordinator tests | 15 written | 98bc977f | PASS 15/15; run 48766267072 |
 | G3-09 | Scheduler activation and preview config | Pending | — | Pending |
 | G3-10 | Workbench automatic progression status | Pending | — | Pending |
 | G3-11 | API/Gmail integration and authorization tests | Pending | — | Pending |
-| G3-12 | Full regression including PostgreSQL tests | Pending | — | Pending |
+| G3-12 | Full regression including PostgreSQL tests | Implemented | b64d6901 | PASS 450/450; run 48766267072 |
 | G3-13 | Hosted autonomous lifecycle acceptance | Pending | — | Pending |
 | G3-14 | Master reconciliation and owner acceptance | Pending | — | Pending |
 
@@ -25,4 +25,4 @@ Authority: FINAL-ACCEPTANCE-GATES-20261211.md and CAPABILITY-REGISTER-20261210.m
 - Scheduler endpoint exists but no active schedule or configured secret is verified.
 - Preview flag remains unverified; no production promotion.
 - Gmail reauthorization and provider quota remain external live acceptance dependencies.
-- No fresh test execution evidence yet. Do not mark G3 passed until evidence is recorded.
+- CI run 48766267072: 15/15 coordinator tests and 450/450 full suite, zero skipped or failed, disposable PostgreSQL 17. Hosted acceptance remains open.
