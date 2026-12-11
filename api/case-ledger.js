@@ -83,10 +83,15 @@ function createHandler({env=process.env,storeFactory=database}={}){
     const needed=body.type==="LIFECYCLE_CREATE"?"ingest":(body.type==="LIFECYCLE_EXTRACT"||body.type==="LIFECYCLE_CLARIFY_SEND"||body.type==="LIFECYCLE_AGENT_NEXT")?"agent":"task";
     if(!allowed(needed))return denied();
     const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
+    const continueEligible=async result=>{
+     if(env.VD_LIFECYCLE_AUTONOMY!=="true"||env.AI_ENABLED!=="true"||!result?.id)return result;
+     try{return await require("../vendor-debit/core/lifecycle-auto-coordinator").drain(service,result.id,{maxSteps:1});}
+     catch{return result;} // committed business event remains authoritative; recovery can resume
+    };
     if(body.type==="LIFECYCLE_AGENT_NEXT")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-orchestrator").LifecycleOrchestrator)(service).next({caseId:body.caseId,expectedVersion:body.expectedVersion,retry:body.retry===true},principal.actor));
-    if(body.type==="LIFECYCLE_CREATE")return res.status(200).json(await service.create({fixtureId:body.fixtureId,caseId:body.caseId},principal.actor));
+    if(body.type==="LIFECYCLE_CREATE")return res.status(200).json(await continueEligible(await service.create({fixtureId:body.fixtureId,caseId:body.caseId},principal.actor)));
     if(body.type==="LIFECYCLE_CLARIFY_SEND")return res.status(200).json(await service.sendClarification(String(body.caseId||""),principal.actor));
-    if(body.type==="LIFECYCLE_EXTRACT")return res.status(200).json(await service.extractSource({caseId:body.caseId,messageId:body.messageId},principal.actor));
+    if(body.type==="LIFECYCLE_EXTRACT")return res.status(200).json(await continueEligible(await service.extractSource({caseId:body.caseId,messageId:body.messageId},principal.actor)));
     const action=body.action||{},current=await service.get(String(body.caseId||""));
     const financial=["ADJUST","AP_ACK"].includes(action.type)||(action.type==="SUBMIT"&&[1,3].includes(current?.stage));
     if(financial){
@@ -94,7 +99,7 @@ function createHandler({env=process.env,storeFactory=database}={}){
      if(!env.VD_FINANCE_REVIEWER_TOKEN||env.VD_FINANCE_REVIEWER_TOKEN===env.DEMO_OPERATOR_TOKEN||access.ROLES.some(role=>env[access.ENV_NAMES[role]]===env.VD_FINANCE_REVIEWER_TOKEN))return res.status(503).json({error:"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED"});
      if(!tokenEquals(req.headers?.["x-demo-finance-token"],env.VD_FINANCE_REVIEWER_TOKEN))return res.status(403).json({error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
     }
-    return res.status(200).json(await service.act({caseId:body.caseId,expectedVersion:body.expectedVersion,key:body.key,action},financial?(env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"):principal.actor));
+    return res.status(200).json(await continueEligible(await service.act({caseId:body.caseId,expectedVersion:body.expectedVersion,key:body.key,action},financial?(env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"):principal.actor)));
    }
    if(body.type==="AUTHORIZE_POSTING"){
     if(!allowed("posting"))return denied();
