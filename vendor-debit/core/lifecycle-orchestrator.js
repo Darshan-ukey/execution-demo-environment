@@ -29,7 +29,7 @@ function validateResult(result){
 class LifecycleOrchestrator{
  constructor(service,{invoke=require('../../api/agents').invoke,clock=()=>Date.now()}={}){this.service=service;this.ledger=service.ledger;this.env=service.env;this.invoke=invoke;this.clock=clock;}
  async update(caseId,fn){return this.ledger._tx(async db=>{const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.service.workspace,caseId]);const state=r.rows[0]?.state;if(!state?.lifecycle)throw Error('LIFECYCLE_CASE_NOT_FOUND');const c=model.upgradeFo(state.lifecycle);const result=await fn(c,db);if(result?.unchanged)return result.value;c.version++;await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.service.workspace,caseId,JSON.stringify(state)]);return result;});}
- async next({caseId,expectedVersion,retry=false,allowAutoAdvance=true,automated=false},actor){
+ async next({caseId,expectedVersion,retry=false,allowAutoAdvance=true,automated=false,autoStageZeroOnly=false},actor){
  if(this.env.AI_ENABLED!=='true')throw Error('LIFECYCLE_AI_DISABLED');
  const claimed=await this.update(caseId,async(c,db)=>{
  if(c.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
@@ -46,7 +46,7 @@ class LifecycleOrchestrator{
  const task={taskId:crypto.randomUUID(),stepId:step.id,agentId:step.agent,kind:step.kind,stage:c.stage,inputHash,inputVersion:c.version,ruleVersion:'DEMO-v1',contractVersion:'lifecycle-handoff-1',status:'RUNNING',attempt:prior.length+1,startedAt:new Date(this.clock()).toISOString(),input:{...input,upstream:tasks.filter(t=>t.status==='COMPLETED').slice(-5).map(t=>({taskId:t.taskId,agentId:t.agentId,output:t.output}))},predecessorTaskId:tasks.filter(t=>t.status==='COMPLETED').at(-1)?.taskId||null};
  tasks.push(task);await this.ledger._event(db,caseId,'LIFECYCLE_AGENT_STARTED',actor,caseId+':AGENT:'+task.taskId+':START',{taskId:task.taskId,agent:step.agent,inputHash});return {task,step};
  });
- if(claimed.done){const c=claimed.case;if(allowAutoAdvance&&c.stage<4&&c.mode==='Touchless'&&this.env.VD_LIFECYCLE_AUTO_POLICY==='DEMO-AUTO-001'&&!model.blockers(c).length&&!c.extraction?.reviewRequired)return this.service.act({caseId,expectedVersion:c.version,key:'agent-route-'+c.stage+'-'+digest(inputFor(c)).slice(0,40),action:{type:'RUN_NEXT'}},actor,{automated});return c;}
+ if(claimed.done){const c=claimed.case;if(allowAutoAdvance&&(!autoStageZeroOnly||c.stage===0)&&c.stage<4&&c.mode==='Touchless'&&this.env.VD_LIFECYCLE_AUTO_POLICY==='DEMO-AUTO-001'&&!model.blockers(c).length&&!c.extraction?.reviewRequired)return this.service.act({caseId,expectedVersion:c.version,key:'agent-route-'+c.stage+'-'+digest(inputFor(c)).slice(0,40),action:{type:'RUN_NEXT'}},actor,{automated});return c;}
  const {task,step}=claimed;let outcome,error;
  try{
  if(step.kind==='EXTRACTION'){const current=await this.service.get(caseId);if(!current.sourceEmail?.messageId)throw Error('LIFECYCLE_SOURCE_NOT_FOUND');const extracted=await this.service.extractSource({caseId,messageId:current.sourceEmail.messageId},actor);outcome={mode:'LIVE_MODEL',execution:extracted.extraction.execution,proposal:{summary:'Typed source extraction completed; field checks retained.',findings:Object.entries(extracted.extraction.fields).map(([k,f])=>k+': '+f.status),nextActions:extracted.extraction.reviewRequired?['Request source correction or human confidence review.']:['Continue program validation.']}};}
