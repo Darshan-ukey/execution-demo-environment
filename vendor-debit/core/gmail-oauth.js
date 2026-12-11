@@ -212,15 +212,16 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
   // Retain sender identity in case-event provenance; require evidence/HITL downstream.
   const match=body.match(/(?:^|\n)\s*(?:vendor|supplier)\s*:\s*([^\r\n]{2,120})/i);
   const declared=match?match[1].trim().replace(/[<>]/g,"").slice(0,120):"";
-  const registryVendor=require("./lifecycle-gmail").registeredVendor(from,env);
+  const subject=String(h.subject||"Vendor correspondence").slice(0,300);
+  const registryVendor=require("./lifecycle-gmail").registeredVendor(from,env,body+"\n"+subject);
   const vendor=registryVendor||declared||from.slice(0,120);
   const vendorSource=registryVendor?"SCOPED_CONTACT_REGISTRY":declared?"UNVERIFIED_BODY_DECLARATION":"SENDER_ADDRESS";
-  const subject=String(h.subject||"Vendor correspondence").slice(0,300);
   if(!body){results.push({messageId:m.id,status:"SKIPPED_NO_PLAIN_TEXT"});continue;}
   const evidence=await attachments(m.payload,m.id,token,fetcher);
   const refs=references(subject,body+"\n"+evidence.referenceText);
   const businessSignal=/\b(?:DEBIT|CLAIM|DISPUTE|SHORTAGE|INVOICE|PURCHASE ORDER|PRICING|PRICE PROTECTION|IMEI|SERIAL|RMA|VENDOR RETURN|RECONCILIATION|REBATE|PROMOTION|QUANTITY MISMATCH)\b/i.test(subject+" "+body+" "+evidence.referenceText);
-  if(!Object.keys(refs).length&&!businessSignal){
+  const lifecycleSignal=env.VD_LIFECYCLE_ENABLED==="true"&&require("./lifecycle-gmail").matchFixture(subject+"\n"+body).length===1;
+  if(!Object.keys(refs).length&&!businessSignal&&!lifecycleSignal){
    // A short vendor reply such as "Accepted, thanks" may contain no claim vocabulary,
    // yet belong to a previously indexed debit thread. Never discard that follow-up.
    const known=m.threadId?await store.pool.query(
@@ -234,7 +235,7 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
   const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),vendorSource,senderAddress:from.slice(0,254),refs,attachments:evidence.metadata};
   try{const result=await store.ingestMessage(raw);
    if(env.VD_LIFECYCLE_ENABLED==="true"){
-    try{result.lifecycle=await require("./lifecycle-gmail").processMessage(store,{...result,body:raw.body},env);}catch(e){result.lifecycle={status:"PROCESSING_HELD",reason:/^(LIFECYCLE_|INVALID_EXTRACTION_)/.test(e.message||"")?e.message:"LIFECYCLE_PROCESSING_UNCONFIRMED"};}
+    try{result.lifecycle=await require("./lifecycle-gmail").processMessage(store,{...result,body:raw.body,subject:raw.subject},env);}catch(e){result.lifecycle={status:"PROCESSING_HELD",reason:/^(LIFECYCLE_|INVALID_EXTRACTION_)/.test(e.message||"")?e.message:"LIFECYCLE_PROCESSING_UNCONFIRMED"};}
    }
    results.push(result);
   }catch(error){
@@ -247,6 +248,15 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
  return {processed:results.length,results,nextPageToken:page.nextPageToken||null,mailbox,mode:env.VD_LIFECYCLE_ENABLED==="true"?"INBOUND_WITH_LIFECYCLE":"INBOUND_ONLY",sent:results.filter(r=>r.lifecycle?.sentNow).length};
 }
 
+async function readPdf({mailbox,messageId,attachmentId},env=process.env,{fetcher=fetch,tokenProvider=access}={}){
+ if(!validAllowed(env)||mailbox?.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error('MAILBOX_NOT_ALLOWED');
+ if(typeof messageId!=='string'||!/^[-_a-zA-Z0-9]{1,250}$/.test(messageId)||typeof attachmentId!=='string'||!/^[-_a-zA-Z0-9]{1,250}$/.test(attachmentId))throw Error('INVALID_ATTACHMENT_REFERENCE');
+ const token=await tokenProvider(mailbox,env,fetcher),message=await gmailGet('messages/'+encodeURIComponent(messageId)+'?format=full',token,fetcher);let part;const visit=p=>{if(p?.filename&&hash(messageId+':'+String(p.body?.attachmentId||p.filename)).slice(0,32)===attachmentId)part=p;for(const child of p?.parts||[])visit(child);};visit(message.payload);
+ if(!part||part.mimeType!=='application/pdf'||!/\.pdf$/i.test(part.filename)||!(part.body?.size>0)||part.body.size>1000000)throw Error('LIFECYCLE_PDF_NOT_FOUND');
+ const data=part.body.data||(await gmailGet('messages/'+encodeURIComponent(messageId)+'/attachments/'+encodeURIComponent(part.body.attachmentId),token,fetcher)).data;const bytes=Buffer.from(data||'','base64url');
+ if(bytes.length>1000000||bytes.subarray(0,5).toString()!=='%PDF-')throw Error('LIFECYCLE_INVALID_PDF');return {name:part.filename.slice(0,160),mime:'application/pdf',data:bytes.toString('base64')};
+}
+
 async function listOutbox(mailbox,env=process.env){
  if(!validAllowed(env)||mailbox?.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error("MAILBOX_NOT_ALLOWED");
  const w=env.VD_WORKSPACE_ID||"demo";
@@ -254,5 +264,5 @@ async function listOutbox(mailbox,env=process.env){
  return {drafts:q.rows,mailbox:mailbox.toLowerCase(),limited:30};
 }
 
-module.exports={SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply,withTransaction};
+module.exports={readPdf,SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply,withTransaction};
 

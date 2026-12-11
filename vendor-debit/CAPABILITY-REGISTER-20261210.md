@@ -113,3 +113,6 @@ See [CONNECTED-LIFECYCLE-20261210.md](CONNECTED-LIFECYCLE-20261210.md) for exact
 
 ### Specialist execution checkpoint — 10 December
 Durable request-driven specialist orchestration, JSON task traces, input revision protection, bounded explicit retries and shared/per-agent model configuration are implemented and locally tested. This supersedes the earlier handoff gap for the lifecycle preview. Continuous scheduling and a drag-and-drop designer remain deferred. Successful live inference and outbound mailbox rehearsal remain unverified; do not mark those complete. See MULTI-AGENT-WORKFLOW-20261210.md.
+
+### 11 December workbench correction
+Owner simplified intake to one PM/GTM sender + loading facts in email + supporting PDF. The earlier multi-source authority/forwarding requirements do not apply to this demo. Retain the same ten scenario families. Six reusable workbench views are separated; the FO-2 correction adds conditional typed fields, actual prepared/source line arrays, pricing/amendment/cap/date checks and a simulated load receipt. Targeted clarification/PDF/same-case reply flow passes an isolated PostgreSQL test with injected providers. Actual model/mailbox rehearsal and detailed BO/dispute/collection/reconciliation/AP gaps remain open. See WORKBENCH-FIX-REGISTER-20261211.md.

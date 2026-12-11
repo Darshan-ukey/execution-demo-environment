@@ -15,3 +15,7 @@ test("malicious file type is never fetched or treated as parsed evidence",async(
  assert.equal(result.metadata[0].status,"UNSUPPORTED");
  assert.equal(result.metadata[0].hash,null);
 });
+
+test('PDF viewer fetches only a case-authorized Gmail part and never claims vendor authorization',async()=>{const messageId='gmail-pdf-1',filename='vendor-approval.pdf',partId='part-1',id=crypto.createHash('sha256').update(messageId+':'+partId).digest('hex').slice(0,32),data=Buffer.from('%PDF-1.4\nDemo approval evidence\n%%EOF');let calls=0;
+ const result=await gmail.readPdf({mailbox:'inbox@example.test',messageId,attachmentId:id},{GMAIL_ALLOWED_MAILBOX:'inbox@example.test'},{tokenProvider:async()=> 'test-only',fetcher:async url=>{calls++;return {ok:true,json:async()=>url.includes('/attachments/')?{data:data.toString('base64url')}:{payload:{parts:[{filename,mimeType:'application/pdf',body:{size:data.length,attachmentId:partId}}]}}};}});assert.equal(result.mime,'application/pdf');assert.equal(Buffer.from(result.data,'base64').toString(),data.toString());assert.equal(calls,2);await assert.rejects(gmail.readPdf({mailbox:'other@example.test',messageId,attachmentId:id},{GMAIL_ALLOWED_MAILBOX:'inbox@example.test'}),/MAILBOX_NOT_ALLOWED/);
+});

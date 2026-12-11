@@ -74,3 +74,11 @@ See CONNECTED-LIFECYCLE-20261210.md. Prior statements that browser/server work w
 - [ ] Successful live provider run and real mailbox clarification rehearsal.
 - [ ] Continuous background workflow runner; visual workflow editing deferred.
 See MULTI-AGENT-WORKFLOW-20261210.md for precise scope and test receipts.
+
+### 11 December — shared workbench direction
+- [x] Separate reusable Front Office, Back Office, Disputes, Collection, Reconciliation and AP Posting views.
+- [x] Retain the ten scenario families; no per-scenario processing screens.
+- [x] First FO correction: explicit header/pricing fields and rule-based NA; net-to-extraction mapping; exact source locators; authorized/prepared line comparison and load receipt.
+- [x] Simplified single PM/GTM sender plus body details and supporting PDF; targeted clarification and same-case reply tested with injected providers.
+- [ ] Detailed downstream corrections, starting with Back Office, remain open in WORKBENCH-FIX-REGISTER-20261211.md.
+- [x] Final first-workbench receipt: 391 native tests, 389 pass, 2 skips, no failures; build and both lifecycle browser rehearsals pass.

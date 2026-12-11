@@ -1,16 +1,17 @@
 'use strict';
 /** Typed extraction is a proposal. Exact source spans and independent checks are mandatory. */
 const FIELD_SCHEMA=Object.freeze({
- pricingMode:{type:'string',required:true},validFrom:{type:'date',required:true},validTo:{type:'date',required:true},net:{type:'money',required:false},program:{type:'string',required:true},approval:{type:'string',required:true},vendor:{type:'string',required:true},country:{type:'string',required:true},currency:{type:'string',required:true},reseller:{type:'string',required:true},sku:{type:'string',required:true},approved:{type:'integer',required:true},base:{type:'money',required:true},rate:{type:'money',required:true},basis:{type:'money',required:false},percent:{type:'number',required:false},invoice:{type:'string',required:false},sold:{type:'integer',required:false}
+ requestType:{type:'string',required:false},programVersion:{type:'integer',required:false},companyCode:{type:'string',required:false},salesOrder:{type:'string',required:false},endCustomer:{type:'string',required:false},prior:{type:'integer',required:false},add:{type:'integer',required:false},pricingMode:{type:'string',required:true},validFrom:{type:'date',required:true},validTo:{type:'date',required:true},net:{type:'money',required:false},program:{type:'string',required:true},approval:{type:'string',required:true},vendor:{type:'string',required:true},country:{type:'string',required:true},currency:{type:'string',required:true},reseller:{type:'string',required:true},sku:{type:'string',required:true},approved:{type:'integer',required:true},base:{type:'money',required:true},rate:{type:'money',required:true},basis:{type:'money',required:false},percent:{type:'number',required:false},invoice:{type:'string',required:false},sold:{type:'integer',required:false}
 });
 function validateExtraction(raw,body,reference){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||!raw.fields||typeof raw.fields!=='object'||Array.isArray(raw.fields))throw Error('INVALID_EXTRACTION_SCHEMA');
  if(Object.keys(raw).some(k=>k!=='fields')||Object.keys(raw.fields).some(k=>!Object.hasOwn(FIELD_SCHEMA,k)))throw Error('INVALID_EXTRACTION_FIELD');
- reference={...reference,pricingMode:reference.pricingMode||require('./lifecycle-model').SCENARIOS.find(s=>s.id===reference.scenario)?.mode,validFrom:reference.validFrom||'2026-12-01',validTo:reference.validTo||'2026-12-31'};
+ const fo=require('./lifecycle-model').fo(reference);
+ reference={...reference,requestType:fo.requestType,programVersion:fo.version,companyCode:fo.companyCode,salesOrder:fo.salesOrder,endCustomer:fo.endCustomer,pricingMode:reference.pricingMode||require('./lifecycle-model').SCENARIOS.find(s=>s.id===reference.scenario)?.mode,validFrom:reference.validFrom||'2026-12-01',validTo:reference.validTo||'2026-12-31'};
  const fields={};
  for(const [key,def] of Object.entries(FIELD_SCHEMA)){
-  const applicable=key==='net'?reference.pricingMode==='NEW_COST':!['basis','percent'].includes(key)||!!reference.percent;
-  const required=def.required||(['basis','percent'].includes(key)&&reference.percent)||(key==='net'&&reference.pricingMode==='NEW_COST');
+  const applicable=['prior','add'].includes(key)?fo.requestType==='AMENDMENT':key==='endCustomer'?!!fo.endCustomer:key==='net'?reference.pricingMode==='NEW_COST':!['basis','percent'].includes(key)||!!reference.percent;
+  const required=(def.required&&!(key==='rate'&&['NEW_COST','PERCENT'].includes(reference.pricingMode)))||(reference.frontOffice?.contractVersion==='FO-2'&&['requestType','programVersion','companyCode','salesOrder'].includes(key))||(['prior','add'].includes(key)&&fo.requestType==='AMENDMENT')||(['basis','percent'].includes(key)&&reference.percent)||(key==='net'&&reference.pricingMode==='NEW_COST');
   if(!applicable){fields[key]={value:null,status:'NA',applicable:false,confidence:null,source:null};continue;}
   const item=raw.fields[key];
   if(!item||item.value===null){fields[key]={value:null,status:required?'MISSING':'UNKNOWN',applicable:true,confidence:null,source:null};continue;}
@@ -20,7 +21,7 @@ function validateExtraction(raw,body,reference){
   const value=item.value;
   if(['string','date'].includes(def.type)&&(typeof value!=='string'||!value.trim()||value.length>200))throw Error('INVALID_EXTRACTION_TYPE');
   if(!['string','date'].includes(def.type)&&(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1e9||(def.type==='integer'&&!Number.isSafeInteger(value))))throw Error('INVALID_EXTRACTION_TYPE');
-  if(def.type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))))throw Error('INVALID_EXTRACTION_DATE');
+  if(def.type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))throw Error('INVALID_EXTRACTION_DATE');
   if(def.type==='money'&&Math.abs(value*100-Math.round(value*100))>1e-6)throw Error('INVALID_MONEY_PRECISION');
   // A quote must substantiate the value, not merely be an unrelated line in the message.
   const grounded=def.type==='date'?(item.quote.includes(value)||Date.parse(item.quote)===Date.parse(value)):typeof value==='string'?item.quote.toLowerCase().includes(value.toLowerCase()):new RegExp('(^|[^0-9.])'+String(value).replace('.','\\.')+'(?:\\.0+)?([^0-9.]|$)').test(item.quote.replace(/,/g,''));
@@ -28,7 +29,9 @@ function validateExtraction(raw,body,reference){
   const matches=reference[key]!==undefined&&reference[key]===value;
   fields[key]={value,status:!matches?'FAIL':item.confidence<0.85?'REVIEW':'VALID',applicable:true,confidence:item.confidence,source:{quote:item.quote,start:body.indexOf(item.quote),end:body.indexOf(item.quote)+item.quote.length},expected:reference[key]??null};
  }
- return {schemaVersion:'lifecycle-fields-1',fields,complete:Object.values(fields).every(f=>!['MISSING','FAIL','REVIEW'].includes(f.status)),reviewRequired:Object.values(fields).some(f=>['MISSING','FAIL','REVIEW'].includes(f.status))};
+ if(['NEW_COST','PERCENT'].includes(reference.pricingMode)&&!['VALID','REVIEW','FAIL'].includes(fields.rate.status)){const keys=reference.pricingMode==='NEW_COST'?['base','net']:['base','basis','percent'];if(keys.every(k=>fields[k].status==='VALID')){const value=reference.pricingMode==='NEW_COST'?(Math.round(fields.base.value*100)-Math.round(fields.net.value*100))/100:(Math.round(fields.base.value*100)-Math.round(fields.basis.value*100*(1-fields.percent.value/100)))/100;fields.rate={value,status:value===reference.rate?'VALID':'FAIL',applicable:true,confidence:null,source:null,expected:reference.rate,derived:true,reason:'Calculated from '+keys.join(', ')};}}
+ if(fields.validFrom.value&&fields.validTo.value&&fields.validFrom.value>fields.validTo.value){fields.validTo.status='FAIL';fields.validTo.reason='End date precedes start date';}
+ return {schemaVersion:'lifecycle-fields-2',fields,complete:Object.values(fields).every(f=>!['MISSING','FAIL','REVIEW'].includes(f.status)),reviewRequired:Object.values(fields).some(f=>['MISSING','FAIL','REVIEW'].includes(f.status))};
 }
 async function extract({body,reference},{env=process.env,fetchImpl=fetch}={}){
  if(typeof body!=='string'||!body.trim()||body.length>24000)throw Error('INVALID_SOURCE_BODY');

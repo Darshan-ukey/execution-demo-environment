@@ -42,9 +42,12 @@ function createHandler({env=process.env,storeFactory=database}={}){
    const store=storeFactory(env),body=req.body||{},q=req.query||{};
    if(req.method==="GET"){
     if(!allowed("read"))return denied();
+    if(q.view==='lifecycle-pdf'){
+     const found=await store.pool.query('SELECT source_message_id,attachment_id FROM vd_gmail_attachments WHERE workspace_id=$1 AND case_id=$2 AND attachment_id=$3 AND mime_type=$4',[store.workspace,String(q.caseId||''),String(q.attachmentId||''),'application/pdf']);if(!found.rows.length)return res.status(404).json({error:'LIFECYCLE_PDF_NOT_FOUND'});const a=found.rows[0];return res.status(200).json(await require('../vendor-debit/core/gmail-oauth').readPdf({mailbox:env.GMAIL_ALLOWED_MAILBOX,messageId:a.source_message_id,attachmentId:a.attachment_id},env));
+    }
     if(q.view==="lifecycle"||q.view==="lifecycle-status"){
      const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
-     if(q.view==="lifecycle-status")return res.status(200).json({persistence:"POSTGRES",autoPolicy:env.VD_LIFECYCLE_AUTO_POLICY==="DEMO-AUTO-001",aiEnabled:env.AI_ENABLED==="true",providerConfigured:!!(env.OPENROUTER_API_KEY||env.GEMINI_API_KEY),financeConfigured:!!env.VD_FINANCE_REVIEWER_TOKEN});
+     if(q.view==="lifecycle-status")return res.status(200).json({persistence:"POSTGRES",autoPolicy:env.VD_LIFECYCLE_AUTO_POLICY==="DEMO-AUTO-001",aiEnabled:env.AI_ENABLED==="true",providerConfigured:!!(env.OPENROUTER_API_KEY||env.GEMINI_API_KEY),financeConfigured:!!env.VD_FINANCE_REVIEWER_TOKEN,intakeMode:env.VD_LIFECYCLE_INTAKE_MODE||"LEGACY_SCOPED_CONTACTS",pmGtmSenderConfigured:!!require("../vendor-debit/core/lifecycle-intake").requester(env),gmailOAuthConfigured:!!(env.GOOGLE_OAUTH_CLIENT_ID&&env.GOOGLE_OAUTH_CLIENT_SECRET),clarificationAutoEnabled:env.VD_LIFECYCLE_AUTO_EMAIL==="true"&&env.GMAIL_OUTBOUND_ENABLED==="true"});
      return res.status(200).json(q.caseId?await service.get(String(q.caseId)):await service.list());
     }
     if(q.view==="identity")return res.status(200).json({role:principal.role,actor:principal.actor,mode:principal.mode,namedIdentity:false,permissions:["read","ingest","replay","task","agent","feedback","posting"].filter(allowed)});

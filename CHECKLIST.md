@@ -404,3 +404,14 @@ Do not touch Atlas main. Do not store credentials in Git. Do not claim mock test
 - [ ] Verify actual provider inference and scoped Gmail clarification (not yet demonstrated).
 - [ ] Background scheduling and visual workflow editor (later scope).
 Details: vendor-debit/MULTI-AGENT-WORKFLOW-20261210.md.
+
+### Owner direction and first workbench correction — 11 December 2026
+- [x] Retain LC-S01–LC-S10; use one shared screen per operational workbench.
+- [x] Simplify intake to one PM/GTM sender, loading facts in email, supporting PDF.
+- [x] Correct FO fields/applicability/source mapping, pricing and amendment guards.
+- [x] Add actual source/prepared line comparison and simulated load receipt.
+- [x] Test targeted clarification and same-case reply using injected providers + PostgreSQL.
+- [x] Separate Disputes/Collection and Reconciliation/AP navigation/forms.
+- [ ] Verify configured sending/receiving addresses and actual provider/mailbox rehearsal.
+- [ ] Next: Back Office detailed gap fixes, then Disputes, Collection, Reconciliation and AP Posting.
+See vendor-debit/WORKBENCH-FIX-REGISTER-20261211.md. Downstream screen separation does not close their detailed audit gaps.

@@ -13,7 +13,7 @@ const WORKFLOW=Object.freeze([
 function inputFor(c){return {contractVersion:'lifecycle-handoff-1',caseId:c.id,stage:c.stage,ruleVersion:'DEMO-v1',fixtureId:c.fixtureId||c.id,source:c.sourceEmail||{kind:'PREPARED_FIXTURE',reference:c.program},extraction:c.extraction||null,terms:{program:c.program,approval:c.approval,vendor:c.vendor,country:c.country,currency:c.currency,approved:c.approved,sold:c.sold,rate:c.rate},calculation:model.totals(c),checks:model.blockers(c),edits:c.edits||{},repaired:!!c.repaired,duplicateResolved:!!c.duplicateResolved,reviewed:c.reviewed,paused:!!c.paused,control:c.control||null,creditReceived:!!c.creditReceived,adjusted:!!c.adjusted,posted:!!c.posted,delivery:!!c.delivery};}
 function plan(c){
  if(c.stage===4)return [];
- if(c.stage===0&&c.requiresExtraction&&!c.extraction)return [{id:'source-extraction',agent:'intake',kind:'EXTRACTION',stage:0}];
+ if(c.stage===0&&c.requiresExtraction&&(!c.extraction||c.extraction.schemaVersion!=='lifecycle-fields-2'))return [{id:'source-extraction',agent:'intake',kind:'EXTRACTION',stage:0}];
  const blocked=model.blockers(c);
  if(c.stage===0&&(c.extraction?.reviewRequired||blocked.length))return [{id:'clarification',agent:'communication',kind:'PROPOSAL',stage:0,objective:'Prepare an unsent request limited to unresolved fields. Do not imply that low-confidence facts are missing or promise settlement.'}];
  return WORKFLOW.filter(s=>s.stage===c.stage).map(s=>({...s,kind:'PROPOSAL'}));
@@ -25,7 +25,7 @@ function validateResult(result){
 }
 class LifecycleOrchestrator{
  constructor(service,{invoke=require('../../api/agents').invoke,clock=()=>Date.now()}={}){this.service=service;this.ledger=service.ledger;this.env=service.env;this.invoke=invoke;this.clock=clock;}
- async update(caseId,fn){return this.ledger._tx(async db=>{const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.service.workspace,caseId]);const state=r.rows[0]?.state;if(!state?.lifecycle)throw Error('LIFECYCLE_CASE_NOT_FOUND');const c=state.lifecycle;const result=await fn(c,db);if(result?.unchanged)return result.value;c.version++;await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.service.workspace,caseId,JSON.stringify(state)]);return result;});}
+ async update(caseId,fn){return this.ledger._tx(async db=>{const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.service.workspace,caseId]);const state=r.rows[0]?.state;if(!state?.lifecycle)throw Error('LIFECYCLE_CASE_NOT_FOUND');const c=model.upgradeFo(state.lifecycle);const result=await fn(c,db);if(result?.unchanged)return result.value;c.version++;await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.service.workspace,caseId,JSON.stringify(state)]);return result;});}
  async next({caseId,expectedVersion,retry=false},actor){
  if(this.env.AI_ENABLED!=='true')throw Error('LIFECYCLE_AI_DISABLED');
  const claimed=await this.update(caseId,async(c,db)=>{

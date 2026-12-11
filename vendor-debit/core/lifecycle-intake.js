@@ -1,0 +1,8 @@
+'use strict';
+/** Demo intake: one configured PM/GTM mailbox supplies body facts and supporting PDF. */
+function simple(env){return env.VD_LIFECYCLE_INTAKE_MODE==='PM_GTM_MAIL';}
+function requester(env){if(env.VD_LIFECYCLE_PM_GTM_SENDER)return String(env.VD_LIFECYCLE_PM_GTM_SENDER).trim().toLowerCase();let rows=[];try{rows=JSON.parse(env.VD_LIFECYCLE_CONTACTS_JSON||'[]');}catch{}const senders=[...new Set((Array.isArray(rows)?rows:[]).map(x=>x.email?.trim().toLowerCase()).filter(Boolean))];return senders.length===1?senders[0]:null;}
+function authorized(sender,c,env){if(simple(env))return !!requester(env)&&requester(env)===String(sender||'').toLowerCase();let rows=[];try{rows=JSON.parse(env.VD_LIFECYCLE_CONTACTS_JSON||'[]');}catch{}return Array.isArray(rows)&&rows.some(x=>x.email?.toLowerCase()===sender?.toLowerCase()&&x.vendorCode===c.vendorCode&&x.country===c.country&&x.role==='PROGRAM_MANAGER');}
+function clarification(c,result){const fields=Object.entries(result.fields).filter(([k,f])=>['MISSING','FAIL'].includes(f.status)).map(([k])=>k);if(simpleEvidenceMissing(c))fields.push('approvalPdf');return fields.length?{status:'PREPARED_NOT_SENT',recipient:c.sourceEmail.sender,subject:'Information required: '+c.program,body:'Please provide or correct the following loading information for '+c.program+': '+fields.join(', ')+'. Reply on this thread. Previously supplied details are retained; the program will remain on hold until the required information is complete.',fields}:null;}
+function simpleEvidenceMissing(c){return c.frontOffice?.intakeMode==='PM_GTM_MAIL'&&!c.frontOffice.approvalEvidence?.present;}
+module.exports={simple,requester,authorized,clarification,simpleEvidenceMissing};

@@ -464,3 +464,8 @@ Independent demo registers supply programs, authority, products/resellers, eligi
 All ten scenarios have input/follow-up emails, applicable field/check contracts, expected calculations, routing/decisions and resolution continuations. Demo lifecycle completeness never forces false closure of unresolved residuals.
 Canonical current delivery IDs LC-01–LC-37, scenarios LC-S01–10 and gates G-A–G-J are defined in the linked register/scenario/plan documents. Historical VD-01–51 retain their original evidence meanings.
 Priority: P0 lifecycle and agent execution first; P1 supervisor/deeper agent UX/benefits/polished exports if P0 passes; P2 generic builder, enterprise rollout and real commercial benefits.
+
+### 31.6 Owner clarification — 11 December 2026
+For this demo, one designated PM/GTM sender emails the designated receiving Gmail inbox. All loading facts are supplied in the email body; a supporting PDF represents the vendor's program approval. Do not require separate vendor-origin mail, multiple source roles/channels, forwarding-chain validation or PDF field extraction. Missing required details or supporting evidence trigger a targeted clarification; low-confidence facts go to human review. Source reply resumes the same case.
+
+Use six reusable workbench screens: Front Office, Back Office, Disputes, Collection, Reconciliation and AP Posting. The case/scenario determines applicable fields and actions on its workbench; do not create a separate processing UI per scenario. Retain LC-S01–LC-S10. Implement and accept gap corrections workbench by workbench in that order. Exact increment status is in WORKBENCH-FIX-REGISTER-20261211.md; navigation separation is not acceptance of unfinished downstream controls.

@@ -24,7 +24,7 @@ const {chromium}=require('playwright');
   let version=0;
   for(let stage=0;stage<4;stage++){
    if(stage===2){await page.getByRole('button',{name:'Receive vendor credit · simulated',exact:true}).click();await wait(stage,++version);}
-   if(stage===3){await page.getByRole('button',{name:'Receive AP acknowledgement · simulated',exact:true}).click();await wait(stage,++version);}
+   if(stage===3){await page.getByRole('button',{name:'Open AP Posting',exact:true}).click();await page.getByRole('button',{name:'Receive AP acknowledgement · simulated',exact:true}).click();await page.getByRole('button',{name:'Return to Reconciliation',exact:true}).click();await wait(stage,++version);}
    await page.getByRole('button',{name:'Validate applicable fields',exact:true}).click();await wait(stage,++version);
    await page.getByRole('button',{name:['Submit & load program','Approve & issue debit','Match & route to AP','Confirm clearing & close'][stage],exact:true}).click();await wait(stage+1,++version);
   }

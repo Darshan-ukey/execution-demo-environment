@@ -24,7 +24,7 @@ test('lifecycle PostgreSQL persistence, restart, replay, optimistic locking and 
   const realSourceCase=await service.create({fixtureId:'VD-021'},'QA actor');let invoked=false;
   const untrusted=new LifecycleStore(ledger,{extractor:async()=>{invoked=true;}});
   await assert.rejects(untrusted.extractSource({caseId:realSourceCase.id,messageId:'not-found'},'QA actor'),/SOURCE_NOT_FOUND/);assert.equal(invoked,false);
-  const facts={pricingMode:'NEW_COST',validFrom:'2026-12-01',validTo:'2026-12-31',program:realSourceCase.program,approval:realSourceCase.approval,vendor:realSourceCase.vendor,country:realSourceCase.country,currency:realSourceCase.currency,reseller:realSourceCase.reseller,sku:realSourceCase.sku,approved:realSourceCase.approved,base:realSourceCase.base,rate:realSourceCase.rate,net:92};
+  const facts=require('../core/lifecycle-model').foFacts(realSourceCase);
   const body=Object.entries(facts).map(([k,v])=>k+': '+v).join('\n');
   await pool.query("INSERT INTO vd_messages(workspace_id,source,message_id,case_id,content_hash,vendor_key,subject,body,summary) VALUES($1,'GMAIL',$2,$3,$4,$5,'Program request',$6,'Source request')",['qa_lifecycle','mail-001',realSourceCase.id,'a'.repeat(64),realSourceCase.vendor.toLowerCase(),body]);
   await ledger._tx(db=>ledger._event(db,realSourceCase.id,'EMAIL_INDEXED','INTAKE','SOURCE-MAIL-001',{messageId:'mail-001',senderAddress:'pm@aster.example.test'}));
