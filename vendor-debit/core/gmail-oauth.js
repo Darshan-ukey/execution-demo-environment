@@ -16,7 +16,7 @@ const hash=x=>crypto.createHash("sha256").update(x).digest("hex");
 const random=()=>crypto.randomBytes(32).toString("base64url");
 async function googleToken(params,cfg,fetcher=fetch){
  const r=await fetcher("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(params),signal:AbortSignal.timeout(12000)});
- if(!r.ok)throw Error("GOOGLE_TOKEN_EXCHANGE_FAILED");return r.json();
+ if(!r.ok){let code;try{code=(await r.json()).error;}catch{}if(code==="invalid_grant")throw Error("GMAIL_REAUTH_REQUIRED");if(code==="invalid_client")throw Error("GMAIL_CLIENT_CREDENTIALS_REJECTED");throw Error("GOOGLE_TOKEN_EXCHANGE_FAILED");}return r.json();
 }
 async function start(env=process.env){
  if(!validAllowed(env))throw Error('GMAIL_ALLOWED_MAILBOX_NOT_CONFIGURED');

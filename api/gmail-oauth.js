@@ -226,7 +226,7 @@ function createHandler({env=process.env,service=gmail}={}){
     return res.status(200).json(await service.sync(mailbox,{max:req.body?.max,pageToken:req.body?.pageToken},env));
    }
    return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
-  }catch{return res.status(503).json({error:"GMAIL_INTEGRATION_UNAVAILABLE"});}
+  }catch(e){const code=String(e.message||''),known=new Set(['GMAIL_REAUTH_REQUIRED','GMAIL_CLIENT_CREDENTIALS_REJECTED','GOOGLE_TOKEN_EXCHANGE_FAILED','GMAIL_PROFILE_MISMATCH','GMAIL_NOT_CONNECTED','GMAIL_OAUTH_NOT_CONFIGURED','GMAIL_API_UNAVAILABLE']);if(route==='status'&&req.query?.verify==='true')return res.status(503).json({error:known.has(code)?code:'GMAIL_INTEGRATION_UNAVAILABLE',readVerified:false,reconnectRequired:['GMAIL_REAUTH_REQUIRED','GMAIL_NOT_CONNECTED'].includes(code)});return res.status(503).json({error:'GMAIL_INTEGRATION_UNAVAILABLE'});}
  };
 }
 module.exports=createHandler();module.exports.createHandler=createHandler;

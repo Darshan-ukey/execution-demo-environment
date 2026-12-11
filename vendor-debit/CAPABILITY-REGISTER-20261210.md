@@ -1,4 +1,4 @@
-Latest verification: **425 tests / 423 pass / 2 skips / 0 failures**, all-30 Chromium and four variant journeys pass; deployed API/PostgreSQL synthetic financial lifecycle closed. Paid OpenRouter HTTP402 and free-model HTTP429 are explicit external blockers, not inferred success.
+Latest verification: **427 tests / 425 pass / 2 skips / 0 failures**, all-30 Chromium and four variant journeys pass; deployed API/PostgreSQL synthetic financial lifecycle closed. Paid OpenRouter HTTP402 and free-model HTTP429 are explicit external blockers, not inferred success.
 
 Current downstream authority: [LIFECYCLE-CHAT-CROSSWALK-20261211.md](LIFECYCLE-CHAT-CROSSWALK-20261211.md), LC-D01–14. This supersedes older downstream OPEN entries for the prepared demo only. Live execution and owner acceptance remain separate.
 
@@ -31,7 +31,7 @@ The original delivery checkbox list is retained as a historical full-capability 
 |---|---|---|---|---|
 | LC-01 | P0 | Ten scenario packs and expected results | FO DEMO: retained LC-S01–10 / 30 cases | Preserve agreed families and shared workbench; FO-D10 checks exact IDs and paths. Other scenario branches remain tracked, not newly invented. |
 | LC-02 | P0 | Independent demo reference registers | PREPARED LIFECYCLE REFERENCES IMPLEMENTED | FO program plus independent BO lines, registered prior claims, individual debit/credit/allocation/AP/clearing records. LC-D01–10. |
-| LC-03 | P0 | Gmail intake and same-case follow-ups | FO ADAPTER TESTED; LIVE UNVERIFIED | Single receiving Gmail inbox and same-case follow-up. Actual mailbox smoke remains open; keep replay/correlation safeguards. |
+| LC-03 | P0 | Gmail intake and same-case follow-ups | ADAPTER TESTED; EXISTING GRANT READ CHECK FAILED | Single receiving Gmail inbox and same-case follow-up. Existing designated inbox authorization is found, but deployed read verification returned HTTP503. Live mailbox read/reply rehearsal remains open; keep replay/correlation safeguards. |
 | LC-04 | P0 | Typed business extraction from body | FO TYPED CONTRACT TESTED; LIVE UNVERIFIED | Email supplies required business facts. Source spans and actual confidence retained. System company/revision/type are not mandatory mail inputs; SO/base/prices conditional. FO-D06. |
 | LC-05 | P0 | Authorized source and approval scope | FO DEMO CONFIGURED / LOGIC TESTED | One designated PM/GTM sender for the demo; attached/illustrative PDF supports approval. No separate vendor-origin mail, forwarding-chain or country/contact-role discovery. FO-D01–02 supersede the older requirement. |
 | LC-06 | P0 | Side-by-side evidence and work form | FO DEMO TESTED; REAL PDF REHEARSAL OPEN | One shared FO business form beside source email and PDF/reference viewer; exact source locator. Integration diagnostics stay out of the primary human-review task. FO-D02–04. |

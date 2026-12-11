@@ -65,3 +65,11 @@ The free router failed the first proposal check (provider/schema error, not succ
 On ready preview `b4340d079d471e76ce0876402a9f8f9d7dd7b26a`, the scoped existing inbox connection is visible. The explicit free-model attempt returned HTTP429 (OpenRouter / free Gemma fallback), following the paid-model HTTP402 and router failure. These are recorded as failed tasks, never agent execution success. No further automatic quota retries, paid purchases or real vendor financial messages were attempted. Usable provider quota/credits or an alternative valid API key remains external; the completed prepared-demo lifecycle and deployed financial rehearsal remain independently reviewable.
 
 Mailbox status now offers an authenticated, read-only profile verification: refresh existing grant and check permitted inbox identity without reading message bodies or sending mail. Outbound delivery remains separately unverified.
+
+## Final admission and mailbox readiness audit
+
+A new email/custom case may not inherit an already-issued debit from a later-stage fixture. Alias cases now start at FO, with distinct debit/credit IDs and no inherited load/debit/recovery receipts; indexed Gmail attachments also reset historical financial flags. Canonical prepared cases retain their agreed seeded stage context. Persisted regression includes the late-template bypass check.
+
+Read-only Gmail verification against the deployed preview returned HTTP503, so the presence of an existing authorization record does **not** establish usable mailbox access. The endpoint now distinguishes expired grant/reconnect, rejected OAuth client, missing connection and generic network/profile failure using bounded codes. No real email was sent. Live mail rehearsal remains an external readiness item until that check passes.
+
+Final local regression after admission and readiness fixes: **427 tests; 425 passed; two skipped; zero failed**. Build passes. All 30 prepared lifecycle browser paths and four alternative journeys remain validated; later changes are confined to server-side admission/readiness/configuration and their regression tests.
