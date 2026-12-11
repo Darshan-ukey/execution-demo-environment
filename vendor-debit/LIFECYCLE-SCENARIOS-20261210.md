@@ -1,3 +1,5 @@
+Current implementation checkpoint: all ten prepared families and their additional agreed recovery variants are implemented. See [current crosswalk](LIFECYCLE-CHAT-CROSSWALK-20261211.md). The requirement below for actual AI execution remains a live acceptance target; provider quota and Gmail reauthorization are outstanding external prerequisites. No new scenario families were added.
+
 # Ten lifecycle scenarios — provisional demo specification
 Updated 10 December 2026; refine with Capgemini operations input on 11 December. IDs use LC-Sxx to avoid confusing these with legacy S1–S5 fixtures.
 All names, amounts, transactions and demo policies are fabricated. Transcript support validates scenario families, not numeric fixtures or approved SOPs.
@@ -31,3 +33,4 @@ All ten run through actual AI preparation; AI delegates exact calculations to de
 Sources supplied in project_sources: 12-Ingram-EMEA-process-discovery.docx; 13-EMEA-process-study.docx; 07-Front-End-Ops-1-.docx (10-Front-End-Ops.docx is duplicate); 06-APAC-frontoffice-process-walkthrough.docx; 08-EMEA-Backend-.docx; 09-EMEA-backend-process.docx; 11-APAC-VDD-Process-.docx; consolidated discovery v2.
 E&O thresholds conflict; small-difference tolerance/currency/scope, percent sign/basis and FX/custom GL codes are not approved. Keep E&O and detailed price protection as reserve until clarification. Reported country SLAs and Singapore RTV practice are not universal policies.
 The first review report's PDF-registration emphasis and mandatory-human-only assumptions are superseded by later owner clarifications captured here.
+

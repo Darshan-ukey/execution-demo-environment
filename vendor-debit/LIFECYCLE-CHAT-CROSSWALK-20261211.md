@@ -73,3 +73,11 @@ A new email/custom case may not inherit an already-issued debit from a later-sta
 Read-only Gmail verification against the deployed preview returned HTTP503, so the presence of an existing authorization record does **not** establish usable mailbox access. The endpoint now distinguishes expired grant/reconnect, rejected OAuth client, missing connection and generic network/profile failure using bounded codes. No real email was sent. Live mail rehearsal remains an external readiness item until that check passes.
 
 Final local regression after admission and readiness fixes: **427 tests; 425 passed; two skipped; zero failed**. Build passes. All 30 prepared lifecycle browser paths and four alternative journeys remain validated; later changes are confined to server-side admission/readiness/configuration and their regression tests.
+
+## Final hosted readiness result
+
+Ready preview at code commit `106a060e57c6d4f0c5c2f0ed71010b80781cf5b7`: https://execution-demo-environment-r2bjd6fpw-ukeydarsh-2051s-projects.vercel.app/vendor-debit/demo/lifecycle-standalone.html . Hosted HTML returned HTTP200 with the recovery contract and workbench actions.
+
+The authenticated mailbox verification returned **GMAIL_REAUTH_REQUIRED**, readVerified:false. Google rejected the existing refresh grant; the mailbox owner must reauthorize using the existing Gmail connection flow. A stored connection record alone is not a valid live-read proof. No real email was sent. Live inference remains blocked by observed paid-model402 / free-model429 outcomes.
+
+The prepared demo capabilities are implemented and reviewable. Live gates remain deliberately open for provider quota and mailbox reauthorization; owner review and optional P1/P2 platform scope are not implied by automated test passes. Production has not been promoted.
