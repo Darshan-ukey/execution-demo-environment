@@ -12,4 +12,9 @@ function measure(c){
  const start=time(c.valueTrackingStartedAt),last=time(unique.at(-1)?.at);
  return {caseId:c.id,scope:'INSTRUMENTED_ACTIONS_ONLY',humanDecisions:human.length,automaticStageTransitions:automatic.length,policyStageTransitions:unique.filter(r=>r.origin==='POLICY_TRANSITION'&&r.stageAfter>r.stageBefore).length,completedSpecialists:completed.length,failedSpecialists:tasks.filter(t=>t.status==='FAILED').length,observedAgentMs,elapsedToLastActionMs:Number.isFinite(start)&&Number.isFinite(last)&&last>=start?last-start:null,waitingMs:null,humanEffortMs:null,manualBaselineMs:null,savingsMs:null,closed:c.stage===4};
 }
-module.exports={measure};
+function compare(c,baseline){
+ const m=measure(c);
+ if(!baseline||!Number.isFinite(baseline.manualDecisions)||baseline.manualDecisions<0||!baseline.label?.trim())return {...m,comparison:null};
+ return {...m,comparison:{basis:'ASSUMED_MANUAL_DECISIONS',label:baseline.label,manualDecisions:baseline.manualDecisions,observedDecisions:m.humanDecisions,difference:c.stage===4&&c.valueTrackingStartedAt?baseline.manualDecisions-m.humanDecisions:null}};
+}
+module.exports={measure,compare};
