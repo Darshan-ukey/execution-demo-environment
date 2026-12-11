@@ -46,7 +46,7 @@ let sharedPool;
 function pool(env=process.env){if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CONFIGURED");if(!sharedPool)sharedPool=new Pool({connectionString:env.DATABASE_URL,max:3,connectionTimeoutMillis:5000});return sharedPool;}
 const workspace=env=>env.VD_WORKSPACE_ID||"demo";
 const agentIds=()=>Object.keys(PERSONAS);
-function defaultAgents(env=process.env){return require("../vendor-debit/core/model-assignments").defaultAgentAssignments();}
+function defaultAgents(env=process.env){return require("../vendor-debit/core/model-assignments").defaultAgentAssignments({free:env.VD_LIFECYCLE_FREE_MODE==="true"});}
 function validateAgents(agents,env=process.env){
  if(!agents||typeof agents!=="object"||Array.isArray(agents)||Object.keys(agents).sort().join(",")!==agentIds().sort().join(","))throw Error("INVALID_AGENTS");
  const approved=new Set([...require("../vendor-debit/core/model-assignments").MODELS,"google/gemini-2.0-flash-001","meta-llama/llama-3.3-70b-instruct","qwen/qwen-2.5-7b-instruct"]);
@@ -148,4 +148,5 @@ async function governedHandler(req,res){
  }catch(e){return res.status(e.message==="REVISION_CONFLICT"?409:/^INVALID|^UNSAFE/.test(e.message)?400:e.message==="RUN_NOT_FOUND_OR_ALREADY_EVALUATED"?409:e.message==="PROMPT_VERSION_REQUIRED"?400:503).json({error:e.message});}
 }
 module.exports=governedHandler;Object.assign(module.exports,{authorized,validateConfig,read,publish,recordHealth,configured,redis,defaultAgents,validateAgents,readPg,publishPg,recordRun,evaluate,diagnostics,rollbackPg,testDraft});
+
 

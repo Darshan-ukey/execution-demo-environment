@@ -32,3 +32,6 @@ test("agent prompts are proposals only and malicious prompts are rejected",()=>{
 test("attempt to select unapproved OpenRouter model fails closed",()=>{
  assert.throws(()=>gateway.select("dispute",{OPENROUTER_API_KEY:"TEST_ONLY",OPENROUTER_ENFORCE_MODEL_ALLOWLIST:"true",AGENT_DISPUTE_PROVIDER:"openrouter",AGENT_DISPUTE_MODEL:"unverified/vendor-model"}),/MODEL_NOT_ALLOWLISTED/);
 });
+
+
+test("explicit demo free mode keeps each specialist separate without paid fallback",()=>{const agents=roster.defaultAgentAssignments({free:true});admin.validateAgents(agents,{OPENROUTER_ENFORCE_MODEL_ALLOWLIST:"true"});for(const x of Object.values(agents)){assert.equal(x.primary.model,"openrouter/free");assert.equal(x.fallback,null);assert.equal(x.promptVersion,"demo-free-20261211-v1");}assert.equal(admin.defaultAgents({VD_LIFECYCLE_FREE_MODE:"true"}).intake.primary.model,"openrouter/free");});

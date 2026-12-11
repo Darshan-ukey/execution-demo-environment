@@ -45,3 +45,11 @@ Live provider inference, actual Gmail indexing/clarification delivery and owner 
 - Chromium → authenticated API → isolated PostgreSQL: finance-controlled lifecycle and reload/reconnect pass. Stable instruction comparison survives database JSON key ordering.
 - Persisted cross-case test: duplicate rejected after service restart; unique over-cap claim rejected; unique remaining 25 accepted; workspace separation retained.
 - Live provider checkpoint before this deployment: existing production probe returned `DETERMINISTIC_FALLBACK / PROVIDER_HTTP_ERROR`; no successful inference claimed. Provider/OAuth configuration targets have been enabled for preview without copying secret values into source. Live rehearsal follows the preview deployment.
+
+## Deployed financial rehearsal and provider diagnosis
+
+At commit `65ef61bbf06c0aae3824be668bc7452ee97bf9d1`, the protected Vercel preview completed a synthetic case through actual authenticated API and deployed PostgreSQL: authorized100 / eligible75 / DN750 / CN750 / allocation750 / independent finance posting / clearing / closed. Receipts: `POST-VD-LIVE-REHEARSAL-20261211` and `CLR-VD-LIVE-REHEARSAL-20261211`. Financial external systems remain simulated.
+
+The preview model probe returned actual OpenRouter HTTP **402** for `openai/gpt-4o-mini`; this is not successful inference. An explicit preview-only free mode now selects `openrouter/free` separately for each specialist, without a paid fallback. Existing paid or custom assignments remain available; default production behavior is unchanged. Requested router and resolved model are both retained when supplied by the provider. The free router is documented at https://openrouter.ai/openrouter/free and https://github.com/OpenRouterTeam/docs/blob/main/guides/routing/routers/free-router.mdx . Free inference availability is subject to provider limits, not guaranteed by UI completion.
+
+Updated native checkpoint: **424 tests, 422 pass, two skips, zero failures**. Scoped preview model/OAuth configuration and independent finance credential are configured server-side. The owner-authorized missing-information reply flags are enabled only on this branch preview; no real email has been sent as part of these checks.

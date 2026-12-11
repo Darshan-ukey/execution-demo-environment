@@ -56,7 +56,7 @@ async function extract({body,reference},{env=process.env,fetchImpl=fetch}={}){
   if(!response.ok)throw Error('LIFECYCLE_PROVIDER_HTTP_ERROR');
   const data=await response.json(),text=provider==='openrouter'?data?.choices?.[0]?.message?.content:data?.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');
   let parsed;try{parsed=JSON.parse(String(text||'').replace(/^```(?:json)?\s*|\s*```$/g,''));}catch{throw Error('INVALID_EXTRACTION_JSON');}
-  return {...validateExtraction(parsed,body,reference),execution:{mode:'LIVE_MODEL',provider,model,promptVersion:'lifecycle-extract-3',configRevision,durationMs:Date.now()-started,usage:data.usage||null}};
+  return {...validateExtraction(parsed,body,reference),execution:{mode:'LIVE_MODEL',provider,model:data.model||model,requestedModel:model,promptVersion:'lifecycle-extract-3',configRevision,durationMs:Date.now()-started,usage:data.usage||null}};
  }catch(e){if(e.name==='AbortError')throw Error('LIFECYCLE_PROVIDER_TIMEOUT');throw e;}finally{clearTimeout(timer);}
 }
 module.exports={FIELD_SCHEMA,validateExtraction,extract};
