@@ -90,10 +90,11 @@ async function status(env=process.env){
  return {connected:q.rows.length>0,mailboxes:q.rows,tokenValuesExposed:false};
 }
 async function checkConnection(env=process.env,fetcher=fetch){if(!validAllowed(env))throw Error('GMAIL_ALLOWED_MAILBOX_NOT_CONFIGURED');const token=await access(env.GMAIL_ALLOWED_MAILBOX,env,fetcher),profile=await gmailGet('profile',token,fetcher);if(profile.emailAddress?.toLowerCase()!==env.GMAIL_ALLOWED_MAILBOX.toLowerCase())throw Error('GMAIL_PROFILE_MISMATCH');return {readVerified:true,mailbox:env.GMAIL_ALLOWED_MAILBOX.toLowerCase(),outboundVerified:false};}
-function mailRaw({to,subject,body}){
+function mailRaw({to,subject,body,inReplyTo}){
  if(!/^\S+@\S+\.\S+$/.test(to)||/[\r\n]/.test(to)||to.length>254)throw Error("INVALID_RECIPIENT");
  if(!subject||subject.length>300||/[\r\n]/.test(subject)||!body||body.length>12000)throw Error("INVALID_OUTBOUND_CONTENT");
- return Buffer.from("To: "+to+"\r\nSubject: "+subject+"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"+body).toString("base64url");
+ if(inReplyTo&&!/^<[^<>\s\r\n]{1,250}>$/.test(inReplyTo))throw Error("INVALID_REPLY_REFERENCE");
+ return Buffer.from("To: "+to+"\r\nSubject: "+subject+"\r\n"+(inReplyTo?"In-Reply-To: "+inReplyTo+"\r\nReferences: "+inReplyTo+"\r\n":"")+"Content-Type: text/plain; charset=utf-8\r\n\r\n"+body).toString("base64url");
 }
 async function withTransaction(pool,operation){
  const client=await pool.connect();
@@ -131,6 +132,13 @@ async function approveReply({approvalId,reviewer,rationale},env=process.env){
   return {approvalId,status:"APPROVED",caseId:q.rows[0].case_id,sent:false};
  });
 }
+function scopedReplyPayload(row,source,metadata,env){
+ const h=headers(metadata.payload),sender=String(h.from||"").match(/<([^>]+)>/)?.[1]||String(h.from||"");
+ const intake=require("./lifecycle-intake");
+ if(!source?.thread_id||metadata.id!==source.message_id||metadata.threadId!==source.thread_id||!intake.authorized(sender,{},env)||sender.toLowerCase()!==row.recipient.toLowerCase())throw Error("LIFECYCLE_REPLY_SOURCE_NOT_AUTHORIZED");
+ const subject=String(h.subject||"");if(!subject||/[\r\n]/.test(subject)||!h["message-id"])throw Error("LIFECYCLE_REPLY_METADATA_REQUIRED");
+ return {threadId:source.thread_id,raw:mailRaw({to:row.recipient,subject:/^Re:/i.test(subject)?subject:"Re: "+subject,body:row.body,inReplyTo:h["message-id"]})};
+}
 async function sendApproved({approvalId,approvalRationale,approver,expectedMailbox},env=process.env,fetcher=fetch){
  if(env.GMAIL_OUTBOUND_ENABLED!=="true")throw Error("GMAIL_OUTBOUND_DISABLED");
  if(!/^[A-Za-z0-9_-]{8,100}$/.test(approvalId||"")||!approvalRationale||approvalRationale.length<8||approvalRationale.length>1000||!approver||approver.length>100)throw Error("APPROVAL_REQUIRED");
@@ -142,8 +150,14 @@ async function sendApproved({approvalId,approvalRationale,approver,expectedMailb
  // Once SENDING is recorded, an uncertain network outcome must never be retried automatically.
  try{
   const token=await access(row.mailbox,env,fetcher);
-  const raw=mailRaw({to:row.recipient,subject:row.subject,body:row.body});
-  const response=await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({raw}),signal:AbortSignal.timeout(12000)});
+  let payload={raw:mailRaw({to:row.recipient,subject:row.subject,body:row.body})};
+  if(/^lc-[a-f0-9]{48}$/.test(approvalId)&&require("./lifecycle-intake").simple(env)){
+   const found=await db(env).query("SELECT m.message_id,m.thread_id FROM vd_task_snapshots t JOIN vd_messages m ON m.workspace_id=t.workspace_id AND m.case_id=t.case_id AND m.message_id=t.state->\u0027lifecycle\u0027->\u0027sourceEmail\u0027->>\u0027messageId\u0027 WHERE t.workspace_id=$1 AND t.case_id=$2 AND m.source=\u0027GMAIL\u0027",[workspace,row.case_id]);
+   const source=found.rows[0];if(!source)throw Error("LIFECYCLE_REPLY_SOURCE_REQUIRED");
+   const metadata=await gmailGet("messages/"+encodeURIComponent(source.message_id)+"?format=metadata&metadataHeaders=Message-ID&metadataHeaders=Subject&metadataHeaders=From",token,fetcher);
+   payload=scopedReplyPayload(row,source,metadata,env);
+  }
+  const response=await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(12000)});
   if(!response.ok)throw Error("GMAIL_SEND_FAILED");
   const data=await response.json();
   if(!data.id)throw Error("GMAIL_SEND_RESULT_INVALID");
@@ -217,7 +231,12 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
   const match=body.match(/(?:^|\n)\s*(?:vendor|supplier)\s*:\s*([^\r\n]{2,120})/i);
   const declared=match?match[1].trim().replace(/[<>]/g,"").slice(0,120):"";
   const subject=String(h.subject||"Vendor correspondence").slice(0,300);
-  const registryVendor=require("./lifecycle-gmail").registeredVendor(from,env,body+"\n"+subject);
+  let registryVendor=require("./lifecycle-gmail").registeredVendor(from,env,body+"\n"+subject);
+  if(intake.simple(env)&&intake.authorized(from,{},env)&&m.threadId){
+   const linked=await store.pool.query("SELECT DISTINCT c.case_id,c.vendor FROM vd_cases c JOIN vd_messages m ON m.workspace_id=c.workspace_id AND m.case_id=c.case_id JOIN vd_task_snapshots t ON t.workspace_id=c.workspace_id AND t.case_id=c.case_id WHERE c.workspace_id=$1 AND m.source=\u0027GMAIL\u0027 AND m.thread_id=$2 AND t.state ? \u0027lifecycle\u0027 LIMIT 2",[store.workspace,m.threadId]);
+   if(linked.rows.length>1||(linked.rows.length===1&&registryVendor&&registryVendor!==linked.rows[0].vendor)){results.push({messageId:m.id,status:"HUMAN_REVIEW",reason:"LIFECYCLE_THREAD_REFERENCE_CONFLICT",caseId:null});continue;}
+   if(linked.rows.length===1)registryVendor=linked.rows[0].vendor;
+  }
   const vendor=registryVendor||declared||from.slice(0,120);
   const vendorSource=registryVendor?"SCOPED_CONTACT_REGISTRY":declared?"UNVERIFIED_BODY_DECLARATION":"SENDER_ADDRESS";
   if(!body){results.push({messageId:m.id,status:"SKIPPED_NO_PLAIN_TEXT"});continue;}
@@ -268,5 +287,5 @@ async function listOutbox(mailbox,env=process.env){
  return {drafts:q.rows,mailbox:mailbox.toLowerCase(),limited:30};
 }
 
-module.exports={checkConnection,connectionWorkspace,readPdf,SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply,withTransaction};
+module.exports={scopedReplyPayload,checkConnection,connectionWorkspace,readPdf,SCOPES,config,seal,unseal,start,callback,access,sync,db,hash,references,status,prepareReply,sendApproved,mailRaw,validAllowed,attachments,listOutbox,approveReply,withTransaction};
 
