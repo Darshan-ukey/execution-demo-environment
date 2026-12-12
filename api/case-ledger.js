@@ -41,10 +41,12 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
    try{
     const store=storeFactory(env);
     const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
+    const expectedWorkspace=req.headers?.["x-vd-expected-workspace"];
+    if(expectedWorkspace&&expectedWorkspace!==service.workspace)return res.status(409).json({error:"SCHEDULER_WORKSPACE_MISMATCH"});
     // Time-derived rotation avoids always starting at the first case after a restart.
     const {cases}=await service.list();const ids=cases.map(c=>c.id).sort();
     const after=ids.length?ids[Math.floor(Date.now()/60000)%ids.length]:"";
-    return res.status(200).json(await schedulerSweep(service,{after,limit:1}));
+    return res.status(200).json({status:'OK',workspace:service.workspace,...await schedulerSweep(service,{after,limit:1})});
    }catch{return res.status(503).json({error:"AUTONOMY_SWEEP_FAILED"});}
   }
   const principal=access.principal(req,env);
