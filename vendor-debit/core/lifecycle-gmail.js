@@ -11,6 +11,8 @@ async function processMessage(ledger,message,env,{service=new LifecycleStore(led
  let current=await service.get(message.caseId);
  if(!current){const refs=matchFixture((message.subject||'')+'\n'+message.body);if(refs.length!==1)return {status:'PROGRAM_REFERENCE_REQUIRED'};current=await service.create({fixtureId:refs[0].id,caseId:message.caseId},'GMAIL_LIFECYCLE_ADAPTER');}
  if(current.stage!==0)return {status:'INDEXED_FOR_STAGE_REVIEW',stage:current.stage};
+ // Older duplicates must not replace the latest source revision or reopen a resolved clarification.
+ if(message.decision==='DUPLICATE_DELIVERY'&&current.sourceEmail?.messageId!==message.messageId&&current.sourceEmail?.messages?.some(m=>m.messageId===message.messageId))return {status:'ALREADY_PROCESSED',caseId:current.id,stage:current.stage};
  let result=await service.extractSource({caseId:message.caseId,messageId:message.messageId},'Lifecycle intake agent');
  if(result.pendingClarification&&env.VD_LIFECYCLE_AUTO_EMAIL==='true'&&env.GMAIL_OUTBOUND_ENABLED==='true')result=await service.sendClarification(result.id,'Configured lifecycle clarification policy');
  if(env.VD_LIFECYCLE_AUTONOMY==='true'&&env.AI_ENABLED==='true'){
