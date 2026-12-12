@@ -38,12 +38,18 @@ function stagePanel(c,stage,workbench,h){
  if(stage===3)return posting(c,h);
  return '';
 }
+const KIND={SYSTEM:'System',AI:'AI',RULE:'Rule',HUMAN:'Person'};
+const MARK={done:'✓',current:'●',waiting:'…',failed:'✕',pending:'○'};
+function stepStrip(c,stage,h,live){
+ const list=h.steps.view(c,stage,{blocked:live&&h.blockers(c).length>0,waiting:live&&(!!c.clarificationPending||/^Awaiting/.test(h.status(c)))}),failed=list.find(s=>s.status==='failed'),done=list.filter(s=>s.status==='done').length;
+ return `<div class="steps"><div class="eyebrow">Steps · ${done} of ${list.length} done</div><ol>${list.map(s=>`<li class="${s.status}" title="${h.esc(s.note||s.name)}"><i>${MARK[s.status]}</i><span>${h.esc(s.name)}</span><em class="kind ${s.kind}">${KIND[s.kind]}</em></li>`).join('')}</ol>${failed&&live?`<div class="step-failed"><strong>${h.esc(failed.name)} failed</strong><p>${h.esc(failed.note)}</p></div>`:''}${list.filter(s=>s.note&&s.status!=='failed').map(s=>`<small>${h.esc(s.note)}</small>`).join('')}</div>`;
+}
 function teamLoad(cases,h){
  const open=cases.filter(c=>c.stage<4),row=(name,list)=>{const late=list.filter(c=>h.tat(c).state==='breached').length,oldest=Math.max(0,...list.map(c=>h.tat(c).inQueue));return `<tr><td>${name}</td><td>${list.length}</td><td>${list.filter(c=>h.bucket(c)==='needs').length}</td><td>${list.filter(c=>h.bucket(c)==='waiting').length}</td><td class="${late?'late':''}">${late}</td><td>${list.length?h.span(oldest):'—'}</td></tr>`;};
  const head='<thead><tr><th></th><th>Open</th><th>Need a person</th><th>Waiting</th><th>Past TAT</th><th>Longest in queue</th></tr></thead>';
  const owners=[...new Set(open.map(c=>c.owner))].sort();
  return `<div class="two-col"><div class="panel"><div class="panel-head"><h3>Load by team</h3></div><div class="table-scroll"><table class="load">${head}<tbody>${h.STAGES.slice(0,4).map((n,i)=>row(n,open.filter(c=>c.stage===i))).join('')}</tbody></table></div></div><div class="panel"><div class="panel-head"><h3>Load by person</h3></div><div class="table-scroll"><table class="load">${head}<tbody>${owners.map(o=>row(h.esc(o),open.filter(c=>c.owner===o))).join('')}</tbody></table></div></div></div>`;
 }
-const API={stagePanel,teamLoad,tracker};
+const API={stagePanel,stepStrip,teamLoad,tracker};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleScreens=API;
 })(typeof window!=='undefined'?window:globalThis);

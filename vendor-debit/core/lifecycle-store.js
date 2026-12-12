@@ -18,6 +18,7 @@ function applyAction(c,action,{actor,autoPolicy=false}={}){
  else if(a==='SUBMIT'){if(c.stage===0)model.submitFo(c,{actor});else if(c.stage===1)model.submitBo(c,{actor});else model.submitRecovery(c,{actor});}
  else if(a==='REVIEW_FO_FIELD')model.reviewFoField(c,action.field,actor,action.reason);
  else if(a==='RUN_NEXT'){if(!autoPolicy)throw Error('LIFECYCLE_AUTO_POLICY_REQUIRED');model.advance(c,{actor:'DEMO-AUTO-001 / '+actor,automatic:true});}
+ else if(['FAIL_STEP','RETRY_STEP','MANUAL_STEP'].includes(a))model.stepAction(c,a,{stepId:action.stepId,actor,reason:action.reason});
  else if(a==='TAKE_OVER')model.takeOver(c,actor,action.reason);
  else if(a==='RETURN_TO_AI'){if(!autoPolicy)throw Error('LIFECYCLE_AUTO_POLICY_REQUIRED');model.returnToAI(c,actor);}
  else if(a==='REJECT')model.rejectProposal(c,actor,action.reason);

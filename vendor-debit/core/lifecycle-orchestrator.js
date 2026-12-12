@@ -38,7 +38,7 @@ class LifecycleOrchestrator{
  const tasks=c.agentWorkflow.tasks;
  for(const t of tasks.filter(t=>t.status==='RUNNING')){if(!retry||this.clock()-Date.parse(t.startedAt)<120000)throw Error('LIFECYCLE_AGENT_RUNNING_REVIEW_REQUIRED');t.status='FAILED';t.error='AGENT_INTERRUPTED_NO_RESULT';t.finishedAt=new Date(this.clock()).toISOString();}
  if(tasks.length>=100)throw Error('LIFECYCLE_AGENT_HISTORY_LIMIT');
- const step=steps.find(s=>!tasks.some(t=>t.stepId===s.id&&t.inputHash===inputHash&&['COMPLETED','WAITING_INFORMATION','WAITING_HUMAN'].includes(t.status)));
+ const step=steps.find(s=>!tasks.some(t=>t.stepId===s.id&&t.inputHash===inputHash&&['COMPLETED','WAITING_INFORMATION','WAITING_HUMAN','MANUAL'].includes(t.status)));
  if(!step)return {unchanged:true,value:{done:true,case:c}};
  const prior=tasks.filter(t=>t.stepId===step.id&&t.inputHash===inputHash);
  if(prior.length&&!retry)throw Error('LIFECYCLE_AGENT_EXPLICIT_RETRY_REQUIRED');
