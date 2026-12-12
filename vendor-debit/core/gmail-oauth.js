@@ -233,8 +233,9 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
   const subject=String(h.subject||"Vendor correspondence").slice(0,300);
   let registryVendor=require("./lifecycle-gmail").registeredVendor(from,env,body+"\n"+subject);
   if(intake.simple(env)&&intake.authorized(from,{},env)&&m.threadId){
-   const linked=await store.pool.query("SELECT DISTINCT c.case_id,c.vendor FROM vd_cases c JOIN vd_messages m ON m.workspace_id=c.workspace_id AND m.case_id=c.case_id JOIN vd_task_snapshots t ON t.workspace_id=c.workspace_id AND t.case_id=c.case_id WHERE c.workspace_id=$1 AND m.source=\u0027GMAIL\u0027 AND m.thread_id=$2 AND t.state ? \u0027lifecycle\u0027 LIMIT 2",[store.workspace,m.threadId]);
-   if(linked.rows.length>1||(linked.rows.length===1&&registryVendor&&registryVendor!==linked.rows[0].vendor)){results.push({messageId:m.id,status:"HUMAN_REVIEW",reason:"LIFECYCLE_THREAD_REFERENCE_CONFLICT",caseId:null});continue;}
+   const linked=await store.pool.query("SELECT DISTINCT c.case_id,c.vendor,t.state->\u0027lifecycle\u0027->>\u0027program\u0027 AS program FROM vd_cases c JOIN vd_messages m ON m.workspace_id=c.workspace_id AND m.case_id=c.case_id JOIN vd_task_snapshots t ON t.workspace_id=c.workspace_id AND t.case_id=c.case_id WHERE c.workspace_id=$1 AND m.source=\u0027GMAIL\u0027 AND m.thread_id=$2 AND t.state ? \u0027lifecycle\u0027 LIMIT 2",[store.workspace,m.threadId]);
+   const explicitPrograms=require('./lifecycle-gmail').matchFixture(subject+'\n'+body).map(c=>c.program);
+   if(linked.rows.length>1||(linked.rows.length===1&&((registryVendor&&registryVendor!==linked.rows[0].vendor)||explicitPrograms.some(p=>p!==linked.rows[0].program)))){results.push({messageId:m.id,status:"HUMAN_REVIEW",reason:"LIFECYCLE_THREAD_REFERENCE_CONFLICT",caseId:null});continue;}
    if(linked.rows.length===1)registryVendor=linked.rows[0].vendor;
   }
   const vendor=registryVendor||declared||from.slice(0,120);
