@@ -1,5 +1,7 @@
 'use strict';
-const {LifecycleOrchestrator}=require('./lifecycle-orchestrator');
+const {LifecycleOrchestrator,inputFor}=require('./lifecycle-orchestrator');
+const {createHash}=require('node:crypto');
+const currentHash=c=>createHash('sha256').update(JSON.stringify(inputFor(c))).digest('hex');
 // One bounded slice. Persisted task/version records remain the execution authority.
 async function drain(service,caseId,{runner=new LifecycleOrchestrator(service),maxSteps=4,deadline=Date.now()+20000,clock=Date.now,actor='Lifecycle automation'}={}){
  let c=await service.get(caseId);
@@ -9,14 +11,15 @@ async function drain(service,caseId,{runner=new LifecycleOrchestrator(service),m
   const tasks=c.agentWorkflow?.tasks||[];
   const last=tasks.at(-1);
   const interrupted=last?.status==='RUNNING'&&Number.isFinite(Date.parse(last.startedAt))&&clock()-Date.parse(last.startedAt)>=120000;
-  if(last?.status==='FAILED'||(last?.status==='RUNNING'&&!interrupted))return c;
+  const sameInput=!last?.inputHash||last.inputHash===currentHash(c);
+  if((last?.status==='FAILED'&&sameInput)||(last?.status==='RUNNING'&&!interrupted))return c;
   // A stale proposal is never reused; the engine recomputes the current input digest.
   if(last?.status==='STALE'&&last.inputVersion===c.version)return c;
   if(last?.status==='WAITING_INFORMATION'&&c.clarificationPending)return c;
   if(last?.status==='WAITING_HUMAN'&&c.extraction?.reviewRequired)return c;
   // Automatic specialist proposals may run, but never automatically submit a financial stage.
   const before=c.version;
-  try{c=await runner.next({caseId,expectedVersion:before,retry:interrupted,allowAutoAdvance:c.stage===0,automated:true},actor);}
+  try{c=await runner.next({caseId,expectedVersion:before,retry:interrupted,allowAutoAdvance:c.stage===0,autoStageZeroOnly:true,automated:true},actor);}
   catch(e){if(/^(STALE_LIFECYCLE_VERSION|LIFECYCLE_AGENT_|LIFECYCLE_ACTION_BLOCKED)/.test(e.message))return service.get(caseId);throw e;}
   if(c.version===before)return c;
  }
