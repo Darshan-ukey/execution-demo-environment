@@ -25,3 +25,9 @@ body.in-case header,body.in-case footer{display:none}body.in-case main{padding:1
 .attachment{margin-top:8px;align-self:flex-start;font-size:12px;padding:6px 10px}
 .decision-bar{padding:8px 16px}.decision-bar .demo-controls{margin-left:auto}.decision-bar .demo-controls span{display:none}.decision-bar .demo-controls button{font-size:11px;padding:4px 8px}.decision-ask .eyebrow{font-size:10px}.decision-ask h3{margin:0;font-size:15px}
 .split{height:calc(100vh - 236px)}
+
+.menu-toggle{position:absolute;top:6px;right:6px;border:0;background:transparent;color:#9cb6c3;font-size:18px;padding:2px 8px}.menu-toggle:hover{color:white}
+.source-rail{display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 0;background:white;border:1px solid var(--line);border-radius:10px;color:var(--green);font-weight:700}.source-rail span{writing-mode:vertical-rl}
+.split.nosource,.split.source.nosource,.split.work.nosource,.split.even.nosource{grid-template-columns:42px minmax(0,1fr)}
+@media(min-width:701px){body.menu-closed .sidebar{width:58px;padding:30px 6px 12px}body.menu-closed .brand{justify-content:center}body.menu-closed .brand div,body.menu-closed .nav-label,body.menu-closed .environment,body.menu-closed .sidebar-bottom div:not(.avatar){display:none}body.menu-closed .mark{font-size:20px;padding:2px 6px}body.menu-closed nav button{font-size:0;text-align:center;padding:11px 0}body.menu-closed nav button span{margin:0;font-size:17px}body.menu-closed .sidebar-bottom{justify-content:center}body.menu-closed .menu-toggle{right:16px;transform:rotate(180deg)}}
+@media(max-width:700px){.menu-toggle{display:none}}
