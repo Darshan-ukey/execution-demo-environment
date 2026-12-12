@@ -1,0 +1,49 @@
+/* Team-specific panels: what each team needs to see before deciding. */
+(function(root){
+'use strict';
+function tracker(title,steps,foot){
+ const done=steps.every(s=>s[1]==='ok'),bad=steps.some(s=>s[1]==='bad');
+ return `<div class="sap ${bad?'failed':done?'done':''}"><div class="eyebrow">${title}</div><ol>${steps.map(([label,state])=>`<li class="${state||''}">${label}</li>`).join('')}</ol>${foot?`<small>${foot}</small>`:''}</div>`;
+}
+const figures=items=>`<div class="figures">${items.map(([k,v,tone])=>`<div class="${tone||''}"><span>${k}</span><strong>${v}</strong></div>`).join('')}</div>`;
+
+function claim(c,h){
+ const sent=c.stage>1||c.outputIssued,docs=h.model.boDocuments(c),bad=h.model.boChecks(c).some(x=>!x.ok);
+ return tracker('Debit note · simulated',[['Sales matched',bad?'':'ok'],['Claim checked',bad?'bad':'ok'],[sent?'Approved':'Approval pending',sent?'ok':''],[sent?'Sent to vendor':'Not sent',sent?'ok':'']],
+  docs.map(d=>`${h.esc(d.id)} · ${d.quantity} units · ${h.money(c,d.amount)}`).join(' &nbsp;|&nbsp; '));
+}
+function collection(c,h){
+ const r=h.model.recovery(c),t=h.totals(c),repl=r.route==='REPLACEMENT',got=repl?c.delivery:t.credit>0;
+ return tracker(repl?'Replacement recovery · simulated':'Recovery from vendor · simulated',
+   [['Debit sent','ok'],[r.followups.length?r.followups.length+' reminder(s) sent':'Awaiting response',r.followups.length||got?'ok':''],[repl?'Goods delivered':'Credit received',got?'ok':''],[t.residual===0||(repl&&c.delivery)?'Fully recovered':'Open balance',t.residual===0||(repl&&c.delivery)?'ok':'']],
+   r.documents.map(d=>h.esc(d.id)).join(' / '))
+  +figures([['Claimed',h.money(c,t.claim)],[repl?'Replaced':'Credited',h.money(c,repl&&c.delivery?t.claim:t.credit)],['Still open',h.money(c,repl&&c.delivery?0:t.residual),t.residual&&!(repl&&c.delivery)?'warn':'good']]);
+}
+function dispute(c,h){
+ const r=h.model.recovery(c),d=r.dispute,t=h.totals(c);if(!d)return collection(c,h);
+ const investigated=d.state!=='OPEN',resolved=d.state.startsWith('RESOLVED');
+ const rows=[['What we claimed',h.money(c,t.claim),`${c.sold} units × ${h.money(c,c.rate)} · program ${h.esc(c.program)}`],['What the vendor credited',h.money(c,t.credit),h.esc(r.credits.filter(x=>x.matched).map(x=>x.id).join(', ')||'No credit yet')],['Difference',h.money(c,t.claim-t.credit),h.esc(d.reason||'Vendor response differs from our claim')]];
+ if(d.findings)rows.push(['Approved source supports',h.money(c,t.claim-d.findings.proposedCorrection),`${h.esc(d.findings.sourceReference)} · correction of ${h.money(c,d.findings.proposedCorrection)} proposed`]);
+ return tracker('Dispute · simulated',[['Raised','ok'],['Investigated',investigated?'ok':''],['Decision',resolved||d.state==='RESUBMITTED'?'ok':''],[resolved?'Closed':d.state==='RESUBMITTED'?'With vendor':'Open',resolved?'ok':'']],'')
+  +`<div class="lines"><div class="eyebrow">Where the difference comes from</div><table><tbody>${rows.map(([k,v,n])=>`<tr><td>${k}<small>${n}</small></td><td><strong>${v}</strong></td></tr>`).join('')}</tbody></table></div>`;
+}
+function posting(c,h){
+ const r=h.model.recovery(c),t=h.totals(c),repl=r.route==='REPLACEMENT',balanced=repl?!!c.delivery:t.residual===0,posted=!!r.ap.ack,cleared=!!r.ap.clearing||c.stage===4;
+ return tracker('AP posting and clearing · simulated',[[repl?'Delivery matched':'Credit matched',balanced?'ok':''],['Instruction ready',r.ap.instruction||posted?'ok':''],[posted?'Posted '+h.esc(r.ap.ack.id):'Not posted',posted?'ok':''],[cleared?'Cleared':'Not cleared',cleared?'ok':'']],'')
+  +figures([['Claimed',h.money(c,t.claim)],[repl?'Replacement value':'Credit matched',h.money(c,repl&&c.delivery?t.claim:t.credit)],['Adjustment',h.money(c,t.adjustment)],['Unmatched credits',String(r.credits.filter(x=>!x.matched&&!x.resolution).length),r.credits.some(x=>!x.matched&&!x.resolution)?'warn':'good']]);
+}
+function stagePanel(c,stage,workbench,h){
+ if(stage===1)return claim(c,h);
+ if(stage===2)return workbench==='Disputes'?dispute(c,h):collection(c,h);
+ if(stage===3)return posting(c,h);
+ return '';
+}
+function teamLoad(cases,h){
+ const open=cases.filter(c=>c.stage<4),row=(name,list)=>{const late=list.filter(c=>h.tat(c).state==='breached').length,oldest=Math.max(0,...list.map(c=>h.tat(c).inQueue));return `<tr><td>${name}</td><td>${list.length}</td><td>${list.filter(c=>h.bucket(c)==='needs').length}</td><td>${list.filter(c=>h.bucket(c)==='waiting').length}</td><td class="${late?'late':''}">${late}</td><td>${list.length?h.span(oldest):'—'}</td></tr>`;};
+ const head='<thead><tr><th></th><th>Open</th><th>Need a person</th><th>Waiting</th><th>Past TAT</th><th>Longest in queue</th></tr></thead>';
+ const owners=[...new Set(open.map(c=>c.owner))].sort();
+ return `<div class="two-col"><div class="panel"><div class="panel-head"><h3>Load by team</h3></div><div class="table-scroll"><table class="load">${head}<tbody>${h.STAGES.slice(0,4).map((n,i)=>row(n,open.filter(c=>c.stage===i))).join('')}</tbody></table></div></div><div class="panel"><div class="panel-head"><h3>Load by person</h3></div><div class="table-scroll"><table class="load">${head}<tbody>${owners.map(o=>row(h.esc(o),open.filter(c=>c.owner===o))).join('')}</tbody></table></div></div></div>`;
+}
+const API={stagePanel,teamLoad,tracker};
+if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleScreens=API;
+})(typeof window!=='undefined'?window:globalThis);

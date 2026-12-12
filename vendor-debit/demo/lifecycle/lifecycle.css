@@ -31,3 +31,8 @@ body.in-case header,body.in-case footer{display:none}body.in-case main{padding:1
 .split.nosource,.split.source.nosource,.split.work.nosource,.split.even.nosource{grid-template-columns:42px minmax(0,1fr)}
 @media(min-width:701px){body.menu-closed .sidebar{width:58px;padding:30px 6px 12px}body.menu-closed .brand{justify-content:center}body.menu-closed .brand div,body.menu-closed .nav-label,body.menu-closed .environment,body.menu-closed .sidebar-bottom div:not(.avatar){display:none}body.menu-closed .mark{font-size:20px;padding:2px 6px}body.menu-closed nav button{font-size:0;text-align:center;padding:11px 0}body.menu-closed nav button span{margin:0;font-size:17px}body.menu-closed .sidebar-bottom{justify-content:center}body.menu-closed .menu-toggle{right:16px;transform:rotate(180deg)}}
 @media(max-width:700px){.menu-toggle{display:none}}
+
+.figures{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}.figures>div{flex:1;min-width:130px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}.figures span{display:block;font-size:11px;color:var(--muted)}.figures strong{font-size:18px}.figures .warn{border-color:#eec27a;background:#fff8ea}.figures .good{border-color:#8fcab5;background:#f2faf6}
+.load td,.load th{padding:9px 12px;font-size:12px}.load .late{color:#a92a1f;font-weight:700}
+
+#toast,.toast{top:12px;bottom:auto}
