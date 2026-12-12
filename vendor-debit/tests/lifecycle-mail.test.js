@@ -35,3 +35,8 @@ test('discount wording, dates and funding that exceeds nothing are handled',()=>
  assert.equal(mail.isoDate('1st December 2026'),'2026-12-01');
  assert.equal(mail.check(mail.read('', 'Program: PRG-AST-9\nVendor: Aster\nApproval: A\nReseller: R-AST-01\nValid: 1 Dec 2026 to 31 Dec 2026\nAST-TAB-10 | 5 | 2% off MRP')).issue.stepId,'calculate');
 });
+test('a duplicate request can be closed early, but not after SAP',()=>{
+ const c=send([],'clean').case;assert.throws(()=>m.closeEarly(c,'Aisha Shah','Because'),/reason/);
+ m.closeEarly(c,'Aisha Shah','Duplicate request');assert.equal(c.stage,4);assert.equal(m.status(c),'Closed');assert.equal(c.outputIssued,undefined);
+ const d=send([],'clean').case;d.reviewed=true;m.advance(d);assert.throws(()=>m.closeEarly(d,'Aisha Shah','Rejected'),/Front Office/);
+});

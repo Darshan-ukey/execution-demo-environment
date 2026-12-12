@@ -60,6 +60,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
     if(q.view==='lifecycle-pdf'){
      const found=await store.pool.query('SELECT source_message_id,attachment_id FROM vd_gmail_attachments WHERE workspace_id=$1 AND case_id=$2 AND attachment_id=$3 AND mime_type=$4',[store.workspace,String(q.caseId||''),String(q.attachmentId||''),'application/pdf']);if(!found.rows.length)return res.status(404).json({error:'LIFECYCLE_PDF_NOT_FOUND'});const a=found.rows[0];return res.status(200).json(await require('../vendor-debit/core/gmail-oauth').readPdf({mailbox:env.GMAIL_ALLOWED_MAILBOX,messageId:a.source_message_id,attachmentId:a.attachment_id},env));
     }
+    if(q.view==="lifecycle-archive")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env}).archives());
     if(q.view==="lifecycle"||q.view==="lifecycle-status"){
      const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
      if(q.view==="lifecycle-status")return res.status(200).json({persistence:"POSTGRES",autoPolicy:env.VD_LIFECYCLE_AUTO_POLICY==="DEMO-AUTO-001",aiEnabled:env.AI_ENABLED==="true",autonomyEnabled:env.VD_LIFECYCLE_AUTONOMY==="true"&&env.AI_ENABLED==="true",schedulerCredentialConfigured:!!env.CRON_SECRET,providerConfigured:!!(env.OPENROUTER_API_KEY||env.GEMINI_API_KEY),financeConfigured:!!env.VD_FINANCE_REVIEWER_TOKEN,intakeMode:env.VD_LIFECYCLE_INTAKE_MODE||"LEGACY_SCOPED_CONTACTS",pmGtmSenderConfigured:!!require("../vendor-debit/core/lifecycle-intake").requester(env),gmailOAuthConfigured:!!(env.GOOGLE_OAUTH_CLIENT_ID&&env.GOOGLE_OAUTH_CLIENT_SECRET),clarificationAutoEnabled:env.VD_LIFECYCLE_AUTO_EMAIL==="true"&&env.GMAIL_OUTBOUND_ENABLED==="true"});
@@ -94,7 +95,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
    }
    if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
    if(JSON.stringify(body).length>260000)return res.status(413).json({error:"REQUEST_TOO_LARGE",hint:"Send subsequent messages in separate batches"});
-   if(["LIFECYCLE_CREATE","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT"].includes(body.type)){
+   if(["LIFECYCLE_CREATE","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_RESET"].includes(body.type)){
     const needed=body.type==="LIFECYCLE_CREATE"?"ingest":(body.type==="LIFECYCLE_EXTRACT"||body.type==="LIFECYCLE_CLARIFY_SEND"||body.type==="LIFECYCLE_AGENT_NEXT")?"agent":"task";
     if(!allowed(needed))return denied();
     const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
@@ -103,6 +104,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
      try{return await require("../vendor-debit/core/lifecycle-auto-coordinator").drain(service,result.id,{maxSteps:1});}
      catch{return result;} // committed business event remains authoritative; recovery can resume
     };
+    if(body.type==="LIFECYCLE_RESET"){if(!["supervisor","demo_legacy"].includes(principal.role))return denied();return res.status(200).json(await service.reset(principal.actor));}
     if(body.type==="LIFECYCLE_AGENT_NEXT")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-orchestrator").LifecycleOrchestrator)(service).next({caseId:body.caseId,expectedVersion:body.expectedVersion,retry:body.retry===true,autoStageZeroOnly:true},principal.actor));
     if(body.type==="LIFECYCLE_CREATE")return res.status(200).json(await continueEligible(await service.create({fixtureId:body.fixtureId,caseId:body.caseId},principal.actor)));
     if(body.type==="LIFECYCLE_CLARIFY_SEND")return res.status(200).json(await service.sendClarification(String(body.caseId||""),principal.actor));

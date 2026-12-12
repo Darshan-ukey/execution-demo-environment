@@ -51,5 +51,11 @@ test('lifecycle PostgreSQL persistence, restart, replay, optimistic locking and 
   let email=await inbox.get('VD-MAIL-1');assert.equal(email.failure,null);assert.equal(email.reseller,'R-AST-02');assert.equal((await inbox.intakeEmail({caseId:'VD-MAIL-1',messageId:'m2'},'QA')).idempotent,true);
   email=await inbox.act({caseId:email.id,expectedVersion:email.version,key:'mail-submit',action:{type:'SUBMIT'}},'QA actor');assert.equal(email.stage,1);
   await assert.rejects(new LifecycleStore(ledger,{env:{VD_LIFECYCLE_INTAKE_MODE:'PM_GTM_MAIL',VD_LIFECYCLE_PM_GTM_SENDER:'someone@else.test'}}).intakeEmail({caseId:'VD-MAIL-1',messageId:'m2'},'QA'),/NOT_AUTHORIZED/);
+  // Reset archives every case; the same scenario and the same mail thread can start again.
+  const before_=(await service.list()).cases.length,wiped=await service.reset('QA supervisor');assert.equal(wiped.archived,before_);assert.equal((await service.list()).cases.length,0);
+  assert.equal((await service.archives()).runs[0].cases.length,before_);
+  const again=await service.create({fixtureId:'VD-011'},'QA actor');assert.match(again.id,/^VD-011-R\d+$/);assert.equal(again.stage,0);assert.equal((await service.create({fixtureId:'VD-011'},'QA actor')).id,again.id);
+  const mailed=await inbox.intakeEmail({caseId:'VD-MAIL-1',messageId:'m2'},'QA');assert.equal(mailed.stage,0);
+  assert.equal((await service.archives()).runs[0].cases.length,before_);
  }finally{await close();}
 });
