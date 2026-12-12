@@ -5,6 +5,7 @@ const model=require('./lifecycle-model');
 const value=require('./lifecycle-value');
 const extraction=require('./lifecycle-extraction');
 const intake=require('./lifecycle-intake');
+const mail=require('./lifecycle-mail');
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const text=(s,max=160)=>typeof s==='string'&&s.length>0&&s.length<=max;
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -12,6 +13,8 @@ function applyAction(c,action,{actor,autoPolicy=false}={}){
  if(!text(actor)||!action||!text(action.type))throw Error('INVALID_LIFECYCLE_ACTION');
  if(c.stage===4)throw Error('LIFECYCLE_CASE_CLOSED');
  const a=action.type;
+ if(c.origin==='EMAIL'&&c.failure&&c.stage===0&&a==='RETRY_STEP'){mail.rerun(c);return c;}
+ if(a==='EMAIL_CORRECT'){if(c.origin!=='EMAIL'||!text(action.text,4000))throw Error('INVALID_FIELD_EDIT');mail.correct(c,action.text,actor);c.reviewed=false;return c;}
  if(c.requiresExtraction&&!c.extraction&&['VALIDATE','SUBMIT','RUN_NEXT'].includes(a))throw Error('LIFECYCLE_EXTRACTION_REQUIRED');
  if(c.extraction?.reviewRequired&&['VALIDATE','SUBMIT','RUN_NEXT'].includes(a))throw Error('LIFECYCLE_EXTRACTION_REVIEW_REQUIRED');
  if(a==='VALIDATE'){if(c.paused||model.blockers(c).length)throw Error('LIFECYCLE_VALIDATION_BLOCKED');c.reviewed=true;model.event(c,'Human field validation','Applicable fields validated at revision '+c.version,actor);}
@@ -81,6 +84,26 @@ class LifecycleStore{
   await db.query("UPDATE vd_cases SET status=$3,updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId,c.stage===4?'CLOSED':'OPEN']);
   await this.ledger._event(db,caseId,'LIFECYCLE_'+action.type,actor,eventKey,{fingerprint,version:c.version,stage:c.stage,simulation:true});return c;
  });}
+ /** A program email with no prepared fixture: read it, then open or update the case. */
+ async intakeEmail({caseId,messageId},actor){if(!/^VD-[A-Za-z0-9-]{3,80}$/.test(caseId||'')||!text(messageId,200))throw Error('INVALID_LIFECYCLE_REQUEST');
+  const r=await this.pool.query("SELECT m.body,m.subject,e.payload->>'senderAddress' AS sender FROM vd_messages m LEFT JOIN vd_events e ON e.workspace_id=m.workspace_id AND e.case_id=m.case_id AND e.type='EMAIL_INDEXED' AND e.payload->>'messageId'=m.message_id WHERE m.workspace_id=$1 AND m.source='GMAIL' AND m.message_id=$2 AND m.case_id=$3 LIMIT 1",[this.workspace,messageId,caseId]);
+  const source=r.rows[0];if(!source)throw Error('LIFECYCLE_SOURCE_NOT_FOUND');return this.ledger._tx(async db=>{
+   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);
+   const snap=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);
+   const old=snap.rows[0]?.state,current=old?.lifecycle?clone(old.lifecycle):null;
+   if(current&&current.origin!=='EMAIL')throw Error('CONFLICTING_LIFECYCLE_FIXTURE');
+   if(!current&&old?.execution?.runtime)throw Error('LIFECYCLE_EXISTING_ACTIVE_EXECUTION');
+   const list=current?[current]:[],email={caseId,messageId,threadId:caseId,from:source.sender,subject:source.subject,body:source.body};
+   const {case:c,result}=mail.receive(list,email);
+   if(!intake.authorized(source.sender,c,this.env))throw Error('LIFECYCLE_SOURCE_NOT_AUTHORIZED');
+   if(result==='duplicate')return {...c,idempotent:true};
+   if(current)c.version++;else{c.persistence='POSTGRES';c.execution='SIMULATED';value.record(c,{key:caseId+':CREATE',action:'CREATE',origin:'SYSTEM',stageBefore:0,status:model.status(c),fromCreation:true});}
+   const state={...(old||{tasks:[]}),lifecycle:c};
+   if(snap.rows.length)await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+   else await db.query('INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,0)',[this.workspace,caseId,JSON.stringify(state)]);
+   await this.ledger._event(db,caseId,'LIFECYCLE_EMAIL_INTAKE',actor,caseId+':LIFECYCLE:MAIL:'+messageId,{messageId,result,failedStep:c.failure?.stepId||null,simulation:true});return c;
+  });
+ }
  async extractSource({caseId,messageId},actor){const c=await this.get(caseId);if(!c)throw Error('LIFECYCLE_CASE_NOT_FOUND');if(c.stage!==0)throw Error('LIFECYCLE_EXTRACTION_STAGE_REQUIRED');
   const r=await this.pool.query("SELECT m.body,m.subject,e.payload->>'senderAddress' AS sender FROM vd_messages m LEFT JOIN vd_events e ON e.workspace_id=m.workspace_id AND e.case_id=m.case_id AND e.type='EMAIL_INDEXED' AND e.payload->>'messageId'=m.message_id WHERE m.workspace_id=$1 AND m.source='GMAIL' AND m.message_id=$2 AND m.case_id=$3 LIMIT 1",[this.workspace,messageId,caseId]);
   const source=r.rows[0];if(!source)throw Error('LIFECYCLE_SOURCE_NOT_FOUND');

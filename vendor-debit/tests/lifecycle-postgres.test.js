@@ -40,5 +40,16 @@ test('lifecycle PostgreSQL persistence, restart, replay, optimistic locking and 
   await assert.rejects(service.act({caseId:'VD-INBOX-101',expectedVersion:0,key:'bypass-001',action:{type:'VALIDATE'}},'QA actor'),/EXTRACTION_REQUIRED/);
   await assert.rejects(ledger.advanceCaseProcessing('VD-INBOX-101',{type:'NO_CLAIM_REQUIRED',key:'legacy-bypass-001',expectedVersion:0,actor:'QA legacy reviewer',role:'processor',rationale:'Attempt to close from an older workstep'}),/LIFECYCLE_ROUTE_REQUIRED/);
 
+  // Email intake with no prepared fixture, then a reply that fills the gap.
+  const mail=require('../core/lifecycle-mail'),env={VD_LIFECYCLE_INTAKE_MODE:'PM_GTM_MAIL',VD_LIFECYCLE_PM_GTM_SENDER:'pm-gtm@example.test'};
+  const inbox=new LifecycleStore(ledger,{env});
+  const deliver=async(kind,id)=>{const m=mail.sample(kind);await pool.query("INSERT INTO vd_messages(workspace_id,source,message_id,case_id,content_hash,vendor_key,subject,body,summary) VALUES($1,'GMAIL',$2,'VD-MAIL-1',$3,'aster technologies',$4,$5,'Program')",['qa_lifecycle',id,require('node:crypto').createHash('sha256').update(id).digest('hex'),m.subject,m.body]);await ledger._tx(db=>ledger._event(db,'VD-MAIL-1','EMAIL_INDEXED','INTAKE','SOURCE-'+id,{messageId:id,senderAddress:m.from}));};
+  await pool.query("INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,first_subject) VALUES($1,'VD-MAIL-1','Aster Technologies','aster technologies','Program')",['qa_lifecycle']);
+  const {processMessage}=require('../core/lifecycle-gmail'),run={VD_LIFECYCLE_ENABLED:'true'};
+  await deliver('missing','m1');let out=await processMessage(ledger,{caseId:'VD-MAIL-1',messageId:'m1',...mail.sample('missing')},run,{service:inbox});assert.equal(out.status,'SOURCE_REVIEW_REQUIRED');
+  await deliver('reply','m2');out=await processMessage(ledger,{caseId:'VD-MAIL-1',messageId:'m2',...mail.sample('reply')},run,{service:inbox});assert.equal(out.status,'FIELDS_VALIDATED');
+  let email=await inbox.get('VD-MAIL-1');assert.equal(email.failure,null);assert.equal(email.reseller,'R-AST-02');assert.equal((await inbox.intakeEmail({caseId:'VD-MAIL-1',messageId:'m2'},'QA')).idempotent,true);
+  email=await inbox.act({caseId:email.id,expectedVersion:email.version,key:'mail-submit',action:{type:'SUBMIT'}},'QA actor');assert.equal(email.stage,1);
+  await assert.rejects(new LifecycleStore(ledger,{env:{VD_LIFECYCLE_INTAKE_MODE:'PM_GTM_MAIL',VD_LIFECYCLE_PM_GTM_SENDER:'someone@else.test'}}).intakeEmail({caseId:'VD-MAIL-1',messageId:'m2'},'QA'),/NOT_AUTHORIZED/);
  }finally{await close();}
 });

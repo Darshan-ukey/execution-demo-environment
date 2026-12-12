@@ -413,7 +413,7 @@ function receive(cases,email){
   return {case:open,result:'joined'};
  }
  let n=1;while(cases.some(c=>c.id===`VD-E${String(n).padStart(2,'0')}`))n++;
- const c={id:`VD-E${String(n).padStart(2,'0')}`,origin:'EMAIL',scenario:'EMAIL',name:'Program request by email',story:'Created from an incoming email.',pricingMode:'DELTA',basis:0,percent:0,version:0,
+ const c={id:email.caseId||`VD-E${String(n).padStart(2,'0')}`,origin:'EMAIL',scenario:'EMAIL',name:'Program request by email',story:'Created from an incoming email.',pricingMode:'DELTA',basis:0,percent:0,version:0,
   owner:'Aisha Shah',queue:'Front Office',stage:0,mode:'Assisted',priority:'Normal',age:0,history:[],messages:[message],edits:{},reviewed:false,repaired:false,receivedAt:at,threadId:email.threadId||null,sourceEmail:message};
  log(c,'Email received and case opened',email.subject,'Intake agent');
  outcome(c,apply(c,parsed));cases.push(c);
@@ -674,7 +674,7 @@ async function refreshConnected(){if(!remote)return;try{const data=await remoteR
 function stepControl(c,action){
  const type={stepfail:'FAIL_STEP',stepretry:'RETRY_STEP',stepmanual:'MANUAL_STEP'}[action],actor=persona==='supervisor'?'Morgan Lee':'Aisha Shah';
  if(c.origin==='EMAIL'&&!remote&&action==='stepretry'){root.LifecycleMail.rerun(c);render();toast(c.history.at(-1).title);return true;}
- if(c.origin==='EMAIL'&&!remote&&action==='stepmanual'&&c.stage===0){modal('Correct the details','<p>Fix what was read from the email. The checks and calculation run again.</p><label>Details<textarea id="manualText" rows="12">'+esc(root.LifecycleMail.editable(c))+'</textarea></label>',()=>{root.LifecycleMail.correct(c,$('manualText').value,actor);render();toast(c.history.at(-1).title);});return true;}
+ if(c.origin==='EMAIL'&&action==='stepmanual'&&c.stage===0){modal('Correct the details','<p>Fix what was read from the email. The checks and calculation run again.</p><label>Details<textarea id="manualText" rows="12">'+esc(root.LifecycleMail.editable(c))+'</textarea></label>',()=>{if(remote)return sendRemote(c,{type:'EMAIL_CORRECT',text:$('manualText').value});root.LifecycleMail.correct(c,$('manualText').value,actor);render();toast(c.history.at(-1).title);});return true;}
  if(action==='stepretry'&&remote&&root.LifecycleSteps.failureOf(c)?.taskId)return remoteAction(c,'agentretry');
  const run=extra=>{if(remote)return sendRemote(c,{type,...extra});try{model.stepAction(c,type,{actor,...extra});render();toast(c.history.at(-1).title);}catch(e){toast(e.message);}};
  if(action==='stepmanual'){modal('Do this step manually','<label>What did you check or correct?<textarea id="manualReason">Checked against the source email and completed by hand.</textarea></label>',()=>run({reason:$('manualReason').value}));return true;}

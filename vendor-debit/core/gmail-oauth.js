@@ -244,7 +244,8 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
   const evidence=await attachments(m.payload,m.id,token,fetcher);
   const refs=references(subject,body+"\n"+evidence.referenceText);
   const businessSignal=/\b(?:DEBIT|CLAIM|DISPUTE|SHORTAGE|INVOICE|PURCHASE ORDER|PRICING|PRICE PROTECTION|IMEI|SERIAL|RMA|VENDOR RETURN|RECONCILIATION|REBATE|PROMOTION|QUANTITY MISMATCH)\b/i.test(subject+" "+body+" "+evidence.referenceText);
-  const lifecycleSignal=env.VD_LIFECYCLE_ENABLED==="true"&&require("./lifecycle-gmail").matchFixture(subject+"\n"+body).length===1;
+  const programMail=env.VD_LIFECYCLE_ENABLED==="true"?require("./lifecycle-mail").read(subject,body):null;
+  const lifecycleSignal=!!programMail&&(require("./lifecycle-gmail").matchFixture(subject+"\n"+body).length===1||!!programMail.fields.program||programMail.lines.length>0);
   if(!Object.keys(refs).length&&!businessSignal&&!lifecycleSignal){
    // A short vendor reply such as "Accepted, thanks" may contain no claim vocabulary,
    // yet belong to a previously indexed debit thread. Never discard that follow-up.

@@ -119,7 +119,7 @@ function receive(cases,email){
   return {case:open,result:'joined'};
  }
  let n=1;while(cases.some(c=>c.id===`VD-E${String(n).padStart(2,'0')}`))n++;
- const c={id:`VD-E${String(n).padStart(2,'0')}`,origin:'EMAIL',scenario:'EMAIL',name:'Program request by email',story:'Created from an incoming email.',pricingMode:'DELTA',basis:0,percent:0,version:0,
+ const c={id:email.caseId||`VD-E${String(n).padStart(2,'0')}`,origin:'EMAIL',scenario:'EMAIL',name:'Program request by email',story:'Created from an incoming email.',pricingMode:'DELTA',basis:0,percent:0,version:0,
   owner:'Aisha Shah',queue:'Front Office',stage:0,mode:'Assisted',priority:'Normal',age:0,history:[],messages:[message],edits:{},reviewed:false,repaired:false,receivedAt:at,threadId:email.threadId||null,sourceEmail:message};
  log(c,'Email received and case opened',email.subject,'Intake agent');
  outcome(c,apply(c,parsed));cases.push(c);
