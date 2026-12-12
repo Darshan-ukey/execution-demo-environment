@@ -17,7 +17,7 @@ function authorized(req,secret){
  const a=Buffer.from(candidate),b=Buffer.from(secret);
  return a.length===b.length&&crypto.timingSafeEqual(a,b);
 }
-function createHandler({env=process.env,storeFactory=database}={}){
+function createHandler({env=process.env,storeFactory=database,schedulerSweep=require("../vendor-debit/core/lifecycle-auto-coordinator").sweep}={}){
  return async function handler(req,res){
   res.setHeader("Cache-Control","no-store");
   res.setHeader("X-Content-Type-Options","nosniff");
@@ -44,7 +44,7 @@ function createHandler({env=process.env,storeFactory=database}={}){
     // Time-derived rotation avoids always starting at the first case after a restart.
     const {cases}=await service.list();const ids=cases.map(c=>c.id).sort();
     const after=ids.length?ids[Math.floor(Date.now()/60000)%ids.length]:"";
-    return res.status(200).json(await require("../vendor-debit/core/lifecycle-auto-coordinator").sweep(service,{after,limit:4}));
+    return res.status(200).json(await schedulerSweep(service,{after,limit:1}));
    }catch{return res.status(503).json({error:"AUTONOMY_SWEEP_FAILED"});}
   }
   const principal=access.principal(req,env);
