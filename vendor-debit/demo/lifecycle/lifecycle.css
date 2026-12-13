@@ -46,3 +46,4 @@ body.in-case header,body.in-case footer{display:none}body.in-case main{padding:1
 .environment a{color:inherit;text-decoration:underline}
 
 .mail-link{white-space:nowrap;font-weight:600;font-size:13px;padding:6px 4px}
+.mail-status{font-size:12px;color:#667a86;max-width:190px}

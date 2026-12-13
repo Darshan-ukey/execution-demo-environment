@@ -57,6 +57,28 @@ function teamLoad(cases,h){
  const owners=[...new Set(open.map(c=>c.owner))].sort();
  return `<div class="two-col"><div class="panel"><div class="panel-head"><h3>Load by team</h3></div><div class="table-scroll"><table class="load">${head}<tbody>${h.STAGES.slice(0,4).map((n,i)=>row(n,open.filter(c=>c.stage===i))).join('')}</tbody></table></div></div><div class="panel"><div class="panel-head"><h3>Load by person</h3></div><div class="table-scroll"><table class="load">${head}<tbody>${owners.map(o=>row(h.esc(o),open.filter(c=>c.owner===o))).join('')}</tbody></table></div></div></div>`;
 }
-const API={stagePanel,stepStrip,teamLoad,tracker};
+/** One page for the whole story of a case. Reads only what the case already holds; it never creates records. */
+function case360(c,h){
+ const t=h.totals(c),e=h.esc,money=v=>h.money(c,v),when=x=>x?new Date(x).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+ const r=c.recovery,claimed=c.stage>0&&!c.closedEarly;
+ const table=(title,head,rows,empty)=>`<div class="panel"><div class="panel-head"><h3>${title}</h3></div><div class="panel-body">${rows.length?`<div class="lines table-scroll"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<small>${empty}</small>`}</div></div>`;
+ const summary=figures([['Program loaded',money(t.authorized)],['Claimed',claimed?money(t.claim):'Not yet'],['Credit received',money(t.credit)],['Still open',claimed?money(t.residual):'—',claimed&&t.residual?'warn':'good']]);
+ const entered=i=>i===0?h.tat(c).received:(c.valueReceipts||[]).find(x=>x.stageBefore<i&&x.stageAfter>=i)?.at;
+ const journey=h.STAGES.map((name,i)=>[e(name),c.closedEarly&&i>0?'Not reached':i<c.stage?'Done':i===c.stage?(c.stage===4?'Closed':'Current · '+e(h.status(c))):'Not reached',i<=c.stage?when(entered(i))||'—':'']);
+ const mails=(c.messages?.length?c.messages:c.sourceEmail?[c.sourceEmail]:[]).map(m=>[when(m.at),'Received',e(m.sender||''),e(m.subject||'')]);
+ const ask=c.pendingClarification;
+ if(ask)mails.push([when(ask.sentAt),ask.status==='SENT'?'Sent':ask.status==='SENT_SIMULATED'?'Sent · simulated':'Prepared, not sent',e(ask.recipient||''),e(ask.subject||'Request for information')]);
+ for(const f of r?.followups||[])mails.push([when(f.at),'Sent · simulated',e(f.to),'Payment reminder '+f.sequence]);
+ const docs=[],approval=c.frontOffice?.approvalEvidence,load=c.frontOffice?.loadReceipt;
+ if(approval?.present)docs.push(['Approval PDF',e(approval.name||''),e(approval.source||'')]);
+ if(load)docs.push(['SAP agreement load',e(load.id),`${load.quantity} units · simulated`]);
+ for(const d of c.debitNotes||(c.outputIssued?r?.documents:[])||[])docs.push(['Debit note',e(d.id),money(d.amount)+' · simulated']);
+ for(const x of r?.credits||[])docs.push(['Vendor credit note',e(x.id),money(x.amount)+(x.matched?' · matched':' · not matched')]);
+ if(r?.ap?.ack)docs.push(['AP posting',e(r.ap.ack.id),'Simulated']);
+ return summary+table('Journey',['Stage','Position','Reached'],journey,'')
+  +table('Emails and messages',['When','Direction','Who','Subject'],mails,c.origin==='EMAIL'?'No messages recorded.':'Sample case: see Case source for its program email.')
+  +table('Documents',['Type','Reference','Detail'],docs,'No documents yet.');
+}
+const API={stagePanel,stepStrip,teamLoad,tracker,case360};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleScreens=API;
 })(typeof window!=='undefined'?window:globalThis);
