@@ -5,6 +5,7 @@ const crypto=require("node:crypto");
 const {PostgresCaseLedger}=require("../vendor-debit/core/postgres-case-ledger");
 const {tokenEquals}=require("../vendor-debit/core/posting-review");
 const access=require("../vendor-debit/core/demo-role-access");
+const session=require("../vendor-debit/core/gmail-session");
 let pool;
 function database(env=process.env){
  if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CONFIGURED");
@@ -16,6 +17,15 @@ function authorized(req,secret){
  if(typeof candidate!=="string"||!secret||typeof secret!=="string")return false;
  const a=Buffer.from(candidate),b=Buffer.from(secret);
  return a.length===b.length&&crypto.timingSafeEqual(a,b);
+}
+const LIFECYCLE_VIEWS=["lifecycle","lifecycle-status","lifecycle-pdf","lifecycle-archive"];
+const LIFECYCLE_TYPES=["LIFECYCLE_CREATE","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_RESET"];
+/** Gmail sign-in opens the lifecycle work queue and nothing else in this API. An access code, if sent, must be right. */
+function mailboxPrincipal(req,env){
+ if(env.VD_ACCESS_MODE==="role_tokens"||req.headers?.["x-demo-operator-token"])return null;
+ const lifecycle=req.method==="GET"?LIFECYCLE_VIEWS.includes(req.query?.view):req.method==="POST"&&LIFECYCLE_TYPES.includes(req.body?.type)&&session.sameOrigin(req,env);
+ if(!lifecycle||!session.mailbox(req,env))return null;
+ return {role:"mailbox_owner",actor:"Demo mailbox owner",mode:"gmail_session",namedIdentity:false};
 }
 function createHandler({env=process.env,storeFactory=database,schedulerSweep=require("../vendor-debit/core/lifecycle-auto-coordinator").sweep}={}){
  return async function handler(req,res){
@@ -49,7 +59,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
     return res.status(200).json({status:'OK',workspace:service.workspace,...await schedulerSweep(service,{after,limit:1})});
    }catch{return res.status(503).json({error:"AUTONOMY_SWEEP_FAILED"});}
   }
-  const principal=access.principal(req,env);
+  const principal=access.principal(req,env)||mailboxPrincipal(req,env);
   if(!principal)return res.status(401).json({error:"DEMO_ACCESS_REQUIRED"});
   const allowed=operation=>access.permitted(principal,operation);
   const denied=()=>res.status(403).json({error:"ROLE_PERMISSION_DENIED"});
@@ -104,7 +114,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
      try{return await require("../vendor-debit/core/lifecycle-auto-coordinator").drain(service,result.id,{maxSteps:1});}
      catch{return result;} // committed business event remains authoritative; recovery can resume
     };
-    if(body.type==="LIFECYCLE_RESET"){if(!["supervisor","demo_legacy"].includes(principal.role))return denied();return res.status(200).json(await service.reset(principal.actor));}
+    if(body.type==="LIFECYCLE_RESET"){if(!["supervisor","demo_legacy","mailbox_owner"].includes(principal.role))return denied();return res.status(200).json(await service.reset(principal.actor));}
     if(body.type==="LIFECYCLE_AGENT_NEXT")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-orchestrator").LifecycleOrchestrator)(service).next({caseId:body.caseId,expectedVersion:body.expectedVersion,retry:body.retry===true,autoStageZeroOnly:true},principal.actor));
     if(body.type==="LIFECYCLE_CREATE")return res.status(200).json(await continueEligible(await service.create({fixtureId:body.fixtureId,caseId:body.caseId},principal.actor)));
     if(body.type==="LIFECYCLE_CLARIFY_SEND")return res.status(200).json(await service.sendClarification(String(body.caseId||""),principal.actor));

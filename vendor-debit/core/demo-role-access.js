@@ -8,7 +8,9 @@ const PERMISSIONS={
   specialist:new Set(["read","ingest","replay","task","agent","feedback","posting"]),
   supervisor:new Set(["read","ingest","replay","task","agent","feedback","posting"]),
   manager:new Set(["read"]),
-  admin:new Set(["read","agent","feedback"])
+  admin:new Set(["read","agent","feedback"]),
+ // Signed in with the allowed Gmail account: the lifecycle work queue only (see api/case-ledger.js).
+ mailbox_owner:new Set(["read","ingest","task","agent"])
 };
 function eq(a,b){
  if(typeof a!=="string"||typeof b!=="string"||!a||!b)return false;

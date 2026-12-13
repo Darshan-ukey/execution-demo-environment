@@ -3,24 +3,8 @@ const crypto=require("node:crypto");
 const gmail=require("../vendor-debit/core/gmail-oauth");
 const access=require("../vendor-debit/core/demo-role-access");
 
-function makeSession(mailbox,env){
- const key=gmail.config(env).key;
- const payload=JSON.stringify({mailbox:mailbox.toLowerCase(),until:Date.now()+3600000,workspace:env.VD_WORKSPACE_ID||"demo"});
- return gmail.seal(payload,key);
-}
-function sessionMailbox(req,env){
- const item=String(req.headers?.cookie||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("vd_gmail_session="));
- if(!item)return null;
- try{
-  const obj=JSON.parse(gmail.unseal(decodeURIComponent(item.slice("vd_gmail_session=".length)),gmail.config(env).key));
-  if(obj.workspace!==(env.VD_WORKSPACE_ID||"demo")||obj.until<Date.now()||obj.mailbox!==env.GMAIL_ALLOWED_MAILBOX?.toLowerCase())return null;
-  return obj.mailbox;
- }catch{return null;}
-}
-function sameOrigin(req,env){
- try{return String(req.headers?.origin||"")===new URL(env.GMAIL_OAUTH_REDIRECT_URI).origin;}
- catch{return false;} // Fail closed when OAuth origin has not yet been configured.
-}
+const session=require("../vendor-debit/core/gmail-session");
+const {mailbox:sessionMailbox,sameOrigin}=session;
 
 function createHandler({env=process.env,service=gmail}={}){
  return async(req,res)=>{
@@ -41,9 +25,9 @@ function createHandler({env=process.env,service=gmail}={}){
    if(req.query?.error)return res.status(400).send("Gmail authorization was declined.");
    try{
     const out=await service.callback(req.query,env);
-    res.setHeader("Set-Cookie","vd_gmail_session="+encodeURIComponent(makeSession(out.mailbox,env))+"; HttpOnly; Secure; SameSite=Lax; Path=/api/gmail-oauth; Max-Age=3600");
+    res.setHeader("Set-Cookie",session.setCookie(out.mailbox,env));
     res.setHeader("Content-Type","text/html; charset=utf-8");
-    return res.status(200).send("<!doctype html><title>Gmail connected</title><p>Gmail connected successfully. You may close this tab.</p>");
+    return res.status(200).send("<!doctype html><title>Gmail connected</title><meta name=viewport content=\"width=device-width\"><p>Gmail connected successfully.</p><p><a href=\"/\">Open the work queue</a> and select Connect backend.</p><p><a href=\"/vendor-debit/demo/communications.html\">Pull emails</a></p>");
    }catch{return res.status(400).json({error:"GMAIL_OAUTH_CALLBACK_FAILED"});}
   }
   const principal=access.principal(req,env);
