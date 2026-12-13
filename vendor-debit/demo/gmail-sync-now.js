@@ -5,6 +5,7 @@
  const results=document.getElementById("gmailSyncResults");
  if(!button||!status||!results)return;
  const mailbox="darsh.testmail@gmail.com";
+ const QUEUE={FIELDS_VALIDATED:"in the queue, ready to work",WAITING_INFORMATION:"in the queue, waiting for information",SOURCE_REVIEW_REQUIRED:"in the queue, needs a person",CHANGE_HELD_FOR_PERSON:"in the queue, changed terms held for a person",CLOSED_CASE_FLAGGED:"closed case flagged",PROGRAM_REFERENCE_REQUIRED:"not added, no program number or lines found",REVIEW_REQUIRED:"not re-read, an earlier copy was left as it was",PROCESSING_HELD:"NOT added, processing failed",DISABLED:"not added, the new intake is off"};
  function show(text){status.textContent=text;}
  function render(items){
   results.replaceChildren();
@@ -30,6 +31,11 @@
    const label=document.createElement("span");
    label.textContent=[item.messageId||item.id||"Message",outcome,item.caseStatus||"",item.reason||""].filter(Boolean).join(" · ");
    line.append(label);
+   if(item.lifecycle){
+    const queue=document.createElement("div");queue.style.fontWeight="600";
+    queue.textContent="Work queue: "+(QUEUE[item.lifecycle.status]||item.lifecycle.status)+(item.lifecycle.reason?" ("+item.lifecycle.reason+")":"");
+    line.append(queue);
+   }
    if(item.caseId){
     const link=document.createElement("a");
     link.href="/vendor-debit/demo/workbench.html?gmailCase="+encodeURIComponent(item.caseId);

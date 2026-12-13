@@ -264,7 +264,7 @@ async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fet
   const raw={source:"GMAIL",messageId:m.id,vendor,subject,body:body.slice(0,40000),threadId:m.threadId,sentAt:new Date(Number(m.internalDate)||Date.now()).toISOString(),vendorSource,senderAddress:from.slice(0,254),refs,attachments:evidence.metadata};
   try{const result=await store.ingestMessage(raw);
    if(env.VD_LIFECYCLE_ENABLED==="true"){
-    try{result.lifecycle=await require("./lifecycle-gmail").processMessage(store,{...result,body:raw.body,subject:raw.subject},env);}catch(e){result.lifecycle={status:"PROCESSING_HELD",reason:/^(LIFECYCLE_|INVALID_EXTRACTION_)/.test(e.message||"")?e.message:"LIFECYCLE_PROCESSING_UNCONFIRMED"};}
+    try{result.lifecycle=await require("./lifecycle-gmail").processMessage(store,{...result,body:raw.body,subject:raw.subject},env);}catch(e){console.warn("LIFECYCLE_HELD",result.caseId,e.code||"",String(e.message||"").slice(0,200));result.lifecycle={status:"PROCESSING_HELD",reason:/^(LIFECYCLE_|INVALID_EXTRACTION_)/.test(e.message||"")?e.message:"LIFECYCLE_PROCESSING_UNCONFIRMED"};}
    }
    results.push(result);
   }catch(error){
