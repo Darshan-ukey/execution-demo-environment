@@ -54,7 +54,7 @@ function retry(c){
  const f=failureOf(c);if(!f)throw Error('NO_FAILED_STEP');
  if(f.attempts>=3)throw Error('RETRY_LIMIT: complete this step manually');
  const s=find(f.stepId);c.failure=null;
- return {title:s.name+' retried successfully',detail:'Attempt '+(f.attempts+1)+' succeeded.'};
+ return {title:s.name+' retried successfully'+(c.origin==='EMAIL'?'':' (simulated)'),detail:'Attempt '+(f.attempts+1)+' succeeded.'};
 }
 function manual(c,actor,reason){
  const f=failureOf(c);if(!f)throw Error('NO_FAILED_STEP');

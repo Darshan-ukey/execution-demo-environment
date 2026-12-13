@@ -1,7 +1,7 @@
 name: G3 regression
 on:
   push:
-    branches: [docs/ingram-lifecycle-demo-20261210]
+    branches: [docs/ingram-lifecycle-demo-20261210, claude/operator-ui-20261212]
   workflow_dispatch:
 permissions:
   contents: read

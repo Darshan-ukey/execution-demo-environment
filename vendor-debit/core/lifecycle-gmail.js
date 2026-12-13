@@ -12,8 +12,11 @@ async function processMessage(ledger,message,env,{service=new LifecycleStore(led
  if(current?.origin==='EMAIL'||(!current&&matchFixture((message.subject||'')+'\n'+message.body).length!==1)){
   const mail=require('./lifecycle-mail'),read=mail.read(message.subject,message.body);
   if(!current&&!read.fields.program&&!read.lines.length)return {status:'PROGRAM_REFERENCE_REQUIRED'};
-  const c=await service.intakeEmail({caseId:message.caseId,messageId:message.messageId},'Lifecycle intake agent');
-  return {status:c.failure?'SOURCE_REVIEW_REQUIRED':'FIELDS_VALIDATED',caseId:c.id,stage:c.stage,modelUsed:false};
+  let c=await service.intakeEmail({caseId:message.caseId,messageId:message.messageId},'Lifecycle intake agent');
+  let sentNow=false;
+  if(c.pendingClarification?.status==='PREPARED_NOT_SENT'&&env.VD_LIFECYCLE_AUTO_EMAIL==='true'&&env.GMAIL_OUTBOUND_ENABLED==='true'){c=await service.sendClarification(c.id,'Configured lifecycle clarification policy');sentNow=!!c.clarificationSentNow;}
+  const status=c.postCloseNotice?'CLOSED_CASE_FLAGGED':c.pendingChange?'CHANGE_HELD_FOR_PERSON':c.clarificationPending?'WAITING_INFORMATION':c.failure?'SOURCE_REVIEW_REQUIRED':'FIELDS_VALIDATED';
+  return {status,caseId:c.id,stage:c.stage,modelUsed:c.extractionRun?.mode==='AI_READER',reader:c.extractionRun?.mode||null,clarification:c.pendingClarification?.status||null,sentNow};
  }
  if(!current){const refs=matchFixture((message.subject||'')+'\n'+message.body);if(refs.length!==1)return {status:'PROGRAM_REFERENCE_REQUIRED'};current=await service.create({fixtureId:refs[0].id,caseId:message.caseId},'GMAIL_LIFECYCLE_ADAPTER');}
  if(current.stage!==0)return {status:'INDEXED_FOR_STAGE_REVIEW',stage:current.stage};

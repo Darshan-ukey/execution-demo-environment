@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-const decisions=new Set(['VALIDATE','SUBMIT','REVIEW_FO_FIELD','TAKE_OVER','RETURN_TO_AI','REJECT','RESOLVE','ADJUST','AP_ACK','RESUBMIT','RESOLVE_UNMATCHED','RECOVERY_ROUTE','EDIT','EXTRACTION_REVIEW']);
+const decisions=new Set(['VALIDATE','SUBMIT','REVIEW_FO_FIELD','TAKE_OVER','RETURN_TO_AI','REJECT','RESOLVE','ADJUST','AP_ACK','RESUBMIT','RESOLVE_UNMATCHED','RECOVERY_ROUTE','EDIT','EXTRACTION_REVIEW','RETRY_STEP','MANUAL_STEP','EMAIL_CORRECT','CLOSE_EARLY','ACCEPT_CHANGE','KEEP_CURRENT','ACK_NOTICE']);
 const time=x=>typeof x==='string'?Date.parse(x):NaN;
 function record(c,{key,action,origin,stageBefore,status,at=new Date().toISOString(),fromCreation=false}){
  c.valueReceipts=c.valueReceipts||[];
@@ -17,7 +17,7 @@ function measure(c){
  let observedAgentMs=0,end=-Infinity;for(const [a,b] of intervals){observedAgentMs+=Math.max(0,b-Math.max(a,end));end=Math.max(end,b);}
  let waitingMs=0,waitingIntervals=0;for(let i=1;i<unique.length;i++){const a=unique[i-1],b=unique[i],d=time(b.at)-time(a.at);if(/^Awaiting (information|vendor|delivery|AP)$/.test(a.status||'')&&Number.isFinite(d)&&d>=0){waitingMs+=d;waitingIntervals++;}}
  const start=time(c.valueTrackingStartedAt),last=time(unique.at(-1)?.at);
- return {caseId:c.id,scope:'INSTRUMENTED_ACTIONS_ONLY',coverage:c.valueCoverage||'PARTIAL',receiptCount:unique.length,humanDecisions:human.length,automaticStageTransitions:transitions('AUTOMATION'),policyStageTransitions:transitions('POLICY_TRANSITION'),completedSpecialists:tasks.filter(t=>t.status==='COMPLETED').length,failedSpecialists:tasks.filter(t=>t.status==='FAILED').length,observedAgentMs,elapsedToLastActionMs:Number.isFinite(start)&&Number.isFinite(last)&&last>=start?last-start:null,waitingMs:waitingIntervals?waitingMs:null,waitingIntervals,humanEffortMs:null,manualBaselineMs:null,savingsMs:null,closed:c.stage===4};
+ return {caseId:c.id,scope:'INSTRUMENTED_ACTIONS_ONLY',coverage:c.valueCoverage||'PARTIAL',receiptCount:unique.length,humanDecisions:human.length,automaticStageTransitions:transitions('AUTOMATION'),policyStageTransitions:transitions('POLICY_TRANSITION'),completedSpecialists:tasks.filter(t=>t.status==='COMPLETED').length,failedSpecialists:tasks.filter(t=>t.status==='FAILED').length,observedAgentMs,elapsedToLastActionMs:Number.isFinite(start)&&Number.isFinite(last)&&last>=start?last-start:null,waitingMs:waitingIntervals?waitingMs:null,waitingIntervals,humanEffortMs:null,manualBaselineMs:null,savingsMs:null,closed:c.stage===4&&!c.closedEarly,closedEarly:!!c.closedEarly};
 }
 function compare(c,baseline){
  const m=measure(c);

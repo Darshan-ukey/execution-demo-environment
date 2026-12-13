@@ -40,9 +40,16 @@ function stagePanel(c,stage,workbench,h){
 }
 const KIND={SYSTEM:'System',AI:'AI',RULE:'Rule',HUMAN:'Person'};
 const MARK={done:'✓',current:'●',waiting:'…',failed:'✕',pending:'○'};
+/** Says what really ran. Sample cases are simulated; only an email read by a model is labelled AI. */
+function labels(c){
+ if(c.origin!=='EMAIL')return {kind:s=>KIND[s.kind]+(s.kind==='HUMAN'?'':' · simulated'),note:'Sample case: system, rule and AI steps are simulated.'};
+ const run=c.extractionRun||{},ai=run.mode==='AI_READER';
+ return {kind:s=>s.kind==='AI'?(ai&&s.id==='extract'?'AI':'Rule'):KIND[s.kind],note:ai?`Email read by AI (${run.model}); checks and amounts by rules.`:`Email read by rules, AI not used${run.fallbackReason?': '+run.fallbackReason.replaceAll('_',' ').toLowerCase():''}.`};
+}
 function stepStrip(c,stage,h,live){
+ const label=labels(c);
  const list=h.steps.view(c,stage,{blocked:live&&h.blockers(c).length>0,waiting:live&&(!!c.clarificationPending||/^Awaiting/.test(h.status(c)))}),failed=list.find(s=>s.status==='failed'),done=list.filter(s=>s.status==='done').length;
- return `<div class="steps"><div class="eyebrow">Steps · ${done} of ${list.length} done</div><ol>${list.map(s=>`<li class="${s.status}" title="${h.esc(s.note||s.name)}"><i>${MARK[s.status]}</i><span>${h.esc(s.name)}</span><em class="kind ${s.kind}">${KIND[s.kind]}</em></li>`).join('')}</ol>${failed&&live?`<div class="step-failed"><strong>${h.esc(failed.name)} failed</strong><p>${h.esc(failed.note)}</p></div>`:''}${list.filter(s=>s.note&&s.status!=='failed').map(s=>`<small>${h.esc(s.note)}</small>`).join('')}</div>`;
+ return `<div class="steps"><div class="eyebrow">Steps · ${done} of ${list.length} done</div><ol>${list.map(s=>`<li class="${s.status}" title="${h.esc(s.note||s.name)}"><i>${MARK[s.status]}</i><span>${h.esc(s.name)}</span><em class="kind ${label.kind(s)==='Rule'?'RULE':s.kind}">${label.kind(s)}</em></li>`).join('')}</ol><small>${h.esc(label.note)}</small>${failed&&live?`<div class="step-failed"><strong>${h.esc(failed.name)} failed</strong><p>${h.esc(failed.note)}</p></div>`:''}${list.filter(s=>s.note&&s.status!=='failed').map(s=>`<small>${h.esc(s.note)}</small>`).join('')}</div>`;
 }
 function teamLoad(cases,h){
  const open=cases.filter(c=>c.stage<4),row=(name,list)=>{const late=list.filter(c=>h.tat(c).state==='breached').length,oldest=Math.max(0,...list.map(c=>h.tat(c).inQueue));return `<tr><td>${name}</td><td>${list.length}</td><td>${list.filter(c=>h.bucket(c)==='needs').length}</td><td>${list.filter(c=>h.bucket(c)==='waiting').length}</td><td class="${late?'late':''}">${late}</td><td>${list.length?h.span(oldest):'—'}</td></tr>`;};

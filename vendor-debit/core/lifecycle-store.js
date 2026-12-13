@@ -5,14 +5,18 @@ const model=require('./lifecycle-model');
 const value=require('./lifecycle-value');
 const extraction=require('./lifecycle-extraction');
 const intake=require('./lifecycle-intake');
+const mailReader=require('./lifecycle-mail-ai');
 const mail=require('./lifecycle-mail');
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const text=(s,max=160)=>typeof s==='string'&&s.length>0&&s.length<=max;
 const clone=x=>JSON.parse(JSON.stringify(x));
 function applyAction(c,action,{actor,autoPolicy=false}={}){
  if(!text(actor)||!action||!text(action.type))throw Error('INVALID_LIFECYCLE_ACTION');
- if(c.stage===4)throw Error('LIFECYCLE_CASE_CLOSED');
  const a=action.type;
+ if(a==='ACK_NOTICE'){mail.acknowledge(c,actor);return c;}
+ if(c.stage===4)throw Error('LIFECYCLE_CASE_CLOSED');
+ if(a==='ACCEPT_CHANGE'||a==='KEEP_CURRENT'){mail.resolveChange(c,a==='ACCEPT_CHANGE',actor);return c;}
+ if(c.pendingChange&&['VALIDATE','SUBMIT','RUN_NEXT','AP_ACK'].includes(a))throw Error('LIFECYCLE_CHANGE_DECISION_REQUIRED');
  if(c.origin==='EMAIL'&&c.failure&&c.stage===0&&a==='RETRY_STEP'){mail.rerun(c);return c;}
  if(a==='EMAIL_CORRECT'){if(c.origin!=='EMAIL'||!text(action.text,4000))throw Error('INVALID_FIELD_EDIT');mail.correct(c,action.text,actor);c.reviewed=false;return c;}
  if(c.requiresExtraction&&!c.extraction&&['VALIDATE','SUBMIT','RUN_NEXT'].includes(a))throw Error('LIFECYCLE_EXTRACTION_REQUIRED');
@@ -55,7 +59,7 @@ function applyAction(c,action,{actor,autoPolicy=false}={}){
  return c;
 }
 class LifecycleStore{
- constructor(ledger,{env=process.env,extractor=extraction.extract}={}){this.ledger=ledger;this.pool=ledger.pool;this.workspace=ledger.workspace;this.env=env;this.extractor=extractor;}
+ constructor(ledger,{env=process.env,extractor=extraction.extract,reader=mailReader.read}={}){this.reader=reader;this.ledger=ledger;this.pool=ledger.pool;this.workspace=ledger.workspace;this.env=env;this.extractor=extractor;}
  async list(){const r=await this.pool.query("SELECT state->'lifecycle' AS lifecycle FROM vd_task_snapshots WHERE workspace_id=$1 AND state ? 'lifecycle' ORDER BY case_id LIMIT 200",[this.workspace]);return {cases:r.rows.map(x=>model.upgradeFo(x.lifecycle)),persistence:'POSTGRES',workspace:this.workspace};}
  async get(caseId){const r=await this.pool.query("SELECT state->'lifecycle' AS lifecycle FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);return model.upgradeFo(r.rows[0]?.lifecycle)||null;}
  async nextCaseId(fixtureId){const r=await this.pool.query("SELECT case_id,state ? 'lifecycle' AS live,state ? 'lifecycleArchive' AS archived FROM vd_task_snapshots WHERE workspace_id=$1 AND (case_id=$2 OR case_id LIKE $3)",[this.workspace,fixtureId,fixtureId+'-R%']);if(!r.rows.some(x=>x.case_id===fixtureId&&x.archived))return fixtureId;const live=r.rows.find(x=>x.live);return live?live.case_id:fixtureId+'-R'+(r.rows.length+1);}
@@ -100,13 +104,19 @@ class LifecycleStore{
  /** A program email with no prepared fixture: read it, then open or update the case. */
  async intakeEmail({caseId,messageId},actor){if(!/^VD-[A-Za-z0-9-]{3,80}$/.test(caseId||'')||!text(messageId,200))throw Error('INVALID_LIFECYCLE_REQUEST');
   const r=await this.pool.query("SELECT m.body,m.subject,e.payload->>'senderAddress' AS sender FROM vd_messages m LEFT JOIN vd_events e ON e.workspace_id=m.workspace_id AND e.case_id=m.case_id AND e.type='EMAIL_INDEXED' AND e.payload->>'messageId'=m.message_id WHERE m.workspace_id=$1 AND m.source='GMAIL' AND m.message_id=$2 AND m.case_id=$3 LIMIT 1",[this.workspace,messageId,caseId]);
-  const source=r.rows[0];if(!source)throw Error('LIFECYCLE_SOURCE_NOT_FOUND');return this.ledger._tx(async db=>{
+  const source=r.rows[0];if(!source)throw Error('LIFECYCLE_SOURCE_NOT_FOUND');
+  const known=await this.get(caseId);if(known?.messages?.some(m=>m.messageId===messageId)){if(!intake.authorized(source.sender,known,this.env))throw Error('LIFECYCLE_SOURCE_NOT_AUTHORIZED');return {...known,idempotent:true};}
+  // The sender is checked before any model call; the call itself stays outside the transaction.
+  if(!intake.authorized(source.sender,known||{},this.env)&&intake.simple(this.env))throw Error('LIFECYCLE_SOURCE_NOT_AUTHORIZED');
+  const {parsed,extraction:run}=await this.reader({subject:source.subject,body:source.body},{env:this.env});
+  const files=await this.pool.query("SELECT source_message_id,attachment_id,filename,mime_type,size_bytes FROM vd_gmail_attachments WHERE workspace_id=$1 AND case_id=$2 AND source_message_id=$3 ORDER BY created_at",[this.workspace,caseId,messageId]);
+  return this.ledger._tx(async db=>{
    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);
    const snap=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);
    const old=snap.rows[0]?.state,current=old?.lifecycle?clone(old.lifecycle):null;
    if(current&&current.origin!=='EMAIL')throw Error('CONFLICTING_LIFECYCLE_FIXTURE');
    if(!current&&old?.execution?.runtime)throw Error('LIFECYCLE_EXISTING_ACTIVE_EXECUTION');
-   const list=current?[current]:[],email={caseId,messageId,threadId:caseId,from:source.sender,subject:source.subject,body:source.body};
+   const list=current?[current]:[],email={caseId,messageId,threadId:caseId,from:source.sender,subject:source.subject,body:source.body,parsed,extraction:run,attachments:files.rows,simulate:false};
    const {case:c,result}=mail.receive(list,email);
    if(!intake.authorized(source.sender,c,this.env))throw Error('LIFECYCLE_SOURCE_NOT_AUTHORIZED');
    if(result==='duplicate')return {...c,idempotent:true};
@@ -139,7 +149,7 @@ class LifecycleStore{
   if(!status){await gmail.prepareReply({mailbox,recipient:p.recipient,subject:p.subject,body:p.body,caseId,approvalId},this.env);status='PENDING_APPROVAL';}
   if(status==='PENDING_APPROVAL'){await gmail.approveReply({approvalId,reviewer:'Configured clarification policy',rationale:'Scoped test contact; nonfinancial missing-information request only'},this.env);status='APPROVED';}
   let receipt=status==='SENT'?{status:'SENT',gmailMessageId:prior.rows[0].gmail_message_id}:await gmail.sendApproved({approvalId,approvalRationale:'Configured nonfinancial clarification policy',approver:actor,expectedMailbox:mailbox},this.env);
-  await this.ledger._tx(async db=>{const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=r.rows[0]?.state;if(!state?.lifecycle||state.lifecycle.pendingClarification?.body!==p.body)return;state.lifecycle.pendingClarification={...state.lifecycle.pendingClarification,status:receipt.status,gmailMessageId:receipt.gmailMessageId,approvalId};state.lifecycle.version++;value.record(state.lifecycle,{key:caseId+':CLARIFICATION:'+approvalId,action:'CLARIFICATION_SENT',origin:'SYSTEM',stageBefore:0,status:model.status(state.lifecycle)});model.event(state.lifecycle,'Clarification sent','Provider-confirmed Gmail message '+receipt.gmailMessageId,actor,{execution:'GMAIL_PROVIDER_CONFIRMED'});await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);});return {...await this.get(caseId),clarificationSentNow:status!=='SENT'};
+  await this.ledger._tx(async db=>{const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=r.rows[0]?.state;if(!state?.lifecycle||state.lifecycle.pendingClarification?.body!==p.body)return;state.lifecycle.pendingClarification={...state.lifecycle.pendingClarification,status:receipt.status,gmailMessageId:receipt.gmailMessageId,approvalId};state.lifecycle.clarificationPending=receipt.status==='SENT';state.lifecycle.version++;value.record(state.lifecycle,{key:caseId+':CLARIFICATION:'+approvalId,action:'CLARIFICATION_SENT',origin:'SYSTEM',stageBefore:0,status:model.status(state.lifecycle)});model.event(state.lifecycle,'Clarification sent','Provider-confirmed Gmail message '+receipt.gmailMessageId,actor,{execution:'GMAIL_PROVIDER_CONFIRMED'});await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);});return {...await this.get(caseId),clarificationSentNow:status!=='SENT'};
  }
 
 }
