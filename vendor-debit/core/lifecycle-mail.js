@@ -89,7 +89,7 @@ function check({fields,lines,doubts=[]},{attachments}={}){
 /** Writes what was read back onto the case. Used on arrival, on a reply and after a manual correction. */
 function apply(c,parsed){
  const {code,vendor,lines,issue,asks}=check(parsed,{attachments:c.attachments}),f=parsed.fields,pdf=pdfOf(c.attachments);
- const quantity=lines.reduce((n,l)=>n+l.quantity,0),sales=lines.map(l=>({...l,quantity:Math.ceil(l.quantity/2)}));
+ const quantity=lines.reduce((n,l)=>n+l.quantity,0),sales=lines.map(l=>({...l,quantity:Math.ceil(l.quantity*3/4)}));
  Object.assign(c,{vendor:vendor?.name||f.vendor||'Vendor not identified',vendorCode:code||'UNK',country:vendor?.country||'SG',currency:vendor?.currency||'USD',
   program:f.program||'Reference not found',approval:f.approval||'',reseller:String(f.reseller||'').toUpperCase(),sku:lines[0]?.sku||'',rate:lines[0]?.rate||0,base:lines[0]?.base||0,
   approved:quantity,sold:sales.reduce((n,l)=>n+l.quantity,0),salesLines:sales,payee:'PAY-'+(code||'UNK'),invoice:'INV-'+c.id,debit:'DN-'+c.id,credit:'CN-'+c.id,

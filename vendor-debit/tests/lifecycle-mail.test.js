@@ -8,7 +8,7 @@ test('a complete email becomes a case calculated per line from the price list an
  assert.deepEqual(c.frontOffice.requestedLines.map(l=>[l.sku,l.base,l.rate]),[['AST-TAB-10',95,10],['AST-PH-128',420,12],['AST-BUD-02',38,7]]);
  assert.equal(m.totals(c).authorized,400+120+700);assert.equal(c.tatType,'2h');
  c.reviewed=true;m.advance(c);assert.equal(c.stage,1);assert.ok(m.boChecks(c).every(x=>x.ok),JSON.stringify(m.boChecks(c)));
- assert.equal(m.totals(c).claim,20*10+5*12+50*7);
+ assert.equal(m.totals(c).claim,30*10+8*12+75*7); // claim follows actual sales (75% simulated), not program quantity
  m.submitBo(c);m.receiveCredit(c);m.submitRecovery(c);m.acknowledgeAP(c,'Aisha Shah');m.submitRecovery(c);
  assert.equal(c.stage,4);assert.equal(m.totals(c).residual,0);
 });

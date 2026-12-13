@@ -27,3 +27,19 @@ test("no sign-in, another mailbox or a wrong code is refused; the right code sti
  assert.strictEqual(await call(read({cookie,"x-demo-operator-token":"wrong"})),401);
  assert.notStrictEqual(await call(read({"x-demo-operator-token":"sample-test-only"})),401);
 });
+
+test("money steps need the finance code unless the demo setting lets the mailbox owner approve",async()=>{
+ const run=async extra=>{
+  const res={setHeader(){},status(c){this.code=c;return this;},json(b){this.body=b;return this;}};
+  const pool={query:async()=>({rows:[]})};
+  const proto=require("../core/lifecycle-store").LifecycleStore.prototype,get=proto.get,act=proto.act;
+  let approver=null;proto.get=async()=>({stage:1});proto.act=async(input,actor)=>{approver=actor;return {};};
+  try{await createHandler({env:{...env,...extra},storeFactory:()=>({pool,workspace:"demo"})})({method:"POST",body:{type:"LIFECYCLE_ACTION",caseId:"c",action:{type:"SUBMIT"}},headers:{cookie,origin},query:{}},res);}
+  finally{proto.get=get;proto.act=act;}
+  return {code:res.code,approver};
+ };
+ assert.deepStrictEqual(await run({}),{code:403,approver:null});
+ const allowed=await run({VD_MAILBOX_FINANCE_APPROVAL:"true"});
+ assert.strictEqual(allowed.code,200);
+ assert.match(allowed.approver,/mailbox owner/);
+});
