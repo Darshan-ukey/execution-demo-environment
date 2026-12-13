@@ -67,7 +67,7 @@
     },
     {
       "source": "/",
-      "destination": "/vendor-debit/demo/workbench.html"
+      "destination": "/vendor-debit/demo/lifecycle-standalone.html"
     }
   ],
   "headers": [
