@@ -82,7 +82,8 @@ function references(subject,body){
   ["debitRef",/\b(?:debit(?:\s+memo)?|claim)\s*(?:number|no\.?|#|ref(?:erence)?)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,35})\b/i],
   ["rma",/\bRMA\s*(?:number|no\.?|#)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,35})\b/i]
  ];
- for(const [key,pattern] of patterns){const m=input.match(pattern);if(m)refs[key]=m[1];}
+ // A reference must carry a digit, so a greeting such as "Vendor Debit team" never links two emails.
+ for(const [key,pattern] of patterns){const m=[...input.matchAll(new RegExp(pattern.source,"gi"))].find(x=>/\d/.test(x[1]));if(m)refs[key]=m[1];}
  return refs;
 }
 async function status(env=process.env){
