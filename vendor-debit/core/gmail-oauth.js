@@ -180,12 +180,15 @@ async function sendApproved({approvalId,approvalRationale,approver,expectedMailb
 async function attachments(payload,messageId,token,fetcher=fetch){
  const parts=[];
  function visit(p){
-  if(!p||parts.length>8)return;
+  if(!p||parts.length>40)return;
   if(p.filename)parts.push(p);
   for(const child of p.parts||[])visit(child);
  }
  visit(payload);
  const metas=[],textFragments=[];
+ // Documents go first, so signature logos never push the approval PDF out of the three that are read.
+ const rank=p=>/\.(pdf|xlsx|csv)$/i.test(p.filename)?0:1;
+ parts.sort((x,y)=>rank(x)-rank(y));
  for(const p of parts.slice(0,3)){
   const filename=String(p.filename||"").slice(0,160),size=Number(p.body?.size)||0;
   if(!Number.isSafeInteger(size)||size<0||size>1000000)continue;
