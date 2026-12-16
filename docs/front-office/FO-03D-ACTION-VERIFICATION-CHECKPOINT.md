@@ -1,0 +1,22 @@
+# FO-03D operational action checkpoint — 16 December 2026
+Authority: FO-02 restricted scenario pack SHA256 27c8085727b0f0d0d9c864cd140a0ab5c9bffd17589c52265b31e03020fafd3f, existing engineering register. Demo-first, no arbitrary data expansion.
+
+## Implemented
+- SQL action and verification migration: vendor-debit/db/fo03_operational_actions_v1.sql, commit 2c42f9bff10c6c93b3615e63e827fe7a468bb195; installed both functions on isolated Neon development branch.
+- Internal adapter vendor-debit/core/fo-operational-actions.js, commit 68339f7604e889c784a3044205d92b3c95367071. Uses existing reference/validation modules, deterministic source fingerprint, mode boundary, separate verification, no HTTP endpoint. Wrapper added but not yet independently executed in Node or called by existing lifecycle.
+- Four route-specific atomic write paths, current revision and policy checks, historical revisions, unique intent and child, exact line persistence, separate verification receipt before terminal state.
+- Production and original seed workspace untouched. Test workspace cloned from fictional seed; nine policies explicitly activated ONLY for isolated adapter regression, with test-only activation marker and no demo runtime approval. Original nine policies remain DRAFT.
+- Controlled typed email/document inputs taken from the scenario contracts; no live email, PDF extraction, model inference or human interaction was executed. Fingerprints in direct SQL tests were test identifiers, not claims of actual source digests.
+
+## Actual database verification (separate calls)
+Nine positive variations independently tested with committed validation module and actual SQL action, then independent SQL verification: 9/9 PASS. Expected line counts, minor-unit totals, commercial revision and child counts matched the fixture oracles. All four principal routes covered. Original SO COP bid version retained; two SOCOP amendments preserve old revision and create no child/load; ACOP amended bid and created exactly one linked child, final load verified; existing promotion load verified. 101-line stress route selected BACKGROUND, 101 lines verified. High-discount warning without acknowledgement held; acknowledged typed input passed.
+Separate catalog readback in test workspace: 9 intents, 9 transactions, 9 PASS receipts, 10 requests (one child), 114 load lines, 0 eligible sales. Original workspace: 9 requests, 0 transactions, 0 verification, 9 draft policies, 0 sales.
+Field readback: required target mapping updated; configured date/combinability correction persisted; nonapplicable existing fields preserved.
+Same-intent replay returned original child; conflicting input fingerprint rejected; stale revision with new key rejected; repeat verification returned original receipt. Post-replay counts remained exactly 9/9/9/1/0 (intents/transactions/receipts/children/sales).
+
+## Remaining limitations
+- ACOP intermediate transitions occur inside one atomic write; they are recorded, not separately interruptible or independently committed stages. Background mode is a simulated mode selection, not a running background ERP job. Partial upload/retry/failure and independent negative-path reconciliation remain to be certified.
+- Direct SQL regression exercised engine functions, not the new Node wrapper or actual existing lifecycle. No fresh baseline/Node/Chromium regression; exact historical baseline CI remains available. Local checkout DNS blocked; workflow does not currently run on this branch. Full fresh regression before changing existing runtime remains open.
+- No actual provider/PDF evidence, UI, human acknowledgement, downstream sale/claim handoff or live sender tested; do not close FO runtime gates.
+- FO-03D IMPLEMENTED, positive isolated adapter tests PASS. FO-03E IN_PROGRESS: selected persistence/replay/reference controls demonstrated; remaining safe reset, concurrency, invalid validation/partial/rollback and end-to-end checks. FO-03B/C remain IN_PROGRESS only for bounded lookup wiring, repeatable isolated reset and required downstream sales references. FO-04 IN_PROGRESS; actual demo runtime configuration remains inactive and full applicability/evidence tests open.
+- Next priority: FO-05/06 existing agent/configuration and source evidence wiring; FO-07/08/09 common UI, lifecycle execution and trace; do not spend effort on arbitrary dummy data expansion. Preserve existing gates and financial authorization.
