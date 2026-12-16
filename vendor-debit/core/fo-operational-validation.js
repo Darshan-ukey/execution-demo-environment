@@ -44,7 +44,7 @@ function validateCommercial(ctx,input){
  else if(cfg.eu_rule==="NAME_ONLY")na("EU_NUMBER_COPY","customer");
  else add("EU_RULE","customer","configured",cfg.eu_rule,false,"Unknown applicability","UNRESOLVED","REVIEW");
  if(cfg.check_eu_name){const name=ctx.end_user?.name;add("EU_NAME","customer",name,e.end_user_name,!!name&&e.end_user_name===name&&d.end_user_name===name&&(rr.end_user_name===name||cfg.eu_rule==="COPY_MAP"),"Match registered end-user name");}else na("EU_NAME","customer");
- if(cfg.check_distributor){add("DISTRIBUTOR_REGISTERED","customer","registered distributor",a.distributor_id,supplied(a.distributor_id)&&ctx.distributor?.distributor_id===a.distributor_id&&ctx.distributor.active===true,"Required distributor identity");eq("DISTRIBUTOR_EMAIL","customer",a.distributor_id,e.distributor_id);eq("DISTRIBUTOR_DOCUMENT","customer",a.distributor_id,d.distributor_id);}else na("DISTRIBUTOR","customer");
+ if(cfg.check_distributor){add("DISTRIBUTOR_REGISTERED","customer","registered distributor",a.distributor_id,supplied(a.distributor_id)&&ctx.distributor?.distributor_id===a.distributor_id,"Required distributor identity");eq("DISTRIBUTOR_EMAIL","customer",a.distributor_id,e.distributor_id);eq("DISTRIBUTOR_DOCUMENT","customer",a.distributor_id,d.distributor_id);}else na("DISTRIBUTOR","customer");
  if(cfg.require_bundle_blank)eq("BUNDLE_BLANK","customer",null,rr.bundle_flag||null);else na("BUNDLE_BLANK","customer");
  if(cfg.require_kit_blank)eq("KIT_BLANK","customer",null,rr.kit_sku||null);else na("KIT_BLANK","customer");
  const authorized=ctx.authorization_lines;
