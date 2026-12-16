@@ -1,4 +1,4 @@
-name: BO direct entry and special evidence regression
+name: BO direct entry special evidence and agent review regression
 on:
   push:
     branches: [front-office-governed-build]
