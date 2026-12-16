@@ -7,11 +7,11 @@ Reuse vd_ops and public case ledger, not a separate runtime or physical DB. Inte
 ## Engineering tasks
 | ID | Bounded disposition | Status | Exit evidence/dependency |
 |---|---|---|---|
-| BO-00 | VERIFY prior prepared BO/collection/dispute/financial components and candidate baseline | VERIFIED (scoped audit) | Existing BO/recovery, hold and shared UI inspected; exact BO candidate regression open |
+| BO-00 | VERIFY prior prepared BO/collection/dispute/financial components and candidate baseline | VERIFIED (scoped audit) | Existing BO/recovery and shared UI inspected; fresh additive migration and existing application regression PASS; BO runtime-specific edits still open |
 | BO-01 | RECONCILE source procedure, screenshots, RACI/SIPOC and existing BO-D/LC | VERIFIED (document coverage) | B01–52, IB01–08 and 11 unresolved groups; restricted crosswalk checked against DTP |
 | BO-02 | DEFINE representative scenario contracts, input records, actions, independent expected outputs and negatives | IN_PROGRESS | Six candidate patterns BC01–06, 20 test oracles; exact fixture/field pack and selection open |
-| BO-03A | EXTEND existing operational schema with transaction evidence, claim/payment/allocations and recovery/approval references | IMPLEMENTED (catalog verified) | 13 additive tables, 43 total, one read-only view, 0 unvalidated constraints; isolated only |
-| BO-03B | Seed only needed fictional independent records, including existing claim and payment-first paths | IN_PROGRESS | Minimal independent generic seed and readback pass; complete scenario fixtures/reset open |
+| BO-03A | EXTEND existing operational schema with transaction evidence, claim/payment/allocations and recovery/approval references | IMPLEMENTED (catalog verified) | 13 additive tables, 43 total, no unvalidated constraints; isolated install and fresh disposable PostgreSQL CI PASS |
+| BO-03B | Seed only needed fictional independent records, including existing claim and payment-first paths | IN_PROGRESS | Minimal independent generic seed and readback, fresh migration and non-destructive reference clone PASS; full scenario fixtures open |
 | BO-03C | REUSE reference lookups, independently resolve event/claim/payment/credit/ownership and revisions | IN_PROGRESS | Real SQL source-to-claim/payment/fund readback passed; production-neutral reusable adapter not yet wired |
 | BO-03D | EXTEND operational adapter, transaction idempotency and independent read-back for BO/downstream | OPEN | Source/authority validation, human financial gate, actual isolated DB transactions |
 | BO-03E | VERIFY relational integrity, amount conservation, replay, duplicate, restart and reset | OPEN | Existing DB-01–10 plus BO transaction oracles |
@@ -33,3 +33,6 @@ BO-00/01 then BO-02 scenario/field contracts; additive neutral BO-03A may procee
 
 ## 16 December initial checkpoint
 [Audit, reconciliation, scenario and schema receipt](BO-00-03-CHECKPOINT.md). B01–52, IB01–08, 11 unresolved groups; six candidate BO patterns and 20 planned oracles. Existing database extended on isolated branch: 13 new tables, 43 total, no unvalidated constraints; independent generic seed/read-back passed. No financial actions or active programmes. BO-02 in progress (exact scenario inputs, field applicability and expected outputs); BO-03B/C/04 next. Existing runtime hold retained and no UI/team simulator. No native candidate regression run yet for this migration/seed. EXT-01–07 remain open.
+
+## Outstanding FO closure boundary — 16 December
+[FO outstanding engineering receipt](../front-office/FO-OUTSTANDING-ENGINEERING-CHECKPOINT.md). BO schema/seed fresh disposable PostgreSQL tests and non-destructive clone PASS in exact candidate ad86a5a1 (run 49777905511, 562/562 native, both browser suites). No BO runtime edit or progression of BO-02; remain at candidate scenario/field contract stage. FO residual acceptance and seven external holds retained. No new team simulator or production work.
