@@ -110,7 +110,7 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   await assert.rejects(bo.act(submitClaim,"CI reviewer"),/BO_CLAIM_POLICY_NOT_REGISTERED/);
   await ledger._tx(async db=>db.query("UPDATE vd_ops.programme_policy SET config=jsonb_set(config,'{bo_claim_policy,enabled}','true'::jsonb) WHERE workspace_id=$1",[ledger.workspace]));
   const claimRuns=await Promise.all([bo.act(submitClaim,"CI reviewer"),bo.act({...submitClaim,key:"bo-repeat"},"CI reviewer")]);
-  for(const r of claimRuns){assert.equal(r.operational.boClaim.verification.status,"VERIFIED_CLAIM",JSON.stringify(r.operational.boClaim));assert.equal(r.operational.boClaim.verification.observed.amountMinor,1000);assert.equal(r.operational.boClaim.verification.canPost,false);assert.equal(r.stage,1);}
+  for(const r of claimRuns){assert.equal(r.operational.boClaim.verification.status,"VERIFIED_CLAIM",JSON.stringify(r.operational.boClaim));assert.equal(r.operational.boClaim.verification.observed.amountMinor,1000);assert.equal(r.operational.boClaim.verification.canPost,false);assert.equal(r.stage,2);assert.equal(r.queue,'Collection');}
   const claimId=claimRuns[0].operational.boClaim.receipt.claimId;
   const boRestart=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:ledger.workspace}),{env:boEnv});
   const persisted=await boRestart.get(current.id);assert.equal(persisted.operational.boClaim.receipt.claimId,claimId);assert.equal(persisted.operational.boClaim.verification.verified,true);
@@ -142,7 +142,7 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   for(const m of matches){assert.equal(m.operational.boMatch.verification.status,"VERIFIED_SIMULATED_MATCH");assert.equal(m.operational.boMatch.verification.matchedMinor,1000);assert.equal(m.operational.boMatch.verification.residualMinor,0);assert.equal(m.operational.boMatch.verification.canPostAP,false);}
   const fund=await pool.query("SELECT allocated_minor,unallocated_minor FROM vd_ops.bo_fund_balance WHERE workspace_id=$1 AND credit_id='CN-CI'",[ledger.workspace]);assert.deepEqual(fund.rows[0],{allocated_minor:"1000",unallocated_minor:"0"});
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_allocation WHERE workspace_id=$1",[ledger.workspace])).rows[0].n,1);
-  const final=await matchService.get(current.id);assert.equal(final.operational.boMatch.verification.verified,true);
+  const final=await matchService.get(current.id);assert.equal(final.operational.boMatch.verification.verified,true);assert.equal(final.stage,2);assert.equal(final.queue,'Collection');
   console.log("PASS connected BO payment evidence, reviewed matching, concurrent replay and committed fund balance");
 
   const other=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_partial"});await seed(other);const failure=makeService(other,{partial:true}),mail=await deliver(other,"mail-partial");
