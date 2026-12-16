@@ -8,7 +8,7 @@ test("BO additive migration and generic source seed coexist with original operat
  let pool,created=false;
  try{
   await admin.query("CREATE DATABASE "+name);created=true;url.pathname="/"+name;pool=new Pool({connectionString:url.toString()});
-  const migrations=["001_unified_case_ledger.sql","003_gmail_attachment_intake.sql","fo03_operational_schema_v1.sql","fo03_operational_actions_v1.sql","bo03_operational_extension_v1.sql","bo03_generic_reference_seed_v1.sql"];
+  const migrations=["001_unified_case_ledger.sql","003_gmail_attachment_intake.sql","fo03_operational_schema_v1.sql","fo03_operational_actions_v1.sql","bo03_operational_extension_v1.sql","bo03_generic_reference_seed_v1.sql","ops_reference_clone_v1.sql"];
   for(const f of migrations)await pool.query(fs.readFileSync(path.join(__dirname,"../db",f),"utf8"));
   const w="bo03-generic-reference-v1",q=async s=>(await pool.query(s,[w])).rows;
   assert.equal((await pool.query("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='vd_ops' AND table_type='BASE TABLE'")).rows[0].n,43);
@@ -25,7 +25,13 @@ test("BO additive migration and generic source seed coexist with original operat
   // Invalid source linkage cannot be accepted; no financial actions are performed.
   await assert.rejects(pool.query("INSERT INTO vd_ops.bo_claim_line(workspace_id,claim_id,line_id,event_id,amount_minor,source_evidence_id) VALUES($1,'CLAIM1','BAD','NONEXISTENT',1,'EV-CLAIM')",[w]),e=>e.code==="23503");
   assert.equal((await q("SELECT count(*)::int n FROM vd_ops.bo_claim_line WHERE workspace_id=$1"))[0].n,1);
-  console.log("PASS BO migration, reference seed, source arithmetic, fund readback and orphan rejection");
+  const cloned=(await pool.query("SELECT vd_ops.clone_demo_reference($1,'bo-reset-ci') AS receipt",[w])).rows[0].receipt;
+  assert.equal(cloned.activation,false);assert.equal(cloned.counts.bo_credit_note,3);assert.equal(cloned.counts.bo_claim,1);
+  const copy=await pool.query("SELECT credit_id,allocated_minor,unallocated_minor FROM vd_ops.bo_fund_balance WHERE workspace_id='bo-reset-ci' ORDER BY credit_id");
+  assert.deepEqual(copy.rows,funds);
+  await assert.rejects(pool.query("SELECT vd_ops.clone_demo_reference($1,'bo-reset-ci')",[w]),/RESET_TARGET_ALREADY_EXISTS/);
+  assert.equal((await q("SELECT count(*)::int n FROM vd_ops.bo_credit_note WHERE workspace_id=$1"))[0].n,3);
+  console.log("PASS BO migration, reference seed, source arithmetic, fund readback, orphan rejection and non-destructive clone");
  }finally{
   if(pool)await pool.end();
   if(created)await admin.query("DROP DATABASE "+name);
