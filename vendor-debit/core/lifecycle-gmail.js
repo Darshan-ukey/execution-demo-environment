@@ -15,7 +15,7 @@ async function processMessage(ledger,message,env,{service=new LifecycleStore(led
   if(current?.stage>0)return {status:'INDEXED_FOR_STAGE_REVIEW',stage:current.stage,caseId:current.id};
   let c=await service.intakeOperational({caseId:message.caseId,messageId:message.messageId},'Front Office operational intake');
   let sentNow=false;
-  if(c.pendingClarification?.status==='PREPARED_NOT_SENT'&&env.VD_LIFECYCLE_AUTO_EMAIL==='true'&&env.GMAIL_OUTBOUND_ENABLED==='true'&&env.VD_FO_OPERATIONAL_MODE==='DEMO'){c=await service.sendClarification(c.id,'Configured operational clarification policy');sentNow=!!c.clarificationSentNow;}
+  if(c.pendingClarification?.status==='PREPARED_NOT_SENT'&&c.pendingClarification.autoEligible===true&&env.VD_LIFECYCLE_AUTO_EMAIL==='true'&&env.GMAIL_OUTBOUND_ENABLED==='true'&&env.VD_FO_OPERATIONAL_MODE==='DEMO'){c=await service.sendClarification(c.id,'Configured operational clarification policy');sentNow=!!c.clarificationSentNow;}
   return {status:c.operational.status,caseId:c.id,stage:c.stage,clarification:c.pendingClarification?.status||null,sentNow};
  }
 
