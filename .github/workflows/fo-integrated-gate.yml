@@ -1,4 +1,4 @@
-name: FO exact remaining acceptance regression
+name: FO independent closure regression
 on:
   push:
     branches: [front-office-governed-build]
