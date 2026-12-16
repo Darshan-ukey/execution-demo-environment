@@ -10,11 +10,11 @@ Owner direction: continue independent engineering, all EXT-01–07 remain OPEN/d
 
 ## Exact evidence
 - Candidate 69093cc8c6e3e4fb106b0d77fafc6e1ccfafadd7, CI run 49769459087, job 153324225874: native 550/550, 0 failed/skipped; source parity, legacy Chromium G5/G6/G7 and dedicated FO Chromium PASS. Dedicated FO browser uses mock authenticated API and checks evidence, TAT, held clarification, frozen replay and failed verification (not hosted or live).
-- Newer candidate 1797d7652ed5842a9417885ac8549a6855709e26 includes guarded intake adoption and disposable PostgreSQL integrated test. CI run 49769985274 initiated; result pending at this checkpoint, previous pass does not certify new revision.
+- Newer candidate 1797d7652ed5842a9417885ac8549a6855709e26 includes guarded intake adoption and disposable PostgreSQL integrated test. CI run 49769985274, job 153326028519: 552/552 native tests, zero fail or skip, source parity, legacy and dedicated FO Chromium PASS. Native subtest 186 executed actual disposable PostgreSQL through indexed intake, corrected same-case reply, case adoption, real SQL adapter, concurrent submit (one transaction/receipt), restart read-back and failed-line verification hold. Source/model injected; no real provider, Gmail or production write. Actual integrated DB proof covers one representative existing-request route; other routes retain earlier isolated SQL evidence, not integrated certification.
 - Prior isolated PostgreSQL 9/9 typed positive route variations and replay/stale rejection evidence retained. No claim of all D01–40/T01–40 fully executed; no live provider/Gmail.
 
 ## Remaining independent engineering
-- FO-03B/C/E: repeatable seed/reset and new unseen references, independent eligible sales linkage for downstream; exact real integrated DB run, remaining concurrency/negative/recovery controls.
+- FO-03B/C/E: repeatable seed/reset and new unseen references, independent eligible sales linkage for downstream; extend actual integrated DB run to remaining routes, bounded reset and recovery controls.
 - FO-04: remaining source/conditional rule test catalogue, attachment revision precedence (single-PDF path currently enforced), explicit full applicability coverage; no inferred production rule.
 - FO-06/08: verify same-case correction and human review/resume, interruptible pending/partial/background completion and recovery; no handoff on mismatch. Actual live provider/mail/outbound deferred by EXT dependencies.
 - FO-09/10: per-stage receipt audit and broader replay/control resolution; current frozen extraction replay tested with injected model and mock browser, not live provider.
