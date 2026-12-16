@@ -1,0 +1,25 @@
+"use strict";
+const model=require("./lifecycle-model");
+// Projection into the existing lifecycle case model; operational evidence is the authority.
+function enabled(env){return env.VD_FO_OPERATIONAL_ENABLED==="true"&&env.VD_LIFECYCLE_INTAKE_MODE==="PM_GTM_MAIL"&&["DEMO","ISOLATED_TEST"].includes(env.VD_FO_OPERATIONAL_MODE);}
+function makeCase({caseId,messageId,source,documents=[],prepared,previous=null,actor,at=new Date().toISOString()}){
+ const prior=previous||{},facts=prepared.input?.email||{},v=prepared.validation,ref=prepared.reference||{};
+ const message={messageId,sender:source.sender,subject:source.subject,body:source.body,at};
+ const rawFields=prepared.email?.fields||{};
+ const val=k=>facts[k]??rawFields[k]?.value??null;
+ const lines=(prepared.operationalLines||[]).map(l=>({id:l.line_id,sku:l.sku,vpn:l.vpn,reseller:val("reseller_id"),currency:l.currency,quantity:Number(l.quantity),base:Number(l.base_minor)/100,rate:Number(l.funding_minor)/100}));
+ const c={...prior,id:caseId,origin:"EMAIL",scenario:"EMAIL",name:"Commercial request",story:"Indexed commercial authorization request",pricingMode:"DELTA",basis:0,percent:0,version:prior.version??0,owner:prior.owner||"Aisha Shah",queue:"Front Office",stage:0,mode:prior.mode||"Assisted",priority:"Normal",age:0,history:prior.history||[],messages:[...(prior.messages||[]).filter(m=>m.messageId!==messageId),message],attachments:documents,edits:{},reviewed:false,repaired:false,receivedAt:prior.receivedAt||at,sourceEmail:message,execution:"SIMULATED",persistence:"POSTGRES",requiresExtraction:false,vendor:val("vendor_name")||"Vendor pending validation",vendorCode:val("vendor_id")||"UNRESOLVED",country:val("country_code")||val("country")||"",currency:val("currency")||"",program:val("programme_id")||"Reference pending validation",approval:val("approval_ref")||"",reseller:val("reseller_id")||"",sku:lines[0]?.sku||"",base:lines[0]?.base??0,rate:lines[0]?.rate??0,approved:v?.control?.quantity??0,sold:0,salesLines:[],payee:null,invoice:null,debit:"DN-"+caseId,credit:"CN-"+caseId,frontOffice:{version:ref.expectedCommercialRevision||1,previousVersion:null,requestType:v?.route?.includes("AMEND")||v?.route==="APPROVE_SOCOP"?"AMENDMENT":"EXISTING_REQUEST",companyCode:null,validFrom:val("valid_from")||"",validTo:val("valid_to")||"",salesOrder:val("order_id"),endCustomer:val("end_user_name"),requestedLines:lines,preparedLines:lines.map(l=>({...l})),loadReceipt:null,approvalEvidence:{kind:"PDF_ATTACHMENT",present:documents.length>0,name:documents[0]?.filename||null,documents,source:"Indexed source; content verification recorded separately"}},operational:{contract:"FO-OPERATIONAL-1",sourceMessageId:messageId,status:prepared.status,code:prepared.code,reference:ref,configRevision:prepared.configRevision??null,trace:prepared.trace||[],email:prepared.email||null,document:prepared.document||null,input:prepared.input||null,validation:v||null,execution:null,verification:null}};
+ delete c.extraction;delete c.failure;delete c.pendingChange;delete c.backOffice;delete c.erp;delete c.pendingClarification;
+ c.clarificationPending=false;
+ // Only source information the requester can provide is eligible for clarification.
+ const missing=[...(prepared.email?.issues||[]),...(prepared.document?.issues||[])].filter(i=>["MISSING_SOURCE_FIELD","MISSING_PRODUCT_LINES"].includes(i.code)).map(i=>i.field||"product lines");
+ if(prepared.code==="FO_APPROVAL_DOCUMENT_MISSING")missing.push("supporting approval PDF");
+ const fields=[...new Set(missing)];
+ if(fields.length){c.pendingClarification={status:"PREPARED_NOT_SENT",recipient:source.sender,subject:"Information required: "+c.program,body:"Please provide the following for this commercial request: "+fields.join(", ")+". Include the complete corrected request and supporting approval in your reply. The request remains on hold.",fields};c.clarificationPending=true;}
+ for(const t of c.operational.trace)model.event(c,"Front Office "+t.task+" "+t.status,t.details?.code||t.status,actor,{execution:"FO_TASK_RECEIPT",operationalTask:t});
+ model.event(c,"Operational preparation "+prepared.status,prepared.code||"Registered commercial validations completed; pending governed execution",actor,{execution:"FO_OPERATIONAL_PREPARATION",messageId});
+ return c;
+}
+function checks(c){const v=c.operational?.validation;if(!v)return [{key:"operational-source",status:"FAIL",reason:c.operational?.code||"Operational evidence preparation required",expected:null,actual:null}];return v.checks.map(x=>({key:x.id,status:x.result==="PASS"||x.result==="NA"?"VALID":x.result==="WARNING"||x.result==="REVIEW"?"REVIEW":"FAIL",reason:x.reason,expected:x.expected,actual:x.observed,applicability:x.applicability,stage:x.stage,result:x.result}));}
+function blockers(c){if(c.operational?.status==="READY_FOR_EXISTING_EXECUTION_GATE")return [];const bad=checks(c).filter(x=>x.status!=="VALID");return bad.length?bad.map(x=>x.reason):[c.operational?.code||"Operational preparation incomplete"];}
+module.exports={enabled,makeCase,checks,blockers};
