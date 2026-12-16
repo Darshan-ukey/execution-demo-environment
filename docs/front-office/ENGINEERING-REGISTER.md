@@ -3,27 +3,30 @@ Date: 2026-12-16
 Baseline: 779ce6560229696cf5bcad295b77beea81b45301
 Scope: extend existing execution lab, not rewrite. Four representative workflow contracts, three operational entry routes, common dynamic workbench. Fictional data only. Source-specific confidential mappings must remain in restricted storage; do not commit source documents, screenshots, real customer data, or proprietary rule values to this public repository.
 
-## Task register
-Status vocabulary: OPEN, IN_PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED. Implemented is not verified. Record exact commit, test receipt, dependencies, disposition and unresolved limitations for every task.
-| ID | Deliverable | Status | Exit criteria |
+## Task register — bounded delta revision 2 (owner direction 16 December)
+Retain the 17 work-package IDs, all 15 FO gates and DB-01–10. Disposition is scoped to this increment, not a claim that every existing component works. No new UI or parallel case engine. Source references below are relative to vendor-debit unless prefixed api/ or scripts/. Run exact baseline build/test/rehearsal before runtime edits (FO-00V subgate); historic green runs are not proof for 779ce656. If unavailable record blocker; document/design work may continue.
+
+| ID | Disposition and bounded change | Status | Dependency / exit evidence |
 |---|---|---|---|
-| FO-00 | Baseline component audit | VERIFIED (scoped source audit) | Exact revision inventory; REUSE/EXTEND/CREATE/FIX/VERIFY/DEFER for UI, APIs, DB, orchestration, agents, knowledge, tests |
-| FO-01 | Requirements reconciliation | VERIFIED (document coverage) | Restricted DTP crosswalk with page/section, rule, fields, applicability, evidence, test and disposition; reconcile existing master and PRD |
-| FO-02 | Four scenario contracts | OPEN | Existing order request, amendment route A, amendment route B with downstream request creation, existing preload validation; positive and negative variants |
-| FO-03A | Operational database design | OPEN | Inspect existing schema first; additive lifecycle-extensible entities and constraints |
-| FO-03B | Fictional master data | OPEN | Consistent vendors/programmes, customer entitlement, products, mappings, prices; no actual client data |
-| FO-03C | Fictional transactional data | OPEN | Existing bids, orders, agreements, requests and line records with consistent references |
-| FO-03D | Operational system simulation | OPEN | Functional read/create/amend/approve/upload interfaces and transaction receipts |
-| FO-03E | DB certification | OPEN | Integrity, persistence, idempotency, rollback/reset, replay isolation |
-| FO-04 | Governed rule catalogue | OPEN | Versioned required/optional/prohibited/conditional field rules, calculation and action selection; unresolved rules block or explicitly fictional |
-| FO-05 | Agent configuration | OPEN | Independent persona, versioned prompt, model, input/output schemas, permissions, thresholds, tests |
-| FO-06 | Intake and orchestration | OPEN | Actual email and attachment processing; dynamic classification, routing, clarification and resume |
-| FO-07 | Common Front Office UI | OPEN | Conditional field display, source evidence, extracted/expected/observed values, confidence, validation statuses, permitted actions |
-| FO-08 | Agent-to-system integration | OPEN | Runtime actions persist in fictional operational store; no real client system writes |
-| FO-09 | Case history | OPEN | Actual subtask receipts, rule versions, evidence, results, decisions, timestamps and execution verification |
-| FO-10 | Agent test console | OPEN | Isolated subtask replay, prompt refinement and regression comparison |
-| FO-11 | Certification | OPEN | All gates below passed on exact candidate; failures recorded and resolved |
-| FO-12 | Deployment | OPEN | Certified release and input pack; preserve existing functionality |
+| FO-00 | VERIFY scoped component audit; FO-00V fresh baseline smoke and unresolved component inventory | VERIFIED (source audit only) | Receipt; FO-00V open before runtime edits |
+| FO-01 | REUSE restricted crosswalk and existing capability master; add only missing DTP requirements | VERIFIED (document coverage) | D01–40/T01–40, U01–10; no authority invented |
+| FO-02 | EXTEND lifecycle scenario contracts (LC-S01–10 retained), four FO route contracts and independent input/oracle pack | IN_PROGRESS | All D01–40 mapped; positive/negative/conditional test specifications; field/source/action/state schema, fictional assumption register, dependencies for FO-03 |
+| FO-03A | CREATE additive operational schema; REUSE db/001_unified_case_ledger.sql, core/postgres-case-ledger.js and existing transaction/revision patterns | OPEN | Inspect actual migrations and isolated schema; design shared lifecycle IDs and FK/revision/tenant boundaries; no existing table replacement |
+| FO-03B | CREATE reference data repository and seeded fictional masters; replace hardcoded lookup only for new route path in core/lifecycle-mail.js | OPEN | FO-02/03A; reproducible generator, programme/customer/product relationships, support unseen valid requests; preserve legacy fixture path |
+| FO-03C | CREATE independent bid/order/agreement/request/promotion and sales fixtures, not sales derived on FO submit | OPEN | FO-03A/B; consistent starting states, version/cap/control totals, shared downstream IDs; no actual client data |
+| FO-03D | EXTEND erpAttempt/foReceipt via bounded operational adapter with independent reads/writes, queue transitions and receipt; do not create second case runtime | OPEN | FO-03A–C/04; atomic or recoverable transaction contract; no new financial posting rights |
+| FO-03E | VERIFY isolated DB migrations/seed and adapters | OPEN | FO-03A–D; DB-01–10 evidence as applicable; end-to-end DB gates retested FO-11; safe reseed/replay, stale/concurrent/duplicate/rollback controls |
+| FO-04 | EXTEND foChecks and field schema in lifecycle-model/extraction with governed route rules and conditional action configuration | OPEN | FO-02; source/version/applicability, distinct warning/hold, assumptions explicit; existing pricing/cap/RTV tests preserved |
+| FO-05 | EXTEND api/model-admin.js, api/agents.js, core/model-assignments.js and mail reader prompt; reuse versioned publish/rollback/testDraft | OPEN | FO-02/04; typed FO agent contracts, immutable configuration version per run, permissions, model/prompt independently editable |
+| FO-06 | EXTEND lifecycle-gmail/intake/mail-ai/mail/extraction/orchestrator/steps/auto-coordinator; keep authorized mailbox and same-case clarification | OPEN | FO-02/03/04/05; actual document evidence extraction, dynamic routing using independent refs, typed dependency tasks, batching, exception and resume; no magic fixture ID |
+| FO-07 | EXTEND demo/lifecycle/lifecycle.js and lifecycle-screens.js; regenerate standalone using existing build | OPEN | FO-02/04/06/08; common FO form, conditional checks and source evidence, queue/step state, assisted single Submit, no per-scenario screens |
+| FO-08 | EXTEND lifecycle-store.act and lifecycle-model submit/advance to invoke governed operational adapter and verification | OPEN | FO-03D/E/04/06; versioned authorized intent, independent read-back, no handoff before terminal result; preserve legacy/finance controls and later-stage interfaces |
+| FO-09 | EXTEND existing events/snapshots and Case 360 agents/history | OPEN | FO-05/06/08; actual per-check/subtask provenance, decision and receipt, separate simulated target vs live model, no invented success |
+| FO-10 | EXTEND existing model admin/testDraft and agent run/evaluation controls | OPEN | FO-05/09; replay one failed subtask against frozen inputs in isolated workspace; no outbound email/writes, publish only after regression |
+| FO-11 | VERIFY exact candidate with existing Node/browser/DB suites plus new route oracles | OPEN | FO-03–10; 15 FO gates + DB-01–10, 40 source checks, unseen input, legacy 30 journeys, actual mail/model readiness and owner acceptance tracked separately |
+| FO-12 | VERIFY release via existing deployment path | OPEN | FO-11 passed, exact commit/preview/rollback, source-safe demo data, owner approval before production promotion |
+
+Execution order: FO-02 first; FO-00V before any runtime edit; FO-03A/B/C and FO-04 contract work may progress together; FO-03D/E and FO-05/06 before FO-08 integration; FO-07/09 consume the same contracts; FO-10/11/12 follow. Each implementation must be a bounded diff against audited source with LC/D/gate IDs, test evidence and preservation checks. No blanket completion of reused features. Do not split the product into a parallel implementation.
 
 ## Scope and drift control
 - Preserve existing Case 360, workbenches, Gmail, ledger, financial controls, Atlas boundary wherever usable; audit before editing.
