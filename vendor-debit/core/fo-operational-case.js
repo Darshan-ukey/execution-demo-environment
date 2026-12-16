@@ -15,7 +15,7 @@ function makeCase({caseId,messageId,source,documents=[],prepared,previous=null,a
  const missing=[...(prepared.email?.issues||[]),...(prepared.document?.issues||[])].filter(i=>["MISSING_SOURCE_FIELD","MISSING_PRODUCT_LINES"].includes(i.code)).map(i=>i.field||"product lines");
  if(prepared.code==="FO_APPROVAL_DOCUMENT_MISSING")missing.push("supporting approval PDF");
  const fields=[...new Set(missing)];
- if(fields.length){c.pendingClarification={status:"PREPARED_NOT_SENT",recipient:source.sender,subject:"Information required: "+c.program,body:"Please provide the following for this commercial request: "+fields.join(", ")+". Include the complete corrected request and supporting approval in your reply. The request remains on hold.",fields};c.clarificationPending=true;}
+ if(prepared.clarification||fields.length){const draft=prepared.clarification;c.pendingClarification={status:"PREPARED_NOT_SENT",recipient:source.sender,subject:"Information required: "+c.program,body:draft?.body||("Please provide the following for this commercial request: "+fields.join(", ")+". Include the complete corrected request and supporting approval in your reply. The request remains on hold."),fields:draft?.fields||fields,autoEligible:draft?.autoEligible===true,requiresHumanReview:draft?.requiresHumanReview!==false,agentExecution:draft?.execution||null};c.clarificationPending=true;}
  for(const t of c.operational.trace)model.event(c,"Front Office "+t.task+" "+t.status,t.details?.code||t.status,actor,{execution:"FO_TASK_RECEIPT",operationalTask:t});
  model.event(c,"Operational preparation "+prepared.status,prepared.code||"Registered commercial validations completed; pending governed execution",actor,{execution:"FO_OPERATIONAL_PREPARATION",messageId});
  return c;
