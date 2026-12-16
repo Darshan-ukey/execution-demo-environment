@@ -1,5 +1,7 @@
 "use strict";
 const {invokeTyped}=require("./fo-agent-contracts");
+const crypto=require("node:crypto");
+const hash=x=>crypto.createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const HEADERS=Object.freeze(["vendor_name","country","programme_id","commercial_id","request_id","approval_ref","approval_revision","reseller_id","currency","valid_from","valid_to","end_user_name","end_user_number","distributor_id","order_id","promotion_id"]);
 const LINE_FIELDS=Object.freeze(["line_id","vpn","quantity","base","funding","currency"]);
 const REQUIRED_HEADERS=["vendor_name","country","programme_id","commercial_id","request_id","approval_ref","approval_revision","reseller_id","currency","valid_from","valid_to"];
@@ -86,13 +88,30 @@ function mergeFragments(fragments){
  for(const l of lines)for(const [k,v] of Object.entries({...l.fields,...l.sourceValues}))if(v.status==="REVIEW")issues.push({code:"LOW_CONFIDENCE",field:l.fields.line_id.value+":"+k,evidence:v.evidence});
  return {fields,lines,issues,ready:issues.length===0};
 }
+function freezeFragment(chunk,config,original){
+ const payload={id:chunk.id,sha256:chunk.sha256,page:chunk.page,start:chunk.start,text:chunk.text};
+ const inputHash=hash(payload);
+ return {id:inputHash,task:"fo_extraction",contract:"FO_EXTRACT_FRAGMENT_V1",inputHash,chunk:payload,original:{configRevision:config.revision,promptVersion:config.agents?.fo_extraction?.promptVersion||null,...original}};
+}
 async function extractOne(source,config,deps={}){
- const fragments=[],receipts=[];
+ const fragments=[],receipts=[],candidates=[];
  for(const chunk of chunkPages(source)){
-  const result=await invokeTyped({task:"fo_extraction",config,system:PROMPT,body:chunk.text,validate:raw=>validateFragment(raw,chunk)},deps);
+  let result;
+  try{result=await invokeTyped({task:"fo_extraction",config,system:PROMPT,body:chunk.text,validate:raw=>validateFragment(raw,chunk)},deps);}
+  catch(e){e.replayCandidates=[freezeFragment(chunk,config,{status:"FAILED",reason:e.message,attempts:e.attempts||[]})];throw e;}
   fragments.push(result.output);receipts.push(...result.attempts);
+  candidates.push(freezeFragment(chunk,config,{status:"EXTRACTED",attempts:result.attempts,output:result.output}));
  }
- return {...mergeFragments(fragments),receipts,sourceId:source.id,sha256:source.sha256};
+ const merged=mergeFragments(fragments);
+ return {...merged,receipts,sourceId:source.id,sha256:source.sha256,replayCandidates:merged.ready?[]:candidates};
+}
+async function replayFragment(candidate,config,deps={}){
+ if(!candidate||candidate.task!=="fo_extraction"||candidate.contract!=="FO_EXTRACT_FRAGMENT_V1"||candidate.id!==candidate.inputHash||hash(candidate.chunk)!==candidate.inputHash||typeof candidate.chunk.text!=="string"||candidate.chunk.text.length>6001)throw Error("FO_REPLAY_INPUT_CHANGED");
+ const recorder=deps.recordRun||require("../../api/model-admin").recordRun;
+ const recordRun=(row,env)=>recorder({...row,mode:"FO_REPLAY_"+row.mode},env);
+ const result=await invokeTyped({task:"fo_extraction",config,system:PROMPT,body:candidate.chunk.text,validate:raw=>validateFragment(raw,candidate.chunk)},{...deps,recordRun});
+ const normalized=x=>JSON.stringify(x||null);
+ return {candidateId:candidate.id,inputHash:candidate.inputHash,original:candidate.original,configRevision:config.revision,promptVersion:config.agents.fo_extraction.promptVersion,execution:result.execution,attempts:result.attempts,output:result.output,comparison:{originalStatus:candidate.original.status,outputChanged:normalized(candidate.original.output)!==normalized(result.output),reviewFacts:[...Object.values(result.output.fields),...result.output.lines.flatMap(l=>[...Object.values(l.fields),...Object.values(l.sourceValues)])].filter(v=>v.status==="REVIEW").length},mode:"ISOLATED_REPLAY",canAdvance:false};
 }
 function toFacts(extracted,ctx){
  if(!extracted.ready)throw Error("FO_EXTRACTION_REVIEW_REQUIRED");
@@ -109,4 +128,4 @@ function toFacts(extracted,ctx){
  });
  return {...rest,vendor_id:ctx.vendor.vendor_id,country_code:ctx.country.country_code,lines};
 }
-module.exports={HEADERS,LINE_FIELDS,PROMPT,money,chunkPages,validateFragment,mergeFragments,extractOne,toFacts};
+module.exports={HEADERS,LINE_FIELDS,PROMPT,money,chunkPages,validateFragment,mergeFragments,extractOne,toFacts,freezeFragment,replayFragment};
