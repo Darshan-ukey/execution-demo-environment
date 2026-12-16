@@ -212,7 +212,40 @@ class LifecycleStore{
    return c;
   });
  }
+ async simulateCommercialActivity({caseId,expectedVersion,key,action},actor,{automated=false}={}){
+  if(!operationalCase.enabled(this.env)||this.env.VD_BO_COMMERCIAL_ACTIVITY_ENABLED!=='true')throw Error('COMMERCIAL_ACTIVITY_DISABLED');
+  if(automated||Object.keys(action).length!==1)throw Error('COMMERCIAL_ACTIVITY_EXPLICIT_OPERATOR_REQUIRED');
+  const adapter=require('./bo-commercial-activity');
+  const lock=db=>db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);
+  const read=async db=>{const snap=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=snap.rows[0]?.state,c=state?.lifecycle;if(!c?.operational)throw Error('LIFECYCLE_OPERATIONAL_CASE_REQUIRED');return {state,c,o:c.operational};};
+  const prepared=await this.ledger._tx(async db=>{
+   await lock(db);const {state,c,o}=await read(db);
+   if(c.stage!==1||o.verification?.verificationStatus!=='PASS'||!o.execution?.actionId||c.paused||c.pendingChange)throw Error('COMMERCIAL_ACTIVITY_REQUIRES_VERIFIED_FO');
+   if(o.commercialActivity)return c;
+   if(c.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
+   const receipt=await adapter.create(db,{workspace:this.workspace,caseId,actionId:o.execution.actionId,mode:this.env.VD_FO_OPERATIONAL_MODE,key,actor});
+   o.commercialActivity={receipt,verification:null};c.version++;c.reviewed=false;
+   c.handoffReason='Fictional commercial activity committed; independent evidence verification pending.';
+   model.event(c,'Commercial activity simulated',receipt.invoiceId,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_commercial_activity',status:'COMMITTED_AWAITING_READBACK',at:receipt.createdAt,details:receipt}});
+   await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+   await this.ledger._event(db,caseId,'LIFECYCLE_COMMERCIAL_ACTIVITY',actor,caseId+':BO:ACTIVITY:'+receipt.id,{receiptId:receipt.id,foActionId:receipt.foActionId,recipeDigest:receipt.recipeDigest,version:c.version,simulation:true});
+   return c;
+  });
+  if(prepared.operational.commercialActivity.verification)return prepared;
+  return this.ledger._tx(async db=>{
+   await lock(db);const {state,c,o}=await read(db);const entry=o.commercialActivity;
+   if(c.stage!==1||!entry?.receipt)throw Error('COMMERCIAL_ACTIVITY_RECEIPT_MISSING');
+   if(entry.verification)return c;
+   const result=await adapter.verify(db,{workspace:this.workspace,receipt:entry.receipt});entry.verification=result;c.version++;
+   c.handoffReason=result.status==='EVIDENCE_READY_FOR_BO'?'Commercial evidence verified; BO claim validation required.':result.status==='WAIT_SYSTEM_CLAIM'?'Commercial evidence verified; await independent system-generated claim.':result.status==='WAIT_REPORTING'?'Commercial evidence verified; await reporting confirmation.':'Commercial activity evidence mismatch; supervisor review required.';
+   model.event(c,'Independent commercial evidence read-back',c.handoffReason,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_commercial_activity_verify',status:result.status,at:result.at,details:result}});
+   await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+   await this.ledger._event(db,caseId,'LIFECYCLE_COMMERCIAL_ACTIVITY_VERIFIED',actor,caseId+':BO:ACTIVITY:VERIFY:'+entry.receipt.id,{verificationId:result.id,status:result.status,version:c.version,simulation:true});
+   return c;
+  });
+ }
  async act({caseId,expectedVersion,key,action},actor,{automated=false}={}){if(!text(caseId)||!text(key,100)||!Number.isSafeInteger(expectedVersion)||!action||JSON.stringify(action).length>6000)throw Error('INVALID_LIFECYCLE_REQUEST');
+  if(action.type==='SIMULATE_COMMERCIAL_ACTIVITY')return this.simulateCommercialActivity({caseId,expectedVersion,key,action},actor,{automated});
   if(['SUBMIT','RUN_NEXT','OPERATIONAL_ACK_WARNING','OPERATIONAL_VERIFY','OPERATIONAL_RETRY_LOAD'].includes(action.type)){const current=await this.get(caseId);if(current?.operational&&(current.stage===0||current.operational.execution?.eventKey===caseId+':FO:ACTION:'+key&&action.type==='SUBMIT'||action.type==='OPERATIONAL_RETRY_LOAD'&&current.operational.loadRetries?.some(x=>x.eventKey===caseId+':FO:ACTION:'+key)))return this.actOperational({caseId,expectedVersion,key,action},actor,{automated});}
   return this.ledger._tx(async db=>{
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:CLAIM_REGISTRY:'+this.workspace]);
