@@ -121,7 +121,7 @@ class LifecycleStore{
    const at=new Date().toISOString(),receipt={...result,at,actor};
    if(!replay){
     const stored=x.boAgentCandidates||[];
-    x.boAgentCandidates=[...stored.filter(a=>a.id!==candidate.id),{...candidate,original:receipt}].slice(-20);
+    if(!stored.some(a=>a.id===candidate.id))x.boAgentCandidates=[...stored,{...candidate,original:receipt}].slice(-20);
    }
    x.boAgentResults=[...(x.boAgentResults||[]),receipt].slice(-40);c.version++;
    model.event(c,replay?'Isolated BO evidence replay':'BO evidence model review',receipt.error||'Typed evidence review recorded; no transaction authority.',actor,{execution:'BO_MODEL_REVIEW',operationalTask:{task:candidate.task,status:receipt.error?'FAILED':replay?'ISOLATED_REPLAY':'REVIEWED',at,configRevision:config.revision,promptVersion:receipt.promptVersion,details:receipt}});
