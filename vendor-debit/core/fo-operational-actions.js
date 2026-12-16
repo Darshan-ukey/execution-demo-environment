@@ -4,6 +4,7 @@
 const crypto=require("node:crypto");
 const {loadContext}=require("./fo-operational-reference");
 const {validateCommercial}=require("./fo-operational-validation");
+const {localDate}=require("./fo-operational-clock");
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
 const fingerprint=v=>crypto.createHash("sha256").update(JSON.stringify(canonical(v))).digest("hex");
 const bounded=v=>typeof v==="string"&&v.trim()===v&&v.length>0&&v.length<=160;
@@ -28,7 +29,8 @@ async function prepare(db,a){
  const docs=context.documents||[],latestRev=docs.reduce((n,d)=>Math.max(n,Number(d.revision)||0),0),latest=docs.filter(d=>Number(d.revision)===latestRev);
  if(latest.length!==1||String(latest[0].sha256).trim()!==a.input.sourceEvidence?.documentSha256)throw Error('OPERATIONAL_APPROVAL_DOCUMENT_CHANGED');
  if(context.request.current_revision!==a.expectedRequestRevision||context.commercial.current_revision!==a.expectedCommercialRevision)throw Error("STALE_OPERATIONAL_REFERENCE");
- const validation=validateCommercial(context,a.input);
+ if(a.mode==="DEMO"&&localDate(a.executionAt||new Date().toISOString(),context.country.timezone)!==a.asOf)throw Error("FO_PROCESSING_DATE_CHANGED_REPREPARE");
+ const validation=validateCommercial(context,{...a.input,processingAt:a.executionAt||a.input.processingAt});
  return {context,validation};
 }
 async function apply(db,a){
