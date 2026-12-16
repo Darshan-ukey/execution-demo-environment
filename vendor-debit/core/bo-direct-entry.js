@@ -25,7 +25,7 @@ async function resolve(db,{workspace:w,kind,sourceId,mode,caseId}){
   if(!/^(BO_|ACTIVITY_|DEMO_|TEST_WORKSPACE_REQUIRED|INVALID_OPERATION_MODE)/.test(e.message))throw e;
   return {status:"HELD",code:e.message,credit,claim:null,reference:{kind,sourceId},canCreateClaim:false};
  }
- return {status:"EXISTING_SYSTEM_CLAIM_VERIFIED",claim,credit,reference:{kind,sourceId},programmeId:p.claim.programme_id,policyRevision:p.policy.revision,reportingRequired:p.reportingRequired,vendorName:p.vendor.name,reconciliation:await admission.loadPayments(db,{workspace:w,claim}),canCreateClaim:false};
+ return {status:"EXISTING_REGISTERED_CLAIM_VERIFIED",claim,credit,reference:{kind,sourceId},programmeId:p.claim.programme_id,policyRevision:p.policy.revision,reportingRequired:p.reportingRequired,vendorName:p.vendor.name,reconciliation:await admission.loadPayments(db,{workspace:w,claim}),canCreateClaim:false};
 }
 function caseKey(w,kind,id){return "VD-BO-"+fingerprint([w,kind,id]).slice(0,28);}
 module.exports={policy,resolve,caseKey};
