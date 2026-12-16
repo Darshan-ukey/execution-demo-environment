@@ -61,7 +61,7 @@ function applyAction(c,action,{actor,autoPolicy=false}={}){
  return c;
 }
 class LifecycleStore{
- constructor(ledger,{env=process.env,extractor=extraction.extract,reader=mailReader.read}={}){this.reader=reader;this.ledger=ledger;this.pool=ledger.pool;this.workspace=ledger.workspace;this.env=env;this.extractor=extractor;}
+ constructor(ledger,{env=process.env,extractor=extraction.extract,reader=mailReader.read,operationalPrepare=null,operationalAdapter=null,operationalConfig=null}={}){this.operationalPrepare=operationalPrepare;this.operationalAdapter=operationalAdapter;this.operationalConfig=operationalConfig;this.reader=reader;this.ledger=ledger;this.pool=ledger.pool;this.workspace=ledger.workspace;this.env=env;this.extractor=extractor;}
  async list(){const r=await this.pool.query("SELECT state->'lifecycle' AS lifecycle FROM vd_task_snapshots WHERE workspace_id=$1 AND state ? 'lifecycle' ORDER BY case_id LIMIT 200",[this.workspace]);return {cases:r.rows.map(x=>model.upgradeFo(x.lifecycle)),persistence:'POSTGRES',workspace:this.workspace};}
  async get(caseId){const r=await this.pool.query("SELECT state->'lifecycle' AS lifecycle FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);return model.upgradeFo(r.rows[0]?.lifecycle)||null;}
  async nextCaseId(fixtureId){const r=await this.pool.query("SELECT case_id,state ? 'lifecycle' AS live,state ? 'lifecycleArchive' AS archived FROM vd_task_snapshots WHERE workspace_id=$1 AND (case_id=$2 OR case_id LIKE $3)",[this.workspace,fixtureId,fixtureId+'-R%']);if(!r.rows.some(x=>x.case_id===fixtureId&&x.archived))return fixtureId;const live=r.rows.find(x=>x.live);return live?live.case_id:fixtureId+'-R'+(r.rows.length+1);}
@@ -93,7 +93,7 @@ class LifecycleStore{
  });}
  async actOperational({caseId,expectedVersion,key,action},actor,{automated=false}={}){
   if(!operationalCase.enabled(this.env))throw Error('LIFECYCLE_OPERATIONAL_INTAKE_DISABLED');
-  const adapter=require('./fo-operational-actions'),roles=require('./fo-agent-contracts'),admin=require('../../api/model-admin');
+  const adapter=this.operationalAdapter||require('./fo-operational-actions'),roles=require('./fo-agent-contracts'),readConfig=this.operationalConfig||require('../../api/model-admin').readPg;
   const runKey=caseId+':FO:ACTION:'+key;
   const prepared=await this.ledger._tx(async db=>{
    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);
@@ -104,7 +104,7 @@ class LifecycleStore{
    if(c.stage!==0||c.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
    if(c.paused)throw Error('LIFECYCLE_OPERATIONAL_HUMAN_HOLD');
    if(action.type==='RUN_NEXT'&&(c.mode!=='Touchless'||c.control==='HUMAN'||this.env.VD_LIFECYCLE_AUTO_POLICY!=='DEMO-AUTO-001'))throw Error('LIFECYCLE_AUTO_POLICY_REQUIRED');
-   const config=await admin.readPg(this.env,db);
+   const config=await readConfig(this.env,db);
    if(action.type==='OPERATIONAL_VERIFY'){
     if(!o.execution?.actionId||o.verification)throw Error('LIFECYCLE_OPERATIONAL_VERIFICATION_NOT_PENDING');
     return {case:c,verify:true};
@@ -139,7 +139,7 @@ class LifecycleStore{
    const state=snap.rows[0]?.state,c=state?.lifecycle,o=c?.operational;
    if(!o?.execution?.actionId||o.execution.actionId!==prepared.case.operational.execution.actionId)throw Error('LIFECYCLE_OPERATIONAL_VERIFICATION_CONFLICT');
    if(o.verification)return c;
-   const config=await admin.readPg(this.env,db),slot=roles.resolve(config,'fo_verification');
+   const config=await readConfig(this.env,db),slot=roles.resolve(config,'fo_verification');
    const receipt=await adapter.verify(db,{workspace:this.workspace,actionId:o.execution.actionId,actor:'Verification control / '+actor});
    o.verification=receipt;o.status=receipt.canHandoff?'VERIFIED':'VERIFICATION_FAILED';o.code=receipt.canHandoff?null:'FO_VERIFICATION_FAILED';
    model.event(c,'Independent operational verification '+receipt.verificationStatus,receipt.actionId,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'fo_verification',status:receipt.verificationStatus,at:new Date().toISOString(),configRevision:slot.revision,promptVersion:slot.promptVersion,details:receipt}});
@@ -179,7 +179,7 @@ class LifecycleStore{
   if(known&&!known.operational)throw Error('LIFECYCLE_EXISTING_ACTIVE_EXECUTION');
   if(known?.messages?.some(m=>m.messageId===messageId)&&!retry)return {...known,idempotent:true};
   if(known&&(known.stage!==0||known.operational.execution||known.operational.status==='READY_FOR_EXISTING_EXECUTION_GATE'&&known.operational.sourceMessageId!==messageId))throw Error('LIFECYCLE_OPERATIONAL_CHANGE_REVIEW_REQUIRED');
-  const prepare=require('./fo-preparation-bridge').prepareIndexedMessage;
+  const prepare=this.operationalPrepare||require('./fo-preparation-bridge').prepareIndexedMessage;
   const prepared=await prepare(this.pool,{workspace:this.workspace,caseId,messageId,asOf:new Date().toISOString().slice(0,10),mode:this.env.VD_FO_OPERATIONAL_MODE},{env:this.env});
   const files=await this.pool.query("SELECT source_message_id,attachment_id,filename,mime_type,size_bytes FROM vd_gmail_attachments WHERE workspace_id=$1 AND case_id=$2 AND source_message_id=$3 ORDER BY created_at",[this.workspace,caseId,messageId]);
   return this.ledger._tx(async db=>{
