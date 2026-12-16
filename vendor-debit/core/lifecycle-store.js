@@ -197,9 +197,10 @@ class LifecycleStore{
  /** A program email with no prepared fixture: read it, then open or update the case. */
  async intakeOperational({caseId,messageId,retry=false},actor){
   if(!operationalCase.enabled(this.env)||!/^VD-[A-Za-z0-9-]{3,80}$/.test(caseId||'')||!text(messageId,200))throw Error('LIFECYCLE_OPERATIONAL_INTAKE_DISABLED');
-  const q=await this.pool.query("SELECT m.body,m.subject,e.payload->>'senderAddress' AS sender FROM vd_messages m JOIN vd_events e ON e.workspace_id=m.workspace_id AND e.case_id=m.case_id AND e.type='EMAIL_INDEXED' AND e.payload->>'messageId'=m.message_id WHERE m.workspace_id=$1 AND m.source='GMAIL' AND m.message_id=$2 AND m.case_id=$3",[this.workspace,messageId,caseId]);
+  const q=await this.pool.query("SELECT m.body,m.subject,e.payload->>'senderAddress' AS sender,c.status AS case_status FROM vd_messages m JOIN vd_cases c ON c.workspace_id=m.workspace_id AND c.case_id=m.case_id JOIN vd_events e ON e.workspace_id=m.workspace_id AND e.case_id=m.case_id AND e.type='EMAIL_INDEXED' AND e.payload->>'messageId'=m.message_id WHERE m.workspace_id=$1 AND m.source='GMAIL' AND m.message_id=$2 AND m.case_id=$3",[this.workspace,messageId,caseId]);
   if(q.rows.length!==1)throw Error('LIFECYCLE_SOURCE_NOT_FOUND');const source=q.rows[0];
   if(!intake.authorized(source.sender,{},this.env))throw Error('LIFECYCLE_SOURCE_NOT_AUTHORIZED');
+  if(!['OPEN','INTAKE_HOLD'].includes(source.case_status))throw Error('LIFECYCLE_OPERATIONAL_CORRELATION_REVIEW_REQUIRED');
   const known=await this.get(caseId);
   if(known&&!known.operational)throw Error('LIFECYCLE_EXISTING_ACTIVE_EXECUTION');
   if(known?.messages?.some(m=>m.messageId===messageId)&&!retry)return {...known,idempotent:true};
@@ -210,6 +211,8 @@ class LifecycleStore{
   const files=await this.pool.query("SELECT source_message_id,attachment_id,filename,mime_type,size_bytes FROM vd_gmail_attachments WHERE workspace_id=$1 AND case_id=$2 AND source_message_id=$3 ORDER BY created_at",[this.workspace,caseId,messageId]);
   return this.ledger._tx(async db=>{
    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);
+   const currentCase=await db.query('SELECT status FROM vd_cases WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);
+   if(currentCase.rows.length!==1||!['OPEN','INTAKE_HOLD'].includes(currentCase.rows[0].status))throw Error('LIFECYCLE_OPERATIONAL_CORRELATION_REVIEW_REQUIRED');
    const snap=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);
    const old=snap.rows[0]?.state,current=old?.lifecycle||null;
    if((current?.version??null)!==(known?.version??null))throw Error('STALE_LIFECYCLE_VERSION');
@@ -217,6 +220,8 @@ class LifecycleStore{
    const c=operationalCase.makeCase({caseId,messageId,source,documents:files.rows.filter(f=>f.mime_type==='application/pdf'),prepared,previous:current,actor});
    if(current)c.version++;else value.record(c,{key:caseId+':CREATE',action:'CREATE',origin:'SYSTEM',stageBefore:0,status:model.status(c),fromCreation:true});
    const state={...(old||{tasks:[]}),lifecycle:c};
+   if(!current&&old?.execution){state.priorLifecycleIntake={execution:old.execution,tasks:old.tasks||[]};delete state.execution;}
+   await db.query("UPDATE vd_cases SET status='OPEN',updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);
    if(snap.rows.length)await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
    else await db.query('INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,0)',[this.workspace,caseId,JSON.stringify(state)]);
    await this.ledger._event(db,caseId,'LIFECYCLE_OPERATIONAL_PREPARED',actor,caseId+':FO:PREPARE:'+messageId+':'+c.version,{messageId,status:prepared.status,code:prepared.code,configRevision:prepared.configRevision??null,taskReceipts:(prepared.trace||[]).map(t=>({task:t.task,status:t.status,at:t.at})),simulation:true});
