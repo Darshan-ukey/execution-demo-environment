@@ -2,7 +2,7 @@
 Status: PREPARED / NOT ACTIVATED. 16 December 2026.
 Extends vendor-debit/FINAL-LIVE-ACCEPTANCE-RUNBOOK-20261212.md; preserves all H01–H14 and EXT-01–07. No actual hosted change or secret read, no approval implied.
 ## Release unit and evidence
-- Known passing runtime baseline 1716d3dc83b3ef14aabc5f9c766263f9aca58c64, CI 49790628724 (564 native, zero failures/skips, parity and both browser suites). Final independent assertion candidate eca00058c53e4eebb42f0d4db2b61ff9d797abcb requires exact CI receipt. Choose final combined FO/BO runtime SHA only after all relevant tests. Record immutable deployment ID, environment, Git SHA, migration digests, evidence manifest, isolated workspace, config revision and approval receipt.
+- Known passing runtime baseline 1716d3dc83b3ef14aabc5f9c766263f9aca58c64, CI 49790628724 (564 native, zero failures/skips, parity and both browser suites). Final independent assertion candidate eca00058c53e4eebb42f0d4db2b61ff9d797abcb passed CI 49794046588 / job 153408745905: 566/566 native, zero fail/skip, source parity and both Chromium suites PASS. Choose final combined FO/BO runtime SHA only after all relevant tests. Record immutable deployment ID, environment, Git SHA, migration digests, evidence manifest, isolated workspace, config revision and approval receipt.
 - Do not treat documentation-only commits as a new certified runtime. Re-run exact candidate after BO changes. Retain prior tested build.
 ## Configuration checklist (names only; values server-side)
 | Check | Requirement before activation | Gate |
