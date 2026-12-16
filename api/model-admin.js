@@ -47,8 +47,9 @@ function pool(env=process.env){if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CO
 const workspace=env=>env.VD_WORKSPACE_ID||"demo";
 const foContracts=require("../vendor-debit/core/fo-agent-contracts");
 const foEnabled=env=>env.VD_FO_OPERATIONAL_ENABLED==="true";
-const agentIds=(env=process.env)=>[...Object.keys(PERSONAS),...(foEnabled(env)?Object.keys(foContracts.TASKS):[])];
-const visibleAgents=(agents,env)=>foEnabled(env)?foContracts.mergeLegacy(agents):Object.fromEntries(Object.entries(agents||{}).filter(([id])=>Object.hasOwn(PERSONAS,id)));
+const boEnabled=env=>foEnabled(env)&&env.VD_BO_AGENT_REVIEW_ENABLED==='true';
+const agentIds=(env=process.env)=>[...Object.keys(PERSONAS),...(foEnabled(env)?Object.keys(foContracts.TASKS):[]),...(boEnabled(env)?Object.keys(foContracts.BO_TASKS):[])];
+const visibleAgents=(agents,env)=>foEnabled(env)?foContracts.mergeLegacy(agents,boEnabled(env)):Object.fromEntries(Object.entries(agents||{}).filter(([id])=>Object.hasOwn(PERSONAS,id)));
 function defaultAgents(env=process.env){return visibleAgents(require("../vendor-debit/core/model-assignments").defaultAgentAssignments({free:env.VD_LIFECYCLE_FREE_MODE==="true"}),env);}
 function validateAgents(agents,env=process.env){
  if(!agents||typeof agents!=="object"||Array.isArray(agents)||Object.keys(agents).sort().join(",")!==agentIds(env).sort().join(","))throw Error("INVALID_AGENTS");
@@ -128,6 +129,7 @@ async function testDraft({agent,agents},env=process.env,invoker,recorder=recordR
  if(!agentIds(env).includes(agent))throw Error("INVALID_AGENT");
  const draft=agents[agent];
  if(!draft.enabled)throw Error("AGENT_DISABLED");
+ if(Object.hasOwn(foContracts.BO_TASKS,agent))return require('../vendor-debit/core/bo-agent-review').testDraft({agent,draft},env,{gateway:invoker,recordRun:recorder});
  if(Object.hasOwn(foContracts.TASKS,agent))return require("../vendor-debit/core/fo-draft-test").testFoDraft({agent,draft},env,{invoker,recorder});
  const override={...env,["AGENT_"+agent.toUpperCase()+"_PROVIDER"]:draft.primary.provider,["AGENT_"+agent.toUpperCase()+"_MODEL"]:draft.primary.model};
  const gateway=invoker||require("./agents").invokeSingle;
@@ -146,6 +148,7 @@ async function governedHandler(req,res){
  if(req.method==="POST"&&req.body?.action==="TEST_DRAFT")return res.status(200).json(await testDraft(req.body||{}));
  if(req.method==="POST"&&req.body?.action==="TEST"){
  const agent=req.body.agent;if(!agentIds().includes(agent))return res.status(400).json({error:"INVALID_AGENT"});
+ if(Object.hasOwn(foContracts.BO_TASKS,agent)){const config=await readPg();const draft=config.agents[agent];if(!draft?.enabled||!config.revision)throw Error('AGENT_DISABLED');return res.status(200).json(await require('../vendor-debit/core/bo-agent-review').testDraft({agent,draft,publishedRevision:config.revision},process.env));}
  if(Object.hasOwn(foContracts.TASKS,agent)){const config=await readPg();const draft=config.agents[agent];if(!draft?.enabled||!config.revision)throw Error("AGENT_DISABLED");return res.status(200).json(await require("../vendor-debit/core/fo-draft-test").testFoDraft({agent,draft,publishedRevision:config.revision},process.env));}
  const gateway=require("./agents");
  const result=await gateway.invoke(agent,"SYNTHETIC QA: vendor purchase order quantity 100, receipt 95; invoice and receipt conflict. Identify uncertainty and request evidence. No debit posting.",{syntheticTest:true});
