@@ -362,7 +362,7 @@ class LifecycleStore{
    const p=o.directEntry?await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.programme_policy p USING(workspace_id,programme_id) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND p.revision=$3 AND p.status='APPROVED_DEMO'",[this.workspace,connected.claimId,o.directEntry.policyRevision]):await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.operational_request r ON (r.workspace_id,r.request_id)=(c.workspace_id,$3) JOIN vd_ops.programme_policy p ON (p.workspace_id,p.programme_id,p.revision)=(r.workspace_id,r.programme_id,r.policy_revision) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND c.programme_id=r.programme_id",[this.workspace,connected.claimId,o.commercialActivity.receipt.requestId]);
    if(p.rows.length!==1||p.rows[0].status!=='APPROVED_DEMO'||p.rows[0].config.bo_payment_policy?.enabled!==true)throw Error('BO_PAYMENT_POLICY_NOT_REGISTERED');
    fo.permitMode(p.rows[0].config,this.env.VD_FO_OPERATIONAL_MODE);
-   return {state,c,o,args:{workspace:this.workspace,caseId,actor,...connected}};
+   return {state,c,o,args:{workspace:this.workspace,caseId,actor,...connected,routePolicy:p.rows[0].config.bo_special_claim_policy||null}};
   };
   const save=async(db,state,c)=>db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
   const first=await this.ledger._tx(async db=>{
@@ -401,7 +401,7 @@ class LifecycleStore{
    const p=o.directEntry?await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.programme_policy p USING(workspace_id,programme_id) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND p.revision=$3 AND p.status='APPROVED_DEMO'",[this.workspace,claimId,o.directEntry.policyRevision]):await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.operational_request r ON (r.workspace_id,r.request_id)=(c.workspace_id,$3) JOIN vd_ops.programme_policy p ON (p.workspace_id,p.programme_id,p.revision)=(r.workspace_id,r.programme_id,r.policy_revision) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND c.programme_id=r.programme_id",[this.workspace,claimId,o.commercialActivity.receipt.requestId]);
    if(p.rows.length!==1||p.rows[0].status!=='APPROVED_DEMO'||p.rows[0].config.bo_settlement_policy?.enabled!==true)throw Error('BO_SETTLEMENT_POLICY_NOT_REGISTERED');
    fo.permitMode(p.rows[0].config,this.env.VD_FO_OPERATIONAL_MODE);
-   return {state,c,o,args:{workspace:this.workspace,caseId,actor,claimId,reportingRequired,match:o.boMatch,policy:p.rows[0].config.bo_settlement_policy}};
+   return {state,c,o,args:{workspace:this.workspace,caseId,actor,claimId,reportingRequired,match:o.boMatch,policy:p.rows[0].config.bo_settlement_policy,routePolicy:p.rows[0].config.bo_special_claim_policy||null}};
   };
   const save=async(db,state,c)=>db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
   const first=await this.ledger._tx(async db=>{
