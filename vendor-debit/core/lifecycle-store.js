@@ -66,7 +66,20 @@ class LifecycleStore{
  async get(caseId){const r=await this.pool.query("SELECT state->'lifecycle' AS lifecycle FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);return model.upgradeFo(r.rows[0]?.lifecycle)||null;}
  async nextCaseId(fixtureId){const r=await this.pool.query("SELECT case_id,state ? 'lifecycle' AS live,state ? 'lifecycleArchive' AS archived FROM vd_task_snapshots WHERE workspace_id=$1 AND (case_id=$2 OR case_id LIKE $3)",[this.workspace,fixtureId,fixtureId+'-R%']);if(!r.rows.some(x=>x.case_id===fixtureId&&x.archived))return fixtureId;const live=r.rows.find(x=>x.live);return live?live.case_id:fixtureId+'-R'+(r.rows.length+1);}
  /** Starts the next demo run. Nothing is deleted: each case moves to its archive. */
- async reset(actor){const run='RUN-'+new Date().toISOString();return this.ledger._tx(async db=>{
+ async reset(actor){
+  if(operationalCase.enabled(this.env)){
+   // Existing supervisor permission is enforced at the API. Source is server-configured,
+   // target is server-generated; no client-controlled workspace or activation.
+   const source=this.env.VD_FO_REFERENCE_WORKSPACE;
+   if(this.env.VD_FO_REFERENCE_RESET_ENABLED!=='true'||!text(source,100)||source===this.workspace||!text(actor))throw Error('OPERATIONAL_REFERENCE_RESET_NOT_CONFIGURED');
+   const target='fo-reset-'+crypto.randomUUID();
+   return this.ledger._tx(async db=>{
+    const {rows}=await db.query('SELECT vd_ops.clone_demo_reference($1,$2) AS receipt',[source,target]);
+    if(rows.length!==1||rows[0].receipt?.target!==target||rows[0].receipt.activation!==false)throw Error('OPERATIONAL_REFERENCE_RESET_RECEIPT_MISSING');
+    return {mode:'OPERATIONAL_REFERENCE_PREPARED',archived:0,currentWorkspacePreserved:true,requiresWorkspaceActivation:true,reference:rows[0].receipt};
+   });
+  }
+  const run='RUN-'+new Date().toISOString();return this.ledger._tx(async db=>{
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:CLAIM_REGISTRY:'+this.workspace]);
   const r=await db.query("SELECT case_id,state FROM vd_task_snapshots WHERE workspace_id=$1 AND state ? 'lifecycle' FOR UPDATE",[this.workspace]);
   for(const row of r.rows){const {lifecycle,...state}=clone(row.state);state.lifecycleArchive=[...(state.lifecycleArchive||[]),{run,lifecycle}];
