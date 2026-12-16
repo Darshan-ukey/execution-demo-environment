@@ -12,7 +12,7 @@ const WORKFLOW=Object.freeze([
 ]);
 function inputFor(c){return {contractVersion:'lifecycle-handoff-1',caseId:c.id,stage:c.stage,erp:c.erp||null,frontOfficeContext:{requestType:model.fo(c).requestType,pricingMode:model.fo(c).pricingMode,amendmentIntent:model.fo(c).amendmentIntent,humanTask:c.frontOffice?.humanTask||null,fieldReviews:c.frontOffice?.fieldReviews||{}},backOffice:c.stage>=1?model.backOffice(c):null,recovery:c.stage>=2?model.recovery(c):null,ruleVersion:'DEMO-v2',fixtureId:c.fixtureId||c.id,source:c.sourceEmail||{kind:'PREPARED_FIXTURE',reference:c.program},extraction:c.extraction||null,terms:{program:c.program,approval:c.approval,vendor:c.vendor,country:c.country,currency:c.currency,approved:c.approved,sold:c.sold,rate:c.rate},calculation:model.totals(c),checks:model.blockers(c),edits:c.edits||{},repaired:!!c.repaired,duplicateResolved:!!c.duplicateResolved,reviewed:c.reviewed,paused:!!c.paused,control:c.control||null,creditReceived:!!c.creditReceived,adjusted:!!c.adjusted,posted:!!c.posted,delivery:!!c.delivery};}
 function plan(c){
- if(c.stage===4)return [];
+ if(c.operational||c.stage===4)return [];
  if(c.stage===0&&c.requiresExtraction&&(!c.extraction||c.extraction.schemaVersion!=='lifecycle-fields-3'))return [{id:'source-extraction',agent:'intake',kind:'EXTRACTION',stage:0}];
  const blocked=model.blockers(c);
  const fields=Object.values(c.extraction?.fields||{}),needsSource=!!c.clarificationPending||!!c.pendingClarification||fields.some(f=>['MISSING','FAIL'].includes(f.status));
@@ -31,6 +31,8 @@ class LifecycleOrchestrator{
  async update(caseId,fn){return this.ledger._tx(async db=>{const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.service.workspace,caseId]);const state=r.rows[0]?.state;if(!state?.lifecycle)throw Error('LIFECYCLE_CASE_NOT_FOUND');const c=model.upgradeFo(state.lifecycle);const result=await fn(c,db);if(result?.unchanged)return result.value;c.version++;await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.service.workspace,caseId,JSON.stringify(state)]);return result;});}
  async next({caseId,expectedVersion,retry=false,allowAutoAdvance=true,automated=false,autoStageZeroOnly=false},actor){
  if(this.env.AI_ENABLED!=='true')throw Error('LIFECYCLE_AI_DISABLED');
+ const opCase=await this.service.get(caseId);
+ if(opCase?.operational){if(opCase.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');return opCase;}
  const claimed=await this.update(caseId,async(c,db)=>{
  if(c.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
  if(c.paused||c.control==='HUMAN')throw Error('LIFECYCLE_AGENT_HUMAN_CONTROL');
