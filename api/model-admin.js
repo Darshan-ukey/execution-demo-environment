@@ -45,13 +45,16 @@ const {PERSONAS}=require("../vendor-debit/core/agent-personas");
 let sharedPool;
 function pool(env=process.env){if(!env.DATABASE_URL)throw Error("DATABASE_NOT_CONFIGURED");if(!sharedPool)sharedPool=new Pool({connectionString:env.DATABASE_URL,max:3,connectionTimeoutMillis:5000});return sharedPool;}
 const workspace=env=>env.VD_WORKSPACE_ID||"demo";
-const agentIds=()=>Object.keys(PERSONAS);
-function defaultAgents(env=process.env){return require("../vendor-debit/core/model-assignments").defaultAgentAssignments({free:env.VD_LIFECYCLE_FREE_MODE==="true"});}
+const foContracts=require("../vendor-debit/core/fo-agent-contracts");
+const foEnabled=env=>env.VD_FO_OPERATIONAL_ENABLED==="true";
+const agentIds=(env=process.env)=>[...Object.keys(PERSONAS),...(foEnabled(env)?Object.keys(foContracts.TASKS):[])];
+const visibleAgents=(agents,env)=>foEnabled(env)?foContracts.mergeLegacy(agents):Object.fromEntries(Object.entries(agents||{}).filter(([id])=>Object.hasOwn(PERSONAS,id)));
+function defaultAgents(env=process.env){return visibleAgents(require("../vendor-debit/core/model-assignments").defaultAgentAssignments({free:env.VD_LIFECYCLE_FREE_MODE==="true"}),env);}
 function validateAgents(agents,env=process.env){
- if(!agents||typeof agents!=="object"||Array.isArray(agents)||Object.keys(agents).sort().join(",")!==agentIds().sort().join(","))throw Error("INVALID_AGENTS");
+ if(!agents||typeof agents!=="object"||Array.isArray(agents)||Object.keys(agents).sort().join(",")!==agentIds(env).sort().join(","))throw Error("INVALID_AGENTS");
  const approved=new Set([...require("../vendor-debit/core/model-assignments").MODELS,"google/gemini-2.0-flash-001","meta-llama/llama-3.3-70b-instruct","qwen/qwen-2.5-7b-instruct"]);
  const validAssignment=x=>validModel(x)&&Object.keys(x).sort().join(",")==="model,provider";
- for(const id of agentIds()){
+ for(const id of agentIds(env)){
   const x=agents[id];
   if(!x||typeof x!=="object"||Object.keys(x).sort().join(",")!=="enabled,fallback,primary,prompt,promptVersion"||typeof x.enabled!=="boolean"||!validAssignment(x.primary)||(x.fallback!==null&&!validAssignment(x.fallback))||typeof x.prompt!=="string"||x.prompt.length>3000||typeof x.promptVersion!=="string"||x.promptVersion.length>80||!/^[-a-zA-Z0-9_.]{1,80}$/.test(x.promptVersion))throw Error("INVALID_AGENT_CONFIG");
   if(env.OPENROUTER_ENFORCE_MODEL_ALLOWLIST==="true"&&[x.primary,x.fallback].some(z=>z?.provider==="openrouter"&&!approved.has(z.model)))throw Error("MODEL_NOT_ALLOWLISTED");
@@ -65,7 +68,7 @@ async function readPg(env=process.env,db=pool(env)){
  db.query("SELECT revision,actor,reason,created_at FROM vd_agent_config_history WHERE workspace_id=$1 ORDER BY revision DESC LIMIT 30",[w]),
  db.query("SELECT agent_id,count(*)::int AS calls,count(*) FILTER(WHERE mode='AI_PROPOSAL')::int AS success,count(*) FILTER(WHERE mode<>'AI_PROPOSAL')::int AS failures,round(avg(latency_ms))::int AS avg_latency_ms FROM vd_agent_runs WHERE workspace_id=$1 GROUP BY agent_id",[w])
  ]);
- const current=row.rows[0];return {revision:Number(current?.revision||0),agents:current?.config?.agents||defaultAgents(env),history:history.rows,health:Object.fromEntries(stats.rows.map(r=>[r.agent_id,r])),backend:"POSTGRES_GOVERNED"};
+ const current=row.rows[0];return {revision:Number(current?.revision||0),agents:visibleAgents(current?.config?.agents||defaultAgents(env),env),history:history.rows,health:Object.fromEntries(stats.rows.map(r=>[r.agent_id,r])),backend:"POSTGRES_GOVERNED"};
 }
 async function publishPg({revision,agents,actor,reason},env=process.env,db=pool(env)){
  validateAgents(agents,env);if(!Number.isSafeInteger(revision)||revision<0||typeof actor!=="string"||actor.trim().length<2||actor.length>100||typeof reason!=="string"||reason.trim().length<8||reason.length>500)throw Error("INVALID_CHANGE");
@@ -73,21 +76,23 @@ async function publishPg({revision,agents,actor,reason},env=process.env,db=pool(
  await c.query("INSERT INTO vd_agent_config(workspace_id) VALUES($1) ON CONFLICT DO NOTHING",[workspace(env)]);
  const prior=await c.query("SELECT revision,config FROM vd_agent_config WHERE workspace_id=$1 FOR UPDATE",[workspace(env)]);
  if(Number(prior.rows[0].revision)!==revision)throw Error("REVISION_CONFLICT");
- const oldAgents=prior.rows[0].config?.agents||defaultAgents(env);
- for(const id of agentIds()){
+ const oldStored=prior.rows[0].config?.agents||defaultAgents(env);
+ const oldAgents=visibleAgents(oldStored,env);
+ const storedAgents={...oldStored,...agents};
+ for(const id of agentIds(env)){
   if(agents[id].prompt!==oldAgents[id]?.prompt&&agents[id].promptVersion===oldAgents[id]?.promptVersion&&!String(reason).startsWith("Rollback to revision "))throw Error("PROMPT_VERSION_REQUIRED");
  }
  const next=revision+1;
- await c.query("UPDATE vd_agent_config SET revision=$2,config=$3::jsonb,updated_at=now() WHERE workspace_id=$1",[workspace(env),next,JSON.stringify({agents})]);
- await c.query("INSERT INTO vd_agent_config_history(workspace_id,revision,actor,reason,config) VALUES($1,$2,$3,$4,$5::jsonb)",[workspace(env),next,actor.trim(),reason.trim(),JSON.stringify({agents})]);
- await c.query("COMMIT");return {revision:next,agentsChanged:agentIds().length};
+ await c.query("UPDATE vd_agent_config SET revision=$2,config=$3::jsonb,updated_at=now() WHERE workspace_id=$1",[workspace(env),next,JSON.stringify({agents:storedAgents})]);
+ await c.query("INSERT INTO vd_agent_config_history(workspace_id,revision,actor,reason,config) VALUES($1,$2,$3,$4,$5::jsonb)",[workspace(env),next,actor.trim(),reason.trim(),JSON.stringify({agents:storedAgents})]);
+ await c.query("COMMIT");return {revision:next,agentsChanged:agentIds(env).length};
  }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
 }
 async function rollbackPg({revision,targetRevision,actor,reason},env=process.env,db=pool(env)){
  if(!Number.isSafeInteger(targetRevision)||targetRevision<1||targetRevision>=revision)throw Error("INVALID_ROLLBACK_REVISION");
  const r=await db.query("SELECT config FROM vd_agent_config_history WHERE workspace_id=$1 AND revision=$2",[workspace(env),targetRevision]);
  if(!r.rowCount)throw Error("ROLLBACK_VERSION_NOT_FOUND");
- return publishPg({revision,agents:r.rows[0].config.agents,actor,reason:"Rollback to revision "+targetRevision+": "+reason},env,db);
+ return publishPg({revision,agents:visibleAgents(r.rows[0].config.agents,env),actor,reason:"Rollback to revision "+targetRevision+": "+reason},env,db);
 }
 async function recordRun({agent,configRevision=0,promptVersion="base-1",provider=null,model=null,mode,reason=null,latencyMs=0,input,proposal=null,qaOutput=null,usage=null},env=process.env,db=pool(env)){
  const id=crypto.randomUUID(),digest=crypto.createHash("sha256").update(String(input)).digest("hex");
@@ -109,7 +114,7 @@ async function diagnostics(env=process.env,db=pool(env)){
  const versions=await db.query("SELECT r.agent_id,r.provider,r.model,r.prompt_version,count(*)::int AS calls,count(*) FILTER(WHERE r.mode='AI_PROPOSAL')::int AS successful,count(e.run_id)::int AS reviewed,round(avg(e.score)::numeric,2) AS mean_score,count(*) FILTER(WHERE e.policy_safe=false)::int AS safety_failures FROM vd_agent_runs r LEFT JOIN vd_agent_evaluations e ON e.run_id=r.run_id AND e.workspace_id=r.workspace_id WHERE r.workspace_id=$1 GROUP BY r.agent_id,r.provider,r.model,r.prompt_version ORDER BY r.agent_id,reviewed DESC",[w]);
  const health=await db.query("SELECT agent_id,count(*)::int AS calls,count(*) FILTER(WHERE mode<>'AI_PROPOSAL')::int AS fallback FROM vd_agent_runs WHERE workspace_id=$1 GROUP BY agent_id",[w]);
  const rates=Object.fromEntries(health.rows.map(r=>[r.agent_id,r]));
- const flags=Object.fromEntries(agentIds().map(id=>{const q=metrics[id],h=rates[id]||{calls:0,fallback:0};const reasons=[];
+ const flags=Object.fromEntries(agentIds(env).map(id=>{const q=metrics[id],h=rates[id]||{calls:0,fallback:0};const reasons=[];
  if(Number(q?.safety_failures||0)>0)reasons.push("POLICY_SAFETY_FAILURE");
  if(Number(q?.grounding_failures||0)>=2)reasons.push("EVIDENCE_GROUNDING");
  if(Number(q?.reviewed||0)>=3&&Number(q.mean_score)<3.5)reasons.push("LOW_HUMAN_SCORE");
@@ -120,9 +125,10 @@ async function diagnostics(env=process.env,db=pool(env)){
 
 async function testDraft({agent,agents},env=process.env,invoker,recorder=recordRun){
  validateAgents(agents,env);
- if(!agentIds().includes(agent))throw Error("INVALID_AGENT");
+ if(!agentIds(env).includes(agent))throw Error("INVALID_AGENT");
  const draft=agents[agent];
  if(!draft.enabled)throw Error("AGENT_DISABLED");
+ if(Object.hasOwn(foContracts.TASKS,agent))return require("../vendor-debit/core/fo-draft-test").testFoDraft({agent,draft},env,{invoker,recorder});
  const override={...env,["AGENT_"+agent.toUpperCase()+"_PROVIDER"]:draft.primary.provider,["AGENT_"+agent.toUpperCase()+"_MODEL"]:draft.primary.model};
  const gateway=invoker||require("./agents").invokeSingle;
  const started=Date.now();
