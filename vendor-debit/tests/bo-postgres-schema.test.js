@@ -93,7 +93,7 @@ test("BO additive migration and generic source seed coexist with original operat
   assert.equal(check.status,"VERIFIED_DISPUTE_DRAFT");assert.equal(check.amountMinor,20000);assert.equal(check.canSend,false);assert.equal(check.canClose,false);
   await assert.rejects(ledger._tx(db=>settlement.close(db,sargs,recovery,check)),/BO_AP_VERIFICATION_REQUIRED/);
   assert.equal((await pool.query("SELECT state FROM vd_ops.bo_claim WHERE workspace_id='bo-reset-ci' AND claim_id='CLAIM1'")).rows[0].state,"OPEN");
-  assert.equal((await bo.loadCreditFirst(pool,{workspace:"bo-reset-ci",creditId:"CN3"})).balance.unallocated_minor,"40000");
+  assert.equal(Number((await bo.loadCreditFirst(pool,{workspace:"bo-reset-ci",creditId:"CN3"})).balance.unallocated_minor),40000);
   console.log("PASS confirmed partial residual dispute draft, no external send, no premature closure");
   console.log("PASS BO migration, source/fund readback and configured supervisor non-destructive reference preparation");
  }finally{
