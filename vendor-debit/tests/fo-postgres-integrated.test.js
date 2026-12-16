@@ -144,6 +144,24 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_allocation WHERE workspace_id=$1",[ledger.workspace])).rows[0].n,1);
   const final=await matchService.get(current.id);assert.equal(final.operational.boMatch.verification.verified,true);assert.equal(final.stage,2);assert.equal(final.queue,'Collection');
   console.log("PASS connected BO payment evidence, reviewed matching, concurrent replay and committed fund balance");
+  const settleEnv={...matchEnv,VD_BO_SETTLEMENT_ENABLED:"true"};
+  const settleService=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:ledger.workspace}),{env:settleEnv});
+  const settlementAction={caseId:current.id,expectedVersion:final.version,key:"settle-prepare",action:{type:"BO_SETTLEMENT_PREPARE"}};
+  await assert.rejects(matchService.act(settlementAction,"CI operator"),/BO_SETTLEMENT_DISABLED/);
+  await assert.rejects(settleService.act(settlementAction,"CI operator"),/BO_SETTLEMENT_POLICY_NOT_REGISTERED/);
+  await ledger._tx(db=>db.query("UPDATE vd_ops.programme_policy SET config=config||$2::jsonb WHERE workspace_id=$1",[ledger.workspace,JSON.stringify({bo_settlement_policy:{enabled:true,allowSimulatedAP:true,allowDispute:true}})]));
+  await assert.rejects(settleService.act({...settlementAction,action:{type:"BO_CLOSE_SIMULATED"}},"CI reviewer"),/BO_AP_VERIFICATION_REQUIRED/);
+  const settlementPlan=await settleService.act(settlementAction,"CI operator");assert.equal(settlementPlan.stage,3);assert.equal(settlementPlan.queue,"AP Posting");assert.equal(settlementPlan.operational.boSettlementPlan.status,"READY_FOR_SIMULATED_AP");
+  const posting={caseId:current.id,expectedVersion:settlementPlan.version,key:"post-sim",action:{type:"BO_SETTLEMENT_SUBMIT"}};
+  await assert.rejects(settleService.act(posting,"CI reviewer",{automated:true}),/BO_SETTLEMENT_EXPLICIT_REVIEW_REQUIRED/);
+  const posts=await Promise.all([settleService.act(posting,"CI reviewer"),settleService.act({...posting,key:"post-repeat"},"CI reviewer")]);
+  for(const p of posts){assert.equal(p.operational.boSettlement.verification.status,"VERIFIED_SIMULATED_AP");assert.equal(p.queue,"Reconciliation");assert.equal(p.stage,3);}
+  const closure={caseId:current.id,expectedVersion:posts[0].version,key:"close-sim",action:{type:"BO_CLOSE_SIMULATED"}};
+  const closed=await settleService.act(closure,"CI reviewer");assert.equal(closed.stage,4);assert.equal(closed.operational.boSettlement.closure.status,"CLOSED_SIMULATED");
+  const replay=await settleService.act(closure,"CI reviewer");assert.equal(replay.operational.boSettlement.closure.apReceipt,closed.operational.boSettlement.closure.apReceipt);
+  assert.equal((await pool.query("SELECT state FROM vd_ops.bo_claim WHERE workspace_id=$1 AND claim_id=$2",[ledger.workspace,claimId])).rows[0].state,"CLOSED");
+  assert.equal((await pool.query("SELECT status FROM vd_cases WHERE workspace_id=$1 AND case_id=$2",[ledger.workspace,current.id])).rows[0].status,"CLOSED");
+  console.log("PASS connected zero-residual simulated AP, independent verification, reconciliation and idempotent closure");
 
   const other=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_partial"});await seed(other);const failure=makeService(other,{partial:true}),mail=await deliver(other,"mail-partial");
   const c=await failure.intakeOperational({caseId:mail.caseId,messageId:mail.messageId},"CI processor");
