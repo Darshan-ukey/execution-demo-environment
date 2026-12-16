@@ -34,6 +34,7 @@ jobs:
           npm test
         env:
           VD_PGLITE_MODULE: '@electric-sql/pglite'
+          VD_FO_CI_DISPOSABLE: 'true'
           VD_CI_DATABASE_URL: postgresql://regression:disposable-ci-only@localhost:5432/regression
       - name: Candidate Chromium regression
         run: |
