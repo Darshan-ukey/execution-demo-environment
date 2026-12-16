@@ -12,7 +12,7 @@ function validateCommercial(ctx,input){
  const isDate=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
  const supplied=x=>typeof x==="string"&&x.trim().length>0;
  const canon=l=>[l.line_id,l.vpn,Number(l.quantity),Number(l.base_minor),Number(l.funding_minor),l.currency||p.currency];
- const compareLines=(l,m)=>l.length===m.length&&new Set(l.map(x=>x.line_id)).size===l.length&&l.every(x=>{const y=m.find(z=>z.line_id===x.line_id);return y&&same(canon(x),canon(y))});
+ const compareLines=(l,m)=>l.length===m.length&&new Set(l.map(x=>x.line_id)).size===l.length&&l.every(x=>{const y=m.find(z=>z.line_id===x.line_id);return y&&supplied(x.line_id)&&supplied(x.vpn)&&Number.isSafeInteger(Number(x.quantity))&&Number(x.quantity)>0&&validMinor(x.base_minor)&&validMinor(x.funding_minor)&&x.currency===p.currency&&same(canon(x),canon(y))});
  const storedLinesMatch=(stored,authorized)=>Array.isArray(stored)&&stored.length===authorized.length&&new Set(stored.map(l=>l.line_id)).size===stored.length&&stored.every(l=>{const a=authorized.find(x=>x.line_id===l.line_id);return a&&same([l.mapping_id,l.sku,Number(l.quantity),Number(l.base_minor),Number(l.funding_minor),l.currency],[a.mapping_id,a.sku,Number(a.quantity),Number(a.base_minor),Number(a.funding_minor),a.currency]);});
  add("POLICY_ACTIVE","approval","APPROVED_DEMO",policy.status,policy.status==="APPROVED_DEMO"&&p.active&&cfg.fictional_config===true,"Demo policy only; no production authority");
  add("SOURCE_EVIDENCE","approval",true,input.authorizedSender===true&&input.documentContentRead===true,input.authorizedSender===true&&input.documentContentRead===true,"Authorized indexed source and actual document content must be provided by trusted intake");
@@ -35,7 +35,7 @@ function validateCommercial(ctx,input){
   add("EU_BLANK","customer",null,rr.eu_number,rr.eu_number===null||rr.eu_number==="","Target number must be blank","BLANK");
   add("EU_SOURCE_BLANK","customer",null,[e.end_user_number??null,d.end_user_number??null],!supplied(e.end_user_number)&&!supplied(d.end_user_number),"Source number must not contradict blank-only route","BLANK");
  }
- else if(cfg.eu_rule==="COPY_MAP"){eq("EU_SOURCE_NUMBER","customer",r.end_user_id,rr.cop_end_user_source_number);add("EU_COPY_TARGET","customer",r.end_user_id,rr.eu_number,!!r.end_user_id,"Permitted demo correction from existing mapping");patch.eu_number=r.end_user_id;}
+ else if(cfg.eu_rule==="COPY_MAP"){eq("EU_SOURCE_NUMBER","customer",r.end_user_id,rr.cop_end_user_source_number);add("EU_COPY_TARGET","customer",r.end_user_id,rr.eu_number,!!r.end_user_id&&ctx.end_user?.active===true&&a.end_user_id===r.end_user_id,"Permitted demo correction from independently registered active mapping");patch.eu_number=r.end_user_id;}
  else if(cfg.eu_rule==="MANDATORY"){
   add("EU_REQUIRED","customer",r.end_user_id,rr.eu_number,!!r.end_user_id&&rr.eu_number===r.end_user_id&&ctx.end_user?.active!==false&&a.end_user_id===r.end_user_id,"Mandatory registered end-user number");
   eq("EU_EMAIL_NUMBER","customer",r.end_user_id,e.end_user_number);
@@ -44,7 +44,7 @@ function validateCommercial(ctx,input){
  else if(cfg.eu_rule==="NAME_ONLY")na("EU_NUMBER_COPY","customer");
  else add("EU_RULE","customer","configured",cfg.eu_rule,false,"Unknown applicability","UNRESOLVED","REVIEW");
  if(cfg.check_eu_name){const name=ctx.end_user?.name;add("EU_NAME","customer",name,e.end_user_name,!!name&&e.end_user_name===name&&d.end_user_name===name&&(rr.end_user_name===name||cfg.eu_rule==="COPY_MAP"),"Match registered end-user name");}else na("EU_NAME","customer");
- if(cfg.check_distributor){eq("DISTRIBUTOR_EMAIL","customer",a.distributor_id,e.distributor_id);eq("DISTRIBUTOR_DOCUMENT","customer",a.distributor_id,d.distributor_id);}else na("DISTRIBUTOR","customer");
+ if(cfg.check_distributor){add("DISTRIBUTOR_REGISTERED","customer","registered distributor",a.distributor_id,supplied(a.distributor_id)&&(!ctx.distributor||ctx.distributor.distributor_id===a.distributor_id),"Required distributor identity");eq("DISTRIBUTOR_EMAIL","customer",a.distributor_id,e.distributor_id);eq("DISTRIBUTOR_DOCUMENT","customer",a.distributor_id,d.distributor_id);}else na("DISTRIBUTOR","customer");
  if(cfg.require_bundle_blank)eq("BUNDLE_BLANK","customer",null,rr.bundle_flag||null);else na("BUNDLE_BLANK","customer");
  if(cfg.require_kit_blank)eq("KIT_BLANK","customer",null,rr.kit_sku||null);else na("KIT_BLANK","customer");
  const authorized=ctx.authorization_lines;
@@ -98,7 +98,10 @@ function validateCommercial(ctx,input){
  add("START_STATE","execution",policy.entry_queue,r.queue,policy.entry_queue===r.queue&&r.state==="PENDING_VALIDATION"&&r.commercial_revision===b.current_revision,"Registered route and current revision");
  const routes={SO_COP_SUBMIT:["SUBMIT_REQUEST"],APPROVE_SOCOP:["APPROVE_AMENDMENT"],AMEND_CREATE_ACOP:["AMEND_AND_CREATE_CHILD","APPROVE_PRELOAD","UPLOAD"],APPROVE_UPLOAD:["APPROVE_PRELOAD","UPLOAD"]};
  if(routes[policy.route])actions.push(...routes[policy.route]);else add("ROUTE","execution","supported route",policy.route,false,"Unresolved route");
- if(policy.route==="AMEND_CREATE_ACOP")add("CHILD_CONFIG","execution","complete configuration",cfg.cop_config,!!cfg.cop_config?.type&&!!cfg.cop_config?.scope&&!!cfg.cop_config?.combinability&&typeof cfg.cop_config?.priority==="boolean"&&cfg.cop_config?.final_load_required===true,"Explicit child policy");
+ if(policy.route==="AMEND_CREATE_ACOP"){
+  add("CHILD_CONFIG","execution","complete configuration",cfg.cop_config,!!cfg.cop_config?.type&&!!cfg.cop_config?.scope&&!!cfg.cop_config?.combinability&&typeof cfg.cop_config?.priority==="boolean"&&cfg.cop_config?.final_load_required===true,"Explicit child policy");
+  add("CHILD_PRELOAD_APPROVAL","execution",true,cfg.cop_config?.auto_approve_preload,cfg.cop_config?.auto_approve_preload===true,"Current atomic demo route requires configured child preload approval; disabled or unknown policy remains held","CONDITIONAL",cfg.cop_config?.auto_approve_preload===true?"PASS":"REVIEW");
+ }
  if(policy.route==="APPROVE_UPLOAD"){add("AUTO_BID","execution",true,br.auto_bid,br.auto_bid===true,"Registered AutoBid required");add("PROMOTION","execution",1,ctx.promotions.length,ctx.promotions.length===1,"Existing promotion, not a new bid");if(Number.isFinite(cfg.warning_percent)){const warnings=authorized.filter(l=>Number(l.base_minor)>0&&Number(l.funding_minor)*100>Number(l.base_minor)*cfg.warning_percent);if(warnings.length)add("HIGH_DISCOUNT","pricing","acknowledged",input.warningAcknowledged===true,input.warningAcknowledged===true,"Configured discount warning","CONDITIONAL",input.warningAcknowledged===true?"PASS":"WARNING");}else add("WARNING_POLICY","pricing","configured",null,false,"Unknown warning rule","UNRESOLVED","REVIEW");}
  if(policy.route==="APPROVE_UPLOAD")add("UPLOAD_THRESHOLD","execution","configured positive integer",cfg.background_line_limit,Number.isSafeInteger(cfg.background_line_limit)&&cfg.background_line_limit>0,"Explicit background mode threshold");
  const uploadMode=policy.route==="APPROVE_UPLOAD"&&Number.isInteger(cfg.background_line_limit)?(authorized.length>cfg.background_line_limit?"BACKGROUND":"FOREGROUND"):null;
