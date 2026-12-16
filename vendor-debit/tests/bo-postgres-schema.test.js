@@ -214,6 +214,17 @@ test("BO additive migration and generic source seed coexist with original operat
   await sq("INSERT INTO vd_ops.bo_approval(workspace_id,approval_id,claim_id,role_code,decision,approved_minor,scope_digest,evidence_id,decided_at) VALUES($1,'RTV-CONFIRM','RTV1','PAYMENT_COMPLETION','APPROVED',2000,$2,'RTV-CONF',now())",[rtvHold.scopeDigest]);
   const rtvReady=await settlement.prepare(pool,rtvArgs);assert.equal(rtvReady.status,"READY_FOR_RTV_INVOICE_REQUEST");
   const rtvDraft=await sl._tx(db=>settlement.commit(db,rtvArgs,rtvReady));const rtvCheck=await sl._tx(db=>settlement.verify(db,rtvArgs,rtvDraft));assert.equal(rtvCheck.status,"VERIFIED_RTV_INVOICE_REQUEST_DRAFT");assert.equal(rtvCheck.canClose,false);
+  const invoiceArgs={...rtvArgs,policy:{...rtvArgs.policy,allowRecoveryResponse:true,allowRecoveryMatching:true},recovery:{receipt:rtvDraft,verification:rtvCheck}};
+  const invoiceWait=await response.prepare(pool,invoiceArgs);assert.equal(invoiceWait.status,"WAIT_INDEPENDENT_RECOVERY_RESPONSE");
+  await sq("INSERT INTO vd_ops.bo_evidence(workspace_id,evidence_id,kind,source_ref,source_revision,sha256,observed_at) VALUES($1,'ISSUED-INV','INVOICE','FICTIONAL-ISSUED-RTV-INVOICE',1,$2,now())",["e".repeat(64)]);
+  await sq("INSERT INTO vd_ops.bo_approval(workspace_id,approval_id,claim_id,recovery_id,role_code,decision,approved_minor,scope_digest,evidence_id,decided_at) VALUES($1,'ISSUED-INVOICE-ACK','RTV1',$2,'ISSUED_INVOICE','APPROVED',2000,$3,'ISSUED-INV',now())",[rtvDraft.id,invoiceWait.scopeDigest]);
+  const invoicePlan=await response.prepare(pool,invoiceArgs);assert.equal(invoicePlan.status,"READY_FOR_ISSUED_INVOICE_ACK");
+  const invoiceAck=await sl._tx(db=>response.commit(db,invoiceArgs,invoicePlan));
+  const invoiceV=await sl._tx(db=>response.verify(db,invoiceArgs,invoiceAck));
+  assert.equal(invoiceV.status,"VERIFIED_ISSUED_INVOICE_RECLAIM_CLOSED");assert.equal(invoiceV.canCloseClaim,false);assert.equal(invoiceV.canPostAP,false);
+  assert.equal((await sq("SELECT state FROM vd_ops.bo_claim WHERE workspace_id=$1 AND claim_id='RTV1'")).rows[0].state,"OPEN");
+  assert.equal((await response.prepareFunds(pool,{...invoiceArgs,recoveryResponse:{receipt:invoiceAck,verification:invoiceV}})).status,"WAIT_RECOVERY_FUNDS");
+  console.log("PASS independent issued RTV invoice closes reclaim only; financial claim stays open");
   const countryArgs0={workspace:sw,claimId:"COUNTRY1",caseId:"CI-SPECIAL",reportingRequired:false,routePolicy:rules,actor:"CI finance reviewer"};
   await sq("UPDATE vd_ops.bo_payment_line SET paid_minor=39000 WHERE workspace_id=$1 AND line_id='COUNTRY'");
   assert.equal((await matching.prepare(pool,countryArgs0)).status,"REVIEW");
