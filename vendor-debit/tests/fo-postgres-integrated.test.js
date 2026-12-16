@@ -1,0 +1,83 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const enabled=process.env.VD_FO_CI_DISPOSABLE==="true"&&!!process.env.VD_CI_DATABASE_URL;
+test("FO real PostgreSQL indexed intake, independent operational commit, retry and failed verification",{skip:!enabled},async()=>{
+ // This test may only create a fresh local CI database. Never use a hosted connection.
+ const url=new URL(process.env.VD_CI_DATABASE_URL);
+ assert.ok(["localhost","127.0.0.1","::1"].includes(url.hostname),"disposable local database required");
+ const {Pool}=require("pg"),admin=new Pool({connectionString:url.toString()}),name="fo_ci_"+process.pid;
+ let pool;
+ try{
+  await admin.query("CREATE DATABASE "+name);url.pathname="/"+name;pool=new Pool({connectionString:url.toString()});
+  for(const f of ["001_unified_case_ledger.sql","003_gmail_attachment_intake.sql","fo03_operational_schema_v1.sql","fo03_operational_actions_v1.sql"])await pool.query(fs.readFileSync(path.join(__dirname,"../db",f),"utf8"));
+  const {PostgresCaseLedger}=require("../core/postgres-case-ledger"),{LifecycleStore}=require("../core/lifecycle-store");
+  const {prepareIndexedMessage}=require("../core/fo-preparation-bridge"),adapter=require("../core/fo-operational-actions"),{defaults}=require("../core/fo-agent-contracts");
+  const env={VD_FO_OPERATIONAL_ENABLED:"true",VD_FO_OPERATIONAL_MODE:"ISOLATED_TEST",VD_LIFECYCLE_INTAKE_MODE:"PM_GTM_MAIL",VD_LIFECYCLE_PM_GTM_SENDER:"requester@example.test"};
+  const config={revision:2,agents:defaults()};for(const id of ["fo_completeness","fo_classification","fo_extraction","fo_validation","fo_action","fo_verification"])config.agents[id].enabled=true;
+  const start="2020-01-01",end="2099-12-31",sha="b".repeat(64);
+  async function seed(ledger){
+   const statements=[
+    "INSERT INTO vd_ops.workspace(workspace_id,seed_revision) VALUES($1,'CI-ONLY')",
+    "INSERT INTO vd_ops.country(workspace_id,country_code,timezone) VALUES($1,'GB','Europe/London')",
+    "INSERT INTO vd_ops.vendor(workspace_id,vendor_id,name) VALUES($1,'V','Example Vendor')",
+    "INSERT INTO vd_ops.reseller(workspace_id,reseller_id,name) VALUES($1,'R','Example Partner')",
+    "INSERT INTO vd_ops.programme(workspace_id,programme_id,vendor_id,country_code,currency,active) VALUES($1,'P','V','GB','GBP',true)",
+    "INSERT INTO vd_ops.programme_policy(workspace_id,programme_id,revision,route,entry_queue,status,config) VALUES($1,'P',1,'SO_COP_SUBMIT','SO_COP','APPROVED_DEMO','{\"fictional_config\":true,\"activation_scope\":\"ISOLATED_ADAPTER_TEST_ONLY\",\"eu_rule\":\"BLANK\"}')",
+    "INSERT INTO vd_ops.entitlement(workspace_id,entitlement_id,programme_id,reseller_id,valid_from,valid_to) VALUES($1,'ENT','P','R','2020-01-01','2099-12-31')",
+    "INSERT INTO vd_ops.product(workspace_id,sku) VALUES($1,'SKU')",
+    "INSERT INTO vd_ops.product_mapping(workspace_id,mapping_id,vendor_id,country_code,vpn,sku,revision,valid_from,valid_to) VALUES($1,'MAP','V','GB','VPN','SKU',1,'2020-01-01','2099-12-31')",
+    "INSERT INTO vd_ops.product_price(workspace_id,mapping_id,currency,revision,base_minor,valid_from,valid_to) VALUES($1,'MAP','GBP',1,10000,'2020-01-01','2099-12-31')",
+    "INSERT INTO vd_ops.commercial_record(workspace_id,commercial_id,kind,programme_id,reseller_id,state,current_revision) VALUES($1,'B','BID','P','R','ACTIVE',1)",
+    "INSERT INTO vd_ops.authorization(workspace_id,approval_ref,revision,programme_id,commercial_id,reseller_id,status,currency,valid_from,valid_to) VALUES($1,'A',1,'P','B','R','APPROVED','GBP','2020-01-01','2099-12-31')",
+    "INSERT INTO vd_ops.document_revision(workspace_id,document_id,revision,approval_ref,approval_revision,sha256,source_locator) VALUES($1,'DOC',1,'A',1,repeat('b',64),'generic-ci-only')",
+    "INSERT INTO vd_ops.authorization_line(workspace_id,approval_ref,approval_revision,line_id,mapping_id,sku,quantity,currency,base_minor,funding_minor) VALUES($1,'A',1,'L1','MAP','SKU',2,'GBP',10000,1000)",
+    "INSERT INTO vd_ops.commercial_revision(workspace_id,commercial_id,revision,valid_from,valid_to,cap_quantity) VALUES($1,'B',1,'2020-01-01','2099-12-31',2)",
+    "INSERT INTO vd_ops.commercial_line(workspace_id,commercial_id,commercial_revision,line_id,mapping_id,sku,quantity,currency,base_minor,funding_minor) VALUES($1,'B',1,'L1','MAP','SKU',2,'GBP',10000,1000)",
+    "INSERT INTO vd_ops.sales_order(workspace_id,order_id,commercial_id,commercial_revision,reseller_id,state) VALUES($1,'ORDER','B',1,'R','CONTEXT_ONLY')",
+    "INSERT INTO vd_ops.sales_order_line(workspace_id,order_id,line_id,mapping_id,sku,quantity,currency,base_minor,funding_minor) VALUES($1,'ORDER','L1','MAP','SKU',2,'GBP',10000,1000)",
+    "INSERT INTO vd_ops.operational_request(workspace_id,request_id,programme_id,policy_revision,commercial_id,commercial_revision,order_id,reseller_id,queue,state,current_revision,received_at) VALUES($1,'RQ','P',1,'B',1,'ORDER','R','SO_COP','PENDING_VALIDATION',1,now())",
+    "INSERT INTO vd_ops.request_revision(workspace_id,request_id,revision) VALUES($1,'RQ',1)",
+    "INSERT INTO vd_ops.request_line(workspace_id,request_id,request_revision,line_id,mapping_id,sku,quantity,currency,base_minor,funding_minor) VALUES($1,'RQ',1,'L1','MAP','SKU',2,'GBP',10000,1000)"
+   ];
+   await ledger._tx(async db=>{for(const q of statements)await db.query(q,[ledger.workspace]);});
+  }
+  const sourceFields={vendor_name:"Example Vendor",country:"GB",programme_id:"P",commercial_id:"B",request_id:"RQ",approval_ref:"A",approval_revision:1,reseller_id:"R",currency:"GBP",valid_from:start,valid_to:end,order_id:"ORDER"};
+  const extracted={ready:true,fields:Object.fromEntries(Object.entries(sourceFields).map(([k,value])=>[k,{value}])),lines:[{fields:Object.fromEntries(Object.entries({line_id:"L1",vpn:"VPN",quantity:2,base:10000,funding:1000,currency:"GBP"}).map(([k,value])=>[k,{value}])),sourceValues:{}}],issues:[],receipts:[{runId:"INJECTED-TYPED-SOURCE"}]};
+  function makeService(ledger,{partial=false,missing=false}={}){
+   return new LifecycleStore(ledger,{env,operationalConfig:async()=>config,
+    operationalPrepare:(db,args)=>prepareIndexedMessage(db,args,{env,readConfig:async()=>config,loadEvidence:async()=>{if(missing&&args.messageId.endsWith("-missing"))throw Error("FO_APPROVAL_DOCUMENT_MISSING");return {authorizedSender:true,documentContentRead:true,messageId:args.messageId,email:{id:args.messageId,sha256:"a".repeat(64)},document:{id:"ATT",sha256:sha}};},extract:async()=>structuredClone(extracted)}),
+    ...(partial?{operationalAdapter:{...adapter,verify:async(db,a)=>{await db.query("UPDATE vd_ops.load_line SET status='FAILED' WHERE workspace_id=$1 AND action_id=$2",[a.workspace,a.actionId]);return adapter.verify(db,a);}}}:{})});
+  }
+  async function deliver(ledger,id,attach=true){
+   return ledger.ingestMessage({source:"GMAIL",messageId:id,vendor:"Example Vendor",subject:"Fictional commercial request",body:"Independent fictional input",threadId:"thread-"+ledger.workspace,senderAddress:"requester@example.test",attachments:attach?[{id:"ATT",name:"approval.pdf",mime:"application/pdf",size:100,hash:sha,status:"HASHED"}]:[]});
+  }
+  const ledger=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_ok"});await seed(ledger);
+  const service=makeService(ledger,{missing:true}),first=await deliver(ledger,"mail-missing",false);
+  assert.equal(first.caseStatus,"INTAKE_HOLD");
+  const held=await service.intakeOperational({caseId:first.caseId,messageId:first.messageId},"CI processor");assert.equal(held.operational.status,"HELD");
+  assert.equal(held.pendingClarification.status,"PREPARED_NOT_SENT");
+  const next=await deliver(ledger,"mail-corrected",true);assert.equal(next.caseId,first.caseId);
+  const ready=await service.intakeOperational({caseId:next.caseId,messageId:next.messageId},"CI processor");
+  assert.equal(ready.operational.status,"READY_FOR_EXISTING_EXECUTION_GATE");assert.equal(ready.messages.length,2);
+  assert.equal(ready.operational.validation.control.fundingMinor,2000);
+  assert.equal((await pool.query("SELECT status FROM public.vd_cases WHERE workspace_id=$1 AND case_id=$2",[ledger.workspace,ready.id])).rows[0].status,"OPEN");
+  const action={caseId:ready.id,expectedVersion:ready.version,key:"submit-ci",action:{type:"SUBMIT"}};
+  const calls=await Promise.allSettled([service.act(action,"CI processor"),service.act({...action,key:"submit-racing"},"CI processor")]);
+  assert.ok(calls.some(x=>x.status==="fulfilled"));
+  const restarted=makeService(new PostgresCaseLedger(pool,{workspaceId:ledger.workspace})),done=await restarted.get(ready.id);
+  assert.equal(done.stage,1);assert.equal(done.operational.verification.verificationStatus,"PASS");assert.equal(done.sold,0);
+  const counts=await pool.query("SELECT (SELECT count(*)::int FROM vd_ops.operational_transaction WHERE workspace_id=$1) AS tx,(SELECT count(*)::int FROM vd_ops.verification_receipt WHERE workspace_id=$1 AND status='PASS') AS verified,(SELECT count(*)::int FROM vd_ops.eligible_sale WHERE workspace_id=$1) AS sales",[ledger.workspace]);
+  assert.deepEqual(counts.rows[0],{tx:1,verified:1,sales:0});
+  const verify=await pool.query("SELECT state,current_revision FROM vd_ops.operational_request WHERE workspace_id=$1 AND request_id='RQ'",[ledger.workspace]);assert.deepEqual(verify.rows[0],{state:"VERIFIED_LOADED",current_revision:2});
+  const other=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_partial"});await seed(other);const failure=makeService(other,{partial:true}),mail=await deliver(other,"mail-partial");
+  const c=await failure.intakeOperational({caseId:mail.caseId,messageId:mail.messageId},"CI processor");
+  const failed=await failure.act({caseId:c.id,expectedVersion:c.version,key:"partial-ci",action:{type:"SUBMIT"}},"CI processor");
+  assert.equal(failed.stage,0);assert.equal(failed.operational.status,"VERIFICATION_FAILED");
+  assert.equal((await pool.query("SELECT status FROM vd_ops.verification_receipt WHERE workspace_id=$1",[other.workspace])).rows[0].status,"FAIL");
+ }finally{
+  if(pool)await pool.end();
+  // Only the fresh, process-scoped, explicitly local CI database is removed.
+  if(pool)await admin.query("DROP DATABASE "+name);
+  await admin.end();
+ }
+});
