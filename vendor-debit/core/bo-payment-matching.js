@@ -5,8 +5,8 @@ const admission=require("./bo-claim-admission");
 const need=(v,c)=>{if(!v)throw Error(c)};
 const n=v=>{need(v!==null&&v!==""&&Number.isSafeInteger(Number(v)),"BO_INVALID_AMOUNT");return Number(v)};
 const sum=xs=>{const s=xs.reduce((a,b)=>a+b,0);need(Number.isSafeInteger(s),"BO_AMOUNT_OVERFLOW");return s};
-async function prepare(db,{workspace:w,claimId,reportingRequired,caseId}){
- const claim=await admission.loadClaim(db,{workspace:w,claimId,reportingRequired});
+async function prepare(db,{workspace:w,claimId,reportingRequired,caseId,routePolicy=null}){
+ const claim=await admission.loadClaim(db,{workspace:w,claimId,reportingRequired,routePolicy});
  need(!claim.claim.case_id||claim.claim.case_id===caseId,"BO_CLAIM_CASE_MISMATCH");
  const observed=await admission.loadPayments(db,{workspace:w,claim});
  const existing=(await db.query("SELECT * FROM vd_ops.bo_allocation WHERE workspace_id=$1 AND claim_id=$2 AND state<>'REVERSED' ORDER BY allocation_id",[w,claimId])).rows;
@@ -25,7 +25,7 @@ async function prepare(db,{workspace:w,claimId,reportingRequired,caseId}){
   if(n(used.n)>0)return {...result,status:"PAYMENT_ALREADY_ALLOCATED_REVIEW"};
   const other=(await db.query("SELECT count(*)::int n FROM vd_ops.bo_claim_line l JOIN vd_ops.bo_claim c USING(workspace_id,claim_id) JOIN vd_ops.programme p USING(workspace_id,programme_id) WHERE l.workspace_id=$1 AND c.claim_id<>$2 AND c.state<>'CANCELLED' AND c.vendor_reference=$3 AND c.entity_id=$4 AND p.vendor_id=$5 AND c.currency=$6 AND l.invoice_number=$7 AND l.vpn=$8",[w,claimId,claim.claim.vendor_reference,claim.claim.entity_id,claim.vendorId,claim.currency,line.invoice,line.vpn])).rows[0];
   if(n(other.n)>0)return {...result,status:"AMBIGUOUS_PAYMENT_OWNER_REVIEW"};
-  if(m.amountMinor!==m.quantity*line.unitMinor)return {...result,status:"PAYMENT_RATE_VARIANCE_REVIEW"};
+  if(claim.matchGrain!=='EXACT_COUNTRY_AMOUNT'&&!claim.allowPartialRateMatch&&m.amountMinor!==m.quantity*line.unitMinor)return {...result,status:"PAYMENT_RATE_VARIANCE_REVIEW"};
   rows.push({claimLineId:m.claimLineId,creditId:m.creditId,reportId:m.reportId,paymentLineId:m.paymentLineId,amountMinor:m.amountMinor,quantity:m.quantity});
  }
  if(!rows.length)return {...result,status:"WAIT_PAYMENT_EVIDENCE"};
@@ -49,8 +49,8 @@ async function commit(db,args,prior){
  }
  return {id,claimId,actor,digest:fresh.digest,rows:fresh.rows,currency:fresh.currency,allocationMinor:fresh.allocationMinor,residualMinor:fresh.residualMinor,reportingRequired:args.reportingRequired,status:"DRAFT_COMMITTED_AWAITING_READBACK",at:new Date().toISOString()};
 }
-async function verify(db,{workspace:w,receipt:r,caseId}){
- const claim=await admission.loadClaim(db,{workspace:w,claimId:r.claimId,reportingRequired:r.reportingRequired});
+async function verify(db,{workspace:w,receipt:r,caseId,routePolicy=null}){
+ const claim=await admission.loadClaim(db,{workspace:w,claimId:r.claimId,reportingRequired:r.reportingRequired,routePolicy});
  need(!claim.claim.case_id||claim.claim.case_id===caseId,"BO_CLAIM_CASE_MISMATCH");
  const observation=await admission.loadPayments(db,{workspace:w,claim});
  need(observation.status==="OBSERVED_MATCHING","BO_MATCH_SOURCE_CHANGED");
