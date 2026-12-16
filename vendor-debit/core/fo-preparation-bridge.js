@@ -19,7 +19,7 @@ async function prepareIndexedMessage(db,args,deps={}){
   result.replayCandidates=[...(details.replayCandidates||[]),...(details.email?.replayCandidates||[]),...(details.document?.replayCandidates||[])];
   if(!config)return result;
   const draft=await draftClarification(result,config,{env,...deps.modelDeps});
-  if(draft){result.clarification=draft;record("fo_communication",draft.execution?"DRAFTED":"REVIEW",{fields:draft.items,mode:draft.mode,execution:draft.execution,attempts:draft.attempts,code:draft.code,requiresHumanReview:draft.requiresHumanReview},{revision:config.revision,promptVersion:config.agents?.fo_communication?.promptVersion});}
+  if(draft){result.clarification=draft;if(draft.replayCandidate)result.replayCandidates.push(draft.replayCandidate);record("fo_communication",draft.execution?"DRAFTED":"REVIEW",{fields:draft.items,mode:draft.mode,execution:draft.execution,attempts:draft.attempts,code:draft.code,requiresHumanReview:draft.requiresHumanReview},{revision:config.revision,promptVersion:config.agents?.fo_communication?.promptVersion});}
   return result;
  };
  try{
