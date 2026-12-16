@@ -7,6 +7,8 @@ const {validateCommercial}=require("../core/fo-operational-validation");
 function sample(){
  const ctx={asOf:"2026-12-18",policy:{revision:1,status:"APPROVED_DEMO",route:"SO_COP_SUBMIT",entry_queue:"SO_COP",config:{fictional_config:true,eu_rule:"BLANK"}},request:{request_id:"REQ",programme_id:"P",commercial_id:"B",reseller_id:"R",queue:"SO_COP",state:"PENDING_VALIDATION",current_revision:1,commercial_revision:1,end_user_id:null},request_revision:{eu_number:null},programme:{programme_id:"P",vendor_id:"V",country_code:"GB",active:true,currency:"GBP"},authorization:{approval_ref:"A",revision:1,programme_id:"P",commercial_id:"B",reseller_id:"R",currency:"GBP",valid_from:"2026-12-01",valid_to:"2027-01-31",status:"APPROVED"},commercial:{commercial_id:"B",current_revision:1},commercial_revision:{consumed_quantity:0,reserved_quantity:0},reseller:{active:true},entitlements:[{programme_id:"P",reseller_id:"R"}],authorization_lines:[{line_id:"L1",vpn:"V1",sku:"S1",quantity:2,base_minor:10000,funding_minor:1000,currency:"GBP",mapping:{active:true,sku:"S1",vendor_id:"V",country_code:"GB",valid_from:"2026-12-01",valid_to:"2027-01-31"},price_candidates:[{base_minor:10000}]}],promotions:[]};
  const facts={...ctx.authorization,approval_revision:1,vendor_id:"V",country_code:"GB",request_id:"REQ",lines:[{line_id:"L1",vpn:"V1",quantity:2,base_minor:10000,funding_minor:1000,currency:"GBP"}]};
+ ctx.request.order_id="ORDER";ctx.sales_order={order_id:"ORDER",commercial_id:"B",commercial_revision:1,reseller_id:"R"};
+ ctx.authorization_lines[0].mapping_id="MAP1";ctx.order_lines=structuredClone(ctx.authorization_lines);ctx.request_lines=structuredClone(ctx.authorization_lines);facts.order_id="ORDER";
  return {ctx,input:{email:structuredClone(facts),document:structuredClone(facts),authorizedSender:true,documentContentRead:true}};
 }
 test("valid independent reference resolves using parameterized query",async()=>{
@@ -36,3 +38,6 @@ for(const [name,mutate] of [
  ["missing product price",c=>{c.ctx.authorization_lines[0].price_candidates=[];}],
  ["unknown EU applicability",c=>{c.ctx.policy.config.eu_rule="UNKNOWN";}]
 ])test("blocks "+name,()=>{const c=sample();mutate(c);const result=validateCommercial(c.ctx,c.input);assert.equal(result.ready,false);assert.deepEqual(result.actions,[]);});
+
+test("blocks inconsistent existing order lines",()=>{const {ctx,input}=sample();ctx.order_lines[0].quantity=1;assert.equal(validateCommercial(ctx,input).ready,false);});
+test("blocks missing operational request line",()=>{const {ctx,input}=sample();ctx.request_lines=[];assert.equal(validateCommercial(ctx,input).ready,false);});
