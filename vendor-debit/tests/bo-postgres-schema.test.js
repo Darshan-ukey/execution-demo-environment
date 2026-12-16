@@ -167,6 +167,7 @@ test("BO additive migration and generic source seed coexist with original operat
   await sq("INSERT INTO vd_ops.bo_credit_note(workspace_id,credit_id,vendor_id,entity_id,credit_reference,vendor_reference,credit_date,currency,amount_minor,source_evidence_id,state) VALUES($1,'PP-CN','V','E','PP-CN','PP-REF','2026-12-10','GBP',15000,'PP-CN-EV','RECEIVED'),($1,'RTV-CN','V','E','RTV-CN','RTV-REF','2026-12-10','GBP',18000,'RTV-CN-EV','RECEIVED'),($1,'COUNTRY-CN','V','E','COUNTRY-CN','COUNTRY-REF','2026-12-10','GBP',40000,'COUNTRY-CN-EV','RECEIVED')");
   await sq("INSERT INTO vd_ops.bo_payment_report(workspace_id,report_id,vendor_id,entity_id,period_start,period_end,source_evidence_id,status) VALUES($1,'SP-REPORT','V','E','2026-12-01','2026-12-31','SP-PAY','COMPLETE')");
   await sq("INSERT INTO vd_ops.bo_payment_line(workspace_id,report_id,line_id,credit_id,vendor_reference,invoice_number,vpn,paid_quantity,currency,paid_minor) VALUES($1,'SP-REPORT','PP','PP-CN','PP-REF',NULL,'VPN-A',15,'GBP',15000),($1,'SP-REPORT','RTV','RTV-CN','RTV-REF','000123','VPN-A',10,'GBP',18000),($1,'SP-REPORT','COUNTRY','COUNTRY-CN','COUNTRY-REF',NULL,NULL,NULL,'GBP',40000)");
+  for(const r of Object.values(rules))r.allowMatching=true;
   rules.RTV.allowPartialRateMatch=true;
   const sl=new PostgresCaseLedger(pool,{workspaceId:sw});
   const specialMatch=async(claimId,expected,remaining)=>{
