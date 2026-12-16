@@ -1,4 +1,4 @@
-name: FO recovery and BO reference regression
+name: FO rule and human review closure regression
 on:
   push:
     branches: [front-office-governed-build]
