@@ -67,6 +67,22 @@ test("BO additive migration and generic source seed coexist with original operat
   assert.equal(ledger.workspace,"bo-reset-ci");
   const preserved=await pool.query("SELECT credit_id,allocated_minor,unallocated_minor FROM vd_ops.bo_fund_balance WHERE workspace_id=$1 ORDER BY credit_id",[ledger.workspace]);
   assert.deepEqual(preserved.rows,funds);
+  const matching=require("../core/bo-payment-matching"),args={workspace:"bo-reset-ci",claimId:"CLAIM1",caseId:"TEST",reportingRequired:true,actor:"CI finance reviewer"};
+  const plan=await matching.prepare(pool,args);
+  assert.equal(plan.status,"READY_FOR_MATCH_REVIEW");assert.equal(plan.allocationMinor,130000);assert.equal(plan.residualMinor,20000);assert.equal(plan.rows.length,2);assert.equal(plan.canDispute,false);
+  await pool.query("UPDATE vd_ops.bo_payment_line SET paid_minor=100001 WHERE workspace_id='bo-reset-ci' AND line_id='01'");
+  assert.notEqual((await matching.prepare(pool,args)).status,"READY_FOR_MATCH_REVIEW");
+  await pool.query("UPDATE vd_ops.bo_payment_line SET paid_minor=100000 WHERE workspace_id='bo-reset-ci' AND line_id='01'");
+  const draft=await ledger._tx(db=>matching.commit(db,args,plan));
+  assert.equal(draft.status,"DRAFT_COMMITTED_AWAITING_READBACK");
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_allocation WHERE workspace_id='bo-reset-ci' AND state='POSTED'")).rows[0].n,0);
+  assert.equal((await matching.prepare(pool,args)).status,"EXISTING_ALLOCATION_REVIEW");
+  const verified=await ledger._tx(db=>matching.verify(db,{...args,receipt:draft}));
+  assert.equal(verified.status,"VERIFIED_SIMULATED_MATCH");assert.equal(verified.matchedMinor,130000);assert.equal(verified.residualMinor,20000);assert.equal(verified.canPostAP,false);
+  assert.deepEqual(verified.balances.map(x=>[x.creditId,x.unallocatedMinor]),[["CN1",0],["CN2",0]]);
+  const unmatched=await bo.loadCreditFirst(pool,{workspace:"bo-reset-ci",creditId:"CN3"});assert.equal(unmatched.status,"WAIT_CLAIM");assert.equal(Number(unmatched.balance.unallocated_minor),40000);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_recovery WHERE workspace_id='bo-reset-ci'")).rows[0].n,0);
+  console.log("PASS independent two-credit matching, exact residual and fund conservation; unmatched funds retained");
   console.log("PASS BO migration, source/fund readback and configured supervisor non-destructive reference preparation");
  }finally{
   if(pool)await pool.end();
