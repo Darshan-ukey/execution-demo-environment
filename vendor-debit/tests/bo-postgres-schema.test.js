@@ -115,6 +115,19 @@ test("BO additive migration and generic source seed coexist with original operat
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id='bo-reset-direct-ci'")).rows[0].n,1);
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_allocation WHERE workspace_id='bo-reset-direct-ci'")).rows[0].n,0);
   console.log("PASS direct existing system claim and credit-first hold, exact ownership, policy activation and independent matching preparation");
+  const roles=require("../core/fo-agent-contracts"),reviewAgent=require("../core/bo-agent-review");
+  const agentCfg={revision:1,agents:roles.defaults(true)};agentCfg.agents.bo_payment_review.enabled=true;
+  const modelReceipts=[];
+  const reviewer=new LifecycleStore(directLedger,{env:{...directEnv,AI_ENABLED:"true",VD_BO_AGENT_REVIEW_ENABLED:"true"},operationalConfig:async()=>agentCfg,operationalBoReview:(candidate,config,deps,replay)=>reviewAgent.run(candidate,config,{...deps,gateway:async({body})=>{const facts=JSON.parse(body).facts;return {raw:{priorityIds:facts.map(f=>f.id),reviewIds:facts.filter(f=>f.status==="WAIT"||f.status==="REVIEW").map(f=>f.id)}};},recordRun:async row=>{modelReceipts.push(row);return "CI-INJECTED-"+modelReceipts.length;}},replay)});
+  const reviewed=await reviewer.reviewBoAgent({caseId:admitted.id,expectedVersion:plan2.version},"CI operator");
+  assert.equal(reviewed.operational.boAgentResults.length,1);assert.equal(reviewed.operational.boAgentResults[0].canPost,false);assert.equal(reviewed.operational.boAgentResults[0].task,"bo_payment_review");
+  assert.deepEqual(reviewed.operational.boPayment,plan2.operational.boPayment);
+  agentCfg.revision=2;agentCfg.agents.bo_payment_review.promptVersion="bo-v2";
+  const replayed=await reviewer.replayOperational({caseId:admitted.id,expectedVersion:reviewed.version,candidateId:reviewed.operational.boAgentCandidates[0].id},"CI operator");
+  assert.equal(replayed.operational.boAgentResults[1].mode,"ISOLATED_REPLAY");assert.equal(replayed.operational.boAgentResults[1].configRevision,2);assert.equal(replayed.operational.boAgentCandidates[0].original.configRevision,1);
+  assert.deepEqual(replayed.operational.boPayment,plan2.operational.boPayment);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_allocation WHERE workspace_id='bo-reset-direct-ci'")).rows[0].n,0);
+  console.log("PASS BO injected model review and frozen replay persisted with unchanged financial plan and zero allocations");
   // Independent generic non-promotional evidence; separate workspace so original sale claim never changes.
   const sw="bo-reset-special-ci";
   await pool.query("SELECT vd_ops.clone_demo_reference($1,$2)",[w,sw]);
