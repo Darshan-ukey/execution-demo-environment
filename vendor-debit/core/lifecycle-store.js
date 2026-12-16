@@ -104,7 +104,34 @@ class LifecycleStore{
   const {lifecycleArchive,...intakeState}=old||{};const newState={tasks:[],lifecycle:ref,...(lifecycleArchive?{lifecycleArchive}:{}),...(old?{priorLifecycleIntake:intakeState}:{})};if(snap.rows.length)await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(newState)]);else await db.query('INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,0)',[this.workspace,caseId,JSON.stringify(newState)]);
   await this.ledger._event(db,caseId,'LIFECYCLE_CREATED',actor,caseId+':LIFECYCLE:CREATE',{fixtureId,simulation:true});return ref;
  });}
+ async reviewBoAgent({caseId,expectedVersion,candidateId=null},actor,{automated=false}={}){
+  if(!operationalCase.enabled(this.env)||this.env.VD_BO_AGENT_REVIEW_ENABLED!=='true'||automated)throw Error('BO_AGENT_REVIEW_DISABLED');
+  const agent=require('./bo-agent-review'),current=await this.get(caseId),o=current?.operational;
+  if(!o||current.version!==expectedVersion||current.stage<1||current.stage>3)throw Error('STALE_OR_INELIGIBLE_BO_AGENT_REVIEW');
+  const replay=!!candidateId,candidates=o.boAgentCandidates||[];
+  const candidate=replay?candidates.find(x=>x.id===candidateId):agent.freeze(current);
+  if(!candidate)throw Error('BO_AGENT_FROZEN_INPUT_NOT_FOUND');
+  const readConfig=this.operationalConfig||require('../../api/model-admin').readPg,config=await readConfig(this.env);
+  let result;
+  try{result=await agent.run(candidate,config,{env:this.env},replay);}
+  catch(e){result={candidateId:candidate.id,task:candidate.task,inputHash:candidate.inputHash,configRevision:config.revision,promptVersion:config.agents?.[candidate.task]?.promptVersion||null,error:/^[A-Z0-9_]{1,100}$/.test(e.message||'')?e.message:'BO_AGENT_REVIEW_FAILED',attempts:e.attempts||[],mode:replay?'ISOLATED_REPLAY':'EVIDENCE_REVIEW',canAdvance:false,canSend:false,canPost:false};}
+  return this.ledger._tx(async db=>{
+   const q=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=q.rows[0]?.state,c=state?.lifecycle,x=c?.operational;
+   if(!x||c.version!==expectedVersion||!replay&&agent.freeze(c).inputHash!==candidate.inputHash)throw Error('BO_AGENT_INPUT_CHANGED_DURING_REVIEW');
+   const at=new Date().toISOString(),receipt={...result,at,actor};
+   if(!replay){
+    const stored=x.boAgentCandidates||[];
+    x.boAgentCandidates=[...stored.filter(a=>a.id!==candidate.id),{...candidate,original:receipt}].slice(-20);
+   }
+   x.boAgentResults=[...(x.boAgentResults||[]),receipt].slice(-40);c.version++;
+   model.event(c,replay?'Isolated BO evidence replay':'BO evidence model review',receipt.error||'Typed evidence review recorded; no transaction authority.',actor,{execution:'BO_MODEL_REVIEW',operationalTask:{task:candidate.task,status:receipt.error?'FAILED':replay?'ISOLATED_REPLAY':'REVIEWED',at,configRevision:config.revision,promptVersion:receipt.promptVersion,details:receipt}});
+   await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+   await this.ledger._event(db,caseId,'LIFECYCLE_BO_AGENT_REVIEW',actor,caseId+':BO:AGENT:'+c.version,{candidateId:candidate.id,mode:receipt.mode,runId:receipt.execution?.runId||null,error:receipt.error||null,simulation:true});
+   return c;
+  });
+ }
  async replayOperational({caseId,expectedVersion,candidateId},actor){
+  const boCurrent=await this.get(caseId);if(boCurrent?.operational&&boCurrent.stage>=1)return this.reviewBoAgent({caseId,expectedVersion,candidateId},actor);
   if(!operationalCase.enabled(this.env)||!text(caseId)||!Number.isSafeInteger(expectedVersion)||!/^[a-f0-9]{64}$/.test(candidateId||""))throw Error("INVALID_FO_REPLAY_REQUEST");
   const current=await this.get(caseId),o=current?.operational;
   if(!o||current.version!==expectedVersion||current.stage!==0||o.execution)throw Error("STALE_OR_INELIGIBLE_FO_REPLAY");
