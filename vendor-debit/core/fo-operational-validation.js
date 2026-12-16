@@ -44,13 +44,17 @@ function validateCommercial(ctx,input){
  else if(cfg.eu_rule==="NAME_ONLY")na("EU_NUMBER_COPY","customer");
  else add("EU_RULE","customer","configured",cfg.eu_rule,false,"Unknown applicability","UNRESOLVED","REVIEW");
  if(cfg.check_eu_name){const name=ctx.end_user?.name;add("EU_NAME","customer",name,e.end_user_name,!!name&&e.end_user_name===name&&d.end_user_name===name&&(rr.end_user_name===name||cfg.eu_rule==="COPY_MAP"),"Match registered end-user name");}else na("EU_NAME","customer");
- if(cfg.check_distributor){add("DISTRIBUTOR_REGISTERED","customer","registered distributor",a.distributor_id,supplied(a.distributor_id)&&(!ctx.distributor||ctx.distributor.distributor_id===a.distributor_id),"Required distributor identity");eq("DISTRIBUTOR_EMAIL","customer",a.distributor_id,e.distributor_id);eq("DISTRIBUTOR_DOCUMENT","customer",a.distributor_id,d.distributor_id);}else na("DISTRIBUTOR","customer");
+ if(cfg.check_distributor){add("DISTRIBUTOR_REGISTERED","customer","registered distributor",a.distributor_id,supplied(a.distributor_id)&&ctx.distributor?.distributor_id===a.distributor_id&&ctx.distributor.active===true,"Required distributor identity");eq("DISTRIBUTOR_EMAIL","customer",a.distributor_id,e.distributor_id);eq("DISTRIBUTOR_DOCUMENT","customer",a.distributor_id,d.distributor_id);}else na("DISTRIBUTOR","customer");
  if(cfg.require_bundle_blank)eq("BUNDLE_BLANK","customer",null,rr.bundle_flag||null);else na("BUNDLE_BLANK","customer");
  if(cfg.require_kit_blank)eq("KIT_BLANK","customer",null,rr.kit_sku||null);else na("KIT_BLANK","customer");
  const authorized=ctx.authorization_lines;
  if(policy.route==="SO_COP_SUBMIT"){
   const order=ctx.sales_order;
   add("ORDER_CONTEXT","products",r.order_id,order?.order_id,!!r.order_id&&!!order&&order.order_id===r.order_id&&order.commercial_id===r.commercial_id&&order.commercial_revision===r.commercial_revision&&order.reseller_id===r.reseller_id&&e.order_id===r.order_id&&(!d.order_id||d.order_id===r.order_id),"Existing sales-order scope");
+  if(cfg.check_eu_name||cfg.eu_rule==="COPY_MAP"){
+   const customer=ctx.sales_order_end_user;
+   add("ORDER_CUSTOMER","customer",r.end_user_id,order?.end_user_id,!!r.end_user_id&&order?.end_user_id===r.end_user_id&&customer?.end_user_id===r.end_user_id&&customer.active===true&&customer.name===ctx.end_user?.name,"Independent sales-order customer identity and name");
+  }else na("ORDER_CUSTOMER","customer");
   add("ORDER_LINES","products",authorized.length,ctx.order_lines?.length,storedLinesMatch(ctx.order_lines,authorized),"Existing order line scope and terms");
   add("REQUEST_LINES","products",authorized.length,ctx.request_lines?.length,storedLinesMatch(ctx.request_lines,authorized),"Existing request matches approved lines");
  }
