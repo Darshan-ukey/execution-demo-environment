@@ -8,6 +8,7 @@ const sum=xs=>{const s=xs.reduce((a,b)=>a+b,0);need(Number.isSafeInteger(s),"BO_
 async function prepare(db,{workspace:w,claimId,reportingRequired,caseId,routePolicy=null}){
  const claim=await admission.loadClaim(db,{workspace:w,claimId,reportingRequired,routePolicy});
  need(!claim.claim.case_id||claim.claim.case_id===caseId,"BO_CLAIM_CASE_MISMATCH");
+ if(claim.specialType)need(routePolicy?.[claim.specialType]?.allowMatching===true,"BO_SPECIAL_MATCH_POLICY_REQUIRED");
  const observed=await admission.loadPayments(db,{workspace:w,claim});
  const existing=(await db.query("SELECT * FROM vd_ops.bo_allocation WHERE workspace_id=$1 AND claim_id=$2 AND state<>'REVERSED' ORDER BY allocation_id",[w,claimId])).rows;
  const result={claimId,currency:claim.currency,claimMinor:claim.amountMinor,claimQuantity:claim.quantity,observed,existing:existing.map(x=>({id:x.allocation_id,state:x.state,amountMinor:n(x.amount_minor)})),canAllocate:false};
@@ -52,6 +53,7 @@ async function commit(db,args,prior){
 async function verify(db,{workspace:w,receipt:r,caseId,routePolicy=null}){
  const claim=await admission.loadClaim(db,{workspace:w,claimId:r.claimId,reportingRequired:r.reportingRequired,routePolicy});
  need(!claim.claim.case_id||claim.claim.case_id===caseId,"BO_CLAIM_CASE_MISMATCH");
+ if(claim.specialType)need(routePolicy?.[claim.specialType]?.allowMatching===true,"BO_SPECIAL_MATCH_POLICY_REQUIRED");
  const observation=await admission.loadPayments(db,{workspace:w,claim});
  need(observation.status==="OBSERVED_MATCHING","BO_MATCH_SOURCE_CHANGED");
  const actual=(await db.query("SELECT * FROM vd_ops.bo_allocation WHERE workspace_id=$1 AND claim_id=$2 AND state<>'REVERSED' ORDER BY allocation_id",[w,r.claimId])).rows;
