@@ -9,6 +9,7 @@ const {validateCommercial}=require("./fo-operational-validation");
 const {permitMode}=require("./fo-operational-actions");
 const {localDate}=require("./fo-operational-clock");
 const {draftClarification}=require("./fo-communication");
+const {verifyReviewedSource}=require("./fo-human-review");
 async function prepareIndexedMessage(db,args,deps={}){
  const env=deps.env||process.env,trace=[],started=()=>new Date().toISOString();
  const record=(task,status,details,config)=>trace.push({task,status,at:started(),configRevision:config?.revision??null,promptVersion:config?.promptVersion??null,details});
@@ -28,8 +29,11 @@ async function prepareIndexedMessage(db,args,deps={}){
   record(active,"PASS",{messageId:evidence.messageId,emailHash:evidence.email.sha256,documentId:evidence.document.id,documentHash:evidence.document.sha256},version);
   active="fo_extraction";version=resolve(config,active);
   const extract=deps.extract||extractOne;
-  const email=await extract(evidence.email,config,{env,...deps.modelDeps});
-  const document=await extract(evidence.document,config,{env,...deps.modelDeps});
+  const reviewed=deps.reviewedExtraction;
+  if(reviewed&&reviewed.configRevision!==config.revision)throw Error("FO_REVIEW_CONFIG_CHANGED_REEXTRACT");
+  const email=reviewed?verifyReviewedSource(reviewed.email,evidence.email):await extract(evidence.email,config,{env,...deps.modelDeps});
+  const document=reviewed?verifyReviewedSource(reviewed.document,evidence.document):await extract(evidence.document,config,{env,...deps.modelDeps});
+  if(reviewed)record("fo_extraction","HUMAN_CONFIRMED",{review:reviewed.review,sourceKind:reviewed.sourceKind,mode:"SOURCE_RECHECK_NO_MODEL_RERUN"},version);
   record(active,email.ready&&document.ready?"PASS":"REVIEW",{emailReceipts:email.receipts,documentReceipts:document.receipts,emailIssues:email.issues,documentIssues:document.issues},version);
   if(!email.ready||!document.ready)return hold("FO_EXTRACTION_REVIEW_REQUIRED",{email,document});
   active="fo_classification";version=resolve(config,active);
