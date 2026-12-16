@@ -95,6 +95,26 @@ test("BO additive migration and generic source seed coexist with original operat
   assert.equal((await pool.query("SELECT state FROM vd_ops.bo_claim WHERE workspace_id='bo-reset-ci' AND claim_id='CLAIM1'")).rows[0].state,"OPEN");
   assert.equal(Number((await bo.loadCreditFirst(pool,{workspace:"bo-reset-ci",creditId:"CN3"})).balance.unallocated_minor),40000);
   console.log("PASS confirmed partial residual dispute draft, no external send, no premature closure");
+  // Direct independent BO entry on a separate disposable clone, never a fabricated FO execution.
+  await pool.query("SELECT vd_ops.clone_demo_reference($1,'bo-direct-ci')",[w]);
+  const directLedger=new PostgresCaseLedger(pool,{workspaceId:"bo-direct-ci"});
+  const directEnv={...env,VD_BO_DIRECT_ENTRY_ENABLED:"true",VD_BO_CLAIM_ENABLED:"true",VD_BO_PAYMENT_MATCH_ENABLED:"true"};
+  const direct=new LifecycleStore(directLedger,{env:directEnv});
+  const firstCredit=await direct.admitBoSource({kind:"CREDIT",sourceId:"CN3"},"CI operator");
+  assert.equal(firstCredit.stage,1);assert.equal(firstCredit.operational.boAdmission.status,"WAIT_CLAIM");assert.equal(firstCredit.operational.execution,null);assert.equal(firstCredit.operational.boAdmission.claim,null);
+  const sameCredit=await direct.admitBoSource({kind:"CREDIT",sourceId:"CN3"},"CI operator");assert.equal(sameCredit.id,firstCredit.id);
+  const heldClaim=await direct.admitBoSource({kind:"CLAIM",sourceId:"CLAIM1"},"CI operator");assert.equal(heldClaim.stage,1);assert.equal(heldClaim.operational.boAdmission.status,"HELD");
+  await directLedger._tx(async db=>{
+   await db.query("UPDATE vd_ops.programme SET active=true WHERE workspace_id='bo-direct-ci'");
+   await db.query("INSERT INTO vd_ops.programme_policy(workspace_id,programme_id,revision,route,entry_queue,status,config) VALUES('bo-direct-ci','P',1,'REFERENCE_ONLY','REFERENCE','APPROVED_DEMO',$1::jsonb)",[JSON.stringify({activation_scope:"ISOLATED_ADAPTER_TEST_ONLY",not_approved_for_demo_runtime:true,bo_direct_entry:{enabled:true,origins:["SYSTEM"],claimTypes:["DEBIT"],reportingRequired:false},bo_payment_policy:{enabled:true}})]);
+  });
+  const admitted=await direct.admitBoSource({kind:"CLAIM",sourceId:"CLAIM1",expectedVersion:heldClaim.version},"CI operator");
+  assert.equal(admitted.id,heldClaim.id);assert.equal(admitted.stage,2);assert.equal(admitted.operational.boAdmission.status,"EXISTING_REGISTERED_CLAIM_VERIFIED");assert.equal(admitted.operational.boAdmission.claim.claim.origin,"SYSTEM");
+  const other=await direct.admitBoSource({kind:"CREDIT",sourceId:"CN1"},"CI operator");assert.equal(other.stage,1);assert.equal(other.operational.boAdmission.code,"BO_DIRECT_CLAIM_OWNED");
+  const plan2=await direct.act({caseId:admitted.id,expectedVersion:admitted.version,key:"direct-check",action:{type:"BO_MATCH_PREPARE"}},"CI operator");assert.equal(plan2.operational.boPayment.status,"READY_FOR_MATCH_REVIEW");assert.equal(plan2.operational.boPayment.allocationMinor,130000);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id='bo-direct-ci'")).rows[0].n,1);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_allocation WHERE workspace_id='bo-direct-ci'")).rows[0].n,0);
+  console.log("PASS direct existing system claim and credit-first hold, exact ownership, policy activation and independent matching preparation");
   console.log("PASS BO migration, source/fund readback and configured supervisor non-destructive reference preparation");
  }finally{
   if(pool)await pool.end();
