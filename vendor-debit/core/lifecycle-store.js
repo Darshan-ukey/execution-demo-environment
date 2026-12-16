@@ -244,8 +244,52 @@ class LifecycleStore{
    return c;
   });
  }
+ async actBoClaim({caseId,expectedVersion,key,action},actor,{automated=false}={}){
+  if(!operationalCase.enabled(this.env)||this.env.VD_BO_COMMERCIAL_ACTIVITY_ENABLED!=='true'||this.env.VD_BO_CLAIM_ENABLED!=='true')throw Error('BO_CLAIM_ENGINE_DISABLED');
+  if(automated||Object.keys(action).length!==1)throw Error('BO_CLAIM_EXPLICIT_OPERATOR_REQUIRED');
+  const adapter=require('./bo-claim-admission');
+  const lock=async db=>{
+   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:CLAIM_REGISTRY:'+this.workspace]);
+   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);
+  };
+  const read=async db=>{const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=r.rows[0]?.state,c=state?.lifecycle,o=c?.operational;if(!o?.commercialActivity?.verification?.verified||!o.execution?.actionId)throw Error('BO_COMMERCIAL_EVIDENCE_REQUIRED');return {state,c,o};};
+  const save=async(db,state,c)=>db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+  const first=await this.ledger._tx(async db=>{
+   await lock(db);const {state,c,o}=await read(db);
+   if(action.type==='SUBMIT'&&o.boClaim?.receipt)return c;
+   if(c.stage!==1||c.paused||c.pendingChange||c.version!==expectedVersion)throw Error('STALE_OR_HELD_BO_CASE');
+   const args={workspace:this.workspace,caseId,actionId:o.execution.actionId,mode:this.env.VD_FO_OPERATIONAL_MODE,receipt:o.commercialActivity.receipt,actor};
+   if(action.type==='BO_VALIDATE_CLAIM'){
+    if(o.boClaim)throw Error('BO_CLAIM_ALREADY_EXECUTED');
+    let result;try{result=await adapter.prepareConnected(db,args);}catch(e){if(!/^BO_|^ACTIVITY_|^DEMO_|^TEST_WORKSPACE_REQUIRED|^INVALID_OPERATION_MODE/.test(e.message))throw e;result={status:'HELD',code:e.message,canCreateClaim:false};}
+    o.boAdmission=result;c.version++;c.reviewed=false;
+    c.handoffReason=result.status==='READY_FOR_BO_SUBMIT'?'Eligible claim independently prepared; authorized finance review and Submit required.':result.status==='EXISTING_SYSTEM_CLAIM_VERIFIED'?'Existing system claim verified; no duplicate claim creation permitted.':result.code||result.status;
+    model.event(c,'Back Office independent claim admission',c.handoffReason,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_claim_admission',status:result.status,at:new Date().toISOString(),details:result}});
+    await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_ADMISSION',actor,caseId+':BO:ADMISSION:'+key,{status:result.status,digest:result.digest||null,version:c.version,simulation:true});
+    return c;
+   }
+   const receipt=await adapter.createClaim(db,args,o.boAdmission);
+   o.boClaim={receipt,verification:null};c.version++;c.reviewed=false;c.handoffReason='Fictional BO claim committed; independent read-back required.';
+   model.event(c,'BO claim committed',receipt.reference,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_claim_action',status:receipt.status,at:receipt.at,details:receipt}});
+   await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_CLAIM',actor,caseId+':BO:CLAIM:'+receipt.claimId,{claimId:receipt.claimId,digest:receipt.preparationDigest,version:c.version,simulation:true});return c;
+  });
+  if(action.type!=='SUBMIT'||first.operational.boClaim?.verification)return first;
+  return this.ledger._tx(async db=>{
+   await lock(db);const {state,c,o}=await read(db);
+   if(!o.boClaim?.receipt)throw Error('BO_CLAIM_RECEIPT_MISSING');
+   if(o.boClaim.verification)return c;
+   let v;try{v=await adapter.verifyClaim(db,{workspace:this.workspace,caseId,receipt:o.boClaim.receipt});}catch(e){if(!/^BO_/.test(e.message))throw e;v={status:'FAIL',verified:false,code:e.message,claimId:o.boClaim.receipt.claimId,canPost:false,at:new Date().toISOString()};}
+   o.boClaim.verification=v;c.version++;
+   c.handoffReason=v.verified?'BO claim verified; collection and payment reconciliation required.':'BO claim read-back failed; supervisor review required.';
+   model.event(c,'Independent BO claim read-back',c.handoffReason,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_claim_verify',status:v.status,at:v.at,details:v}});
+   // Keep case in BO until the independent collection adapter is admitted; no legacy simulated dispatch.
+   await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_CLAIM_VERIFIED',actor,caseId+':BO:CLAIM:VERIFY:'+v.claimId,{claimId:v.claimId,status:v.status,version:c.version,simulation:true});return c;
+  });
+ }
  async act({caseId,expectedVersion,key,action},actor,{automated=false}={}){if(!text(caseId)||!text(key,100)||!Number.isSafeInteger(expectedVersion)||!action||JSON.stringify(action).length>6000)throw Error('INVALID_LIFECYCLE_REQUEST');
   if(action.type==='SIMULATE_COMMERCIAL_ACTIVITY')return this.simulateCommercialActivity({caseId,expectedVersion,key,action},actor,{automated});
+  if(action.type==='BO_VALIDATE_CLAIM')return this.actBoClaim({caseId,expectedVersion,key,action},actor,{automated});
+  if(action.type==='SUBMIT'){const current=await this.get(caseId);if(current?.operational&&current.stage===1&&(current.operational.boAdmission?.status==='READY_FOR_BO_SUBMIT'||current.operational.boClaim))return this.actBoClaim({caseId,expectedVersion,key,action},actor,{automated});}
   if(['SUBMIT','RUN_NEXT','OPERATIONAL_ACK_WARNING','OPERATIONAL_VERIFY','OPERATIONAL_RETRY_LOAD'].includes(action.type)){const current=await this.get(caseId);if(current?.operational&&(current.stage===0||current.operational.execution?.eventKey===caseId+':FO:ACTION:'+key&&action.type==='SUBMIT'||action.type==='OPERATIONAL_RETRY_LOAD'&&current.operational.loadRetries?.some(x=>x.eventKey===caseId+':FO:ACTION:'+key)))return this.actOperational({caseId,expectedVersion,key,action},actor,{automated});}
   return this.ledger._tx(async db=>{
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:CLAIM_REGISTRY:'+this.workspace]);
