@@ -32,7 +32,11 @@ function ground(item,chunk,kind="string"){
  if(at<0||chunk.text.indexOf(item.quote,at+1)>=0)throw Error("FO_UNGROUNDED_OR_AMBIGUOUS_QUOTE");
  if(!item.quote.toLowerCase().includes(item.value.toLowerCase()))throw Error("FO_VALUE_NOT_IN_QUOTE");
  let value=item.value;
- if(kind==="money")value=money(value);else if(kind==="integer")value=integer(value);
+ if(kind==="money"||kind==="integer"){
+  const tokens=item.quote.match(/(?:^|[^A-Za-z0-9_.-])(\d+(?:\.\d+)?)(?=$|[^A-Za-z0-9_.-])/g)||[];
+  if(!tokens.some(t=>t.replace(/^[^0-9]/,"")===item.value))throw Error("FO_NUMERIC_QUOTE_NOT_EXACT");
+  value=kind==="money"?money(value):integer(value);
+ }
  else if(kind==="date"){if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value)throw Error("FO_INVALID_DATE");}
  return {value,rawValue:item.value,confidence:item.confidence,status:item.confidence<0.85?"REVIEW":"EXTRACTED",evidence:{sourceId:chunk.id,sha256:chunk.sha256,page:chunk.page,start:chunk.start+at,end:chunk.start+at+item.quote.length,quote:item.quote}};
 }
