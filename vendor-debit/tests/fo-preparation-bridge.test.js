@@ -67,3 +67,11 @@ test("X03 source confirmation reuses exact reread evidence, no model rerun, comm
  c.deps.reviewedExtraction.configRevision=1;
  out=await prepareIndexedMessage({},c.args,c.deps);assert.equal(out.code,"FO_REVIEW_CONFIG_CHANGED_REEXTRACT");
 });
+
+test("T18 unique latest registered approval document is required; stale and tied evidence hold",async()=>{
+ const c=sample();c.context.documents=[{document_id:"OLD",revision:1,sha256:"a".repeat(64)},{document_id:"CURRENT",revision:2,sha256:"b".repeat(64)}];
+ let r=await prepareIndexedMessage({},c.args,c.deps);assert.equal(r.status,"READY_FOR_EXISTING_EXECUTION_GATE");
+ c.evidence.document.sha256="a".repeat(64);r=await prepareIndexedMessage({},c.args,c.deps);assert.equal(r.code,"FO_APPROVAL_DOCUMENT_REFERENCE_MISMATCH");
+ c.evidence.document.sha256="b".repeat(64);c.context.documents.push({document_id:"CONFLICT",revision:2,sha256:"c".repeat(64)});
+ r=await prepareIndexedMessage({},c.args,c.deps);assert.equal(r.code,"FO_APPROVAL_DOCUMENT_REFERENCE_MISMATCH");
+});
