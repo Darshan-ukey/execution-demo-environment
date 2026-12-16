@@ -50,6 +50,22 @@ function make(id,held=false){
     assert.equal(c.stage,2);assert.equal(body.expectedVersion,c.version);
     c.operational.boMatch={receipt:{allocationMinor:1000,residualMinor:0,currency:"GBP"},verification:{status:"VERIFIED_SIMULATED_MATCH",verified:true,canPostAP:false}};c.version++;return route.fulfill({json:c});
    }
+   if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="BO_SETTLEMENT_PREPARE"){
+    assert.equal(c.stage,2);assert.equal(body.expectedVersion,c.version);
+    c.operational.boSettlementPlan={status:"READY_FOR_SIMULATED_AP",residualMinor:0,currency:"GBP"};c.stage=3;c.queue="AP Posting";c.version++;return route.fulfill({json:c});
+   }
+   if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="BO_SETTLEMENT_SUBMIT"){
+    assert.equal(c.stage,3);assert.equal(body.expectedVersion,c.version);
+    c.operational.boSettlement={receipt:{kind:"SIMULATED_AP",amountMinor:1000,currency:"GBP"},verification:{status:"VERIFIED_SIMULATED_AP",verified:true}};c.posted=true;c.queue="Reconciliation";c.version++;return route.fulfill({json:c});
+   }
+   if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="BO_CLOSE_SIMULATED"){
+    assert.equal(c.stage,3);assert.equal(body.expectedVersion,c.version);
+    c.operational.boSettlement.closure={status:"CLOSED_SIMULATED"};c.stage=4;c.queue="Closed";c.version++;return route.fulfill({json:c});
+   }
+   if(body.type==="LIFECYCLE_BO_ADMIT"){
+    assert.equal(body.kind,"CREDIT");assert.equal(body.sourceId,"CREDIT-CI");
+    const d=cases.find(x=>x.id==="VD-BO-DIRECT")||make("VD-BO-DIRECT");d.stage=1;d.queue="Back Office";d.currency="GBP";d.operational.directEntry={kind:"CREDIT",sourceId:"CREDIT-CI"};d.operational.boAdmission={status:"WAIT_CLAIM",credit:{credit:{credit_reference:"CREDIT-CI"},balance:{unallocated_minor:40000}}};d.operational.execution=null;d.handoffReason="WAIT_CLAIM";if(!cases.includes(d))cases.push(d);return route.fulfill({json:d});
+   }
    if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="SUBMIT"){
     c.operational.status="VERIFICATION_FAILED";c.operational.verification={actionId:"TEST",verificationStatus:"FAIL",canHandoff:false};c.operational.code="FO_VERIFICATION_FAILED";c.version++;return route.fulfill({json:c});
    }
@@ -97,10 +113,22 @@ function make(id,held=false){
   assert.match(await page.locator("#app").innerText(),/Supported match GBP 10.00/);
   await page.locator('[data-act="opmatchsubmit"]').click();await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("VERIFIED_SIMULATED_MATCH"));
   assert.equal(await page.locator('[data-act="opmatchsubmit"]').count(),0);assert.equal(requests.filter(x=>x.action?.type==="BO_MATCH_SUBMIT").length,1);
+  assert.equal(await page.locator('[data-act="opclose"]').count(),0);
+  await page.locator('[data-act="opsettleprepare"]').click();await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("READY_FOR_SIMULATED_AP"));
+  assert.equal(bridge.stage,3);assert.match(await page.locator("#app").innerText(),/AP Posting/);
+  await page.locator('[data-act="opsettlesubmit"]').click();await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("VERIFIED_SIMULATED_AP"));
+  assert.match(await page.locator("#app").innerText(),/Reconciliation/);
+  await page.locator('[data-act="opclose"]').click();await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("CLOSED_SIMULATED"));assert.equal(bridge.stage,4);
+  await page.locator('[data-act="back"]').first().click();await page.locator('[data-act="boadmit"]').click();
+  await page.locator("#boKind").selectOption("CREDIT");await page.locator("#boSourceId").fill("CREDIT-CI");await page.locator("#confirmModal").click();
+  await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("WAIT_CLAIM"));
+  assert.match(await page.locator("#app").innerText(),/Unallocated GBP 400.00/);
+  assert.equal(await page.locator('[data-act="opactivity"]').count(),0);assert.equal(await page.locator('[data-act="opclaimsubmit"]').count(),0);
+
 
 
   assert.equal(requests.filter(x=>x.type==="LIFECYCLE_FO_CONFIRM").length,1);
   assert.equal(requests.filter(x=>x.action?.type==="OPERATIONAL_RETRY_LOAD").length,1);assert.deepEqual(errors,[]);
-  console.log("PASS focused FO browser: conditional evidence, TAT, held clarification, isolated replay, verification failure, exact field confirmation, eligible pending-load recovery and BO claim admission/submit (mock API)");
+  console.log("PASS focused FO browser: conditional evidence, TAT, held clarification, isolated replay, verification failure, exact field confirmation, eligible pending-load recovery BO claim admission/submit, Collection matching, simulated AP/closure and independent credit-first hold (mock API)");
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
