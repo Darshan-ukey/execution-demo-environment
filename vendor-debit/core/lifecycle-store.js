@@ -99,9 +99,10 @@ class LifecycleStore{
   if(matches.length!==1)throw Error("FO_REPLAY_CANDIDATE_NOT_FOUND");
   const readConfig=this.operationalConfig||require("../../api/model-admin").readPg;
   const config=await readConfig(this.env);
+  const task=matches[0].task;if(!["fo_extraction","fo_communication"].includes(task))throw Error("FO_REPLAY_TASK_UNSUPPORTED");
   let result;
-  try{result=await require("./fo-typed-extraction").replayFragment(matches[0],config,{env:this.env});}
-  catch(e){result={candidateId,inputHash:matches[0].inputHash,mode:"ISOLATED_REPLAY",canAdvance:false,configRevision:config.revision,promptVersion:config.agents?.fo_extraction?.promptVersion||null,error:/^[A-Z0-9_]{1,100}$/.test(e.message||"")?e.message:"FO_REPLAY_FAILED",attempts:e.attempts||[]};}
+  try{const runner=task==="fo_communication"?require("./fo-communication").replayClarification:require("./fo-typed-extraction").replayFragment;result=await runner(matches[0],config,{env:this.env});}
+  catch(e){result={candidateId,inputHash:matches[0].inputHash,mode:"ISOLATED_REPLAY",canAdvance:false,configRevision:config.revision,task,promptVersion:config.agents?.[task]?.promptVersion||null,error:/^[A-Z0-9_]{1,100}$/.test(e.message||"")?e.message:"FO_REPLAY_FAILED",attempts:e.attempts||[]};}
   return this.ledger._tx(async db=>{
    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:LIFECYCLE:"+this.workspace+":"+caseId]);
    const snap=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
@@ -110,7 +111,7 @@ class LifecycleStore{
    const receipt={...result,at:new Date().toISOString(),actor};
    c.operational.replayResults=[...(c.operational.replayResults||[]),receipt].slice(-20);
    c.version++;
-   model.event(c,"Isolated extraction replay",receipt.error||"Candidate prompt replay recorded; live case unchanged",actor,{execution:"FO_ISOLATED_REPLAY",operationalTask:{task:"fo_extraction",status:receipt.error?"REPLAY_FAILED":"REPLAY_COMPLETE",at:receipt.at,configRevision:receipt.configRevision,promptVersion:receipt.promptVersion,details:{candidateId,inputHash:receipt.inputHash,comparison:receipt.comparison,error:receipt.error,attempts:receipt.attempts,canAdvance:false}}});
+   model.event(c,"Isolated "+task+" replay",receipt.error||"Candidate prompt replay recorded; live case unchanged",actor,{execution:"FO_ISOLATED_REPLAY",operationalTask:{task,status:receipt.error?"REPLAY_FAILED":"REPLAY_COMPLETE",at:receipt.at,configRevision:receipt.configRevision,promptVersion:receipt.promptVersion,details:{candidateId,inputHash:receipt.inputHash,comparison:receipt.comparison,error:receipt.error,attempts:receipt.attempts,canAdvance:false}}});
    await db.query("UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId,JSON.stringify(state)]);
    await this.ledger._event(db,caseId,"LIFECYCLE_OPERATIONAL_REPLAY",actor,caseId+":FO:REPLAY:"+c.version,{candidateId,configRevision:config.revision,status:receipt.error?"FAILED":"COMPLETE",canAdvance:false});
    return c;
