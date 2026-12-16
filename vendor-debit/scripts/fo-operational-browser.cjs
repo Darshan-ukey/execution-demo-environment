@@ -12,7 +12,9 @@ function make(id,held=false){
 }
 (async()=>{
  const html=fs.readFileSync(path.join(__dirname,"../demo/lifecycle-standalone.html")),server=http.createServer((req,res)=>{res.setHeader("Content-Type","text/html");res.end(html);});
- await new Promise(r=>server.listen(0,"127.0.0.1",r));const browser=await chromium.launch({headless:true}),page=await browser.newPage(),errors=[],requests=[],cases=[make("VD-FO-READY"),make("VD-FO-HELD",true)];page.on("pageerror",e=>errors.push(e.message));
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));const browser=await chromium.launch({headless:true}),page=await browser.newPage(),errors=[],requests=[],cases=[make("VD-FO-READY"),make("VD-FO-HELD",true),make("VD-FO-REVIEW",true),make("VD-FO-PENDING"),make("VD-FO-NONRETRY")];page.on("pageerror",e=>errors.push(e.message));
+ const review=cases[2];review.operational.email=structuredClone(review.operational.email);review.operational.email.fields.reseller_id.confidence=.6;review.operational.email.fields.reseller_id.status="REVIEW";review.operational.email.issues=[{code:"LOW_CONFIDENCE",field:"reseller_id"}];
+ for(const c of [cases[3],cases[4]]){c.operational.status=c===cases[3]?"LOAD_PENDING":"VERIFICATION_FAILED";c.operational.verification={actionId:"TEST",verificationStatus:c===cases[3]?"PENDING":"FAIL",canHandoff:false,observed:{retryEligible:c===cases[3]}};}
  try{
   await page.goto("http://127.0.0.1:"+server.address().port);await page.waitForFunction(()=>!!window.LifecycleDemo);
   await page.route("**/api/case-ledger**",route=>{
@@ -20,6 +22,13 @@ function make(id,held=false){
    if(req.method()==="GET")return route.fulfill({json:req.url().includes("lifecycle-status")?{autonomyEnabled:false,schedulerCredentialConfigured:false}:{cases}});
    const body=req.postDataJSON();requests.push(body);const c=cases.find(x=>x.id===body.caseId);
    if(body.type==="LIFECYCLE_FO_REPLAY"){c.operational.replayResults=[{mode:"ISOLATED_REPLAY",canAdvance:false,promptVersion:"fo-v2",candidateId:body.candidateId}];c.version++;return route.fulfill({json:c});}
+   if(body.type==="LIFECYCLE_FO_CONFIRM"){
+    assert.equal(body.caseId,"VD-FO-REVIEW");assert.equal(body.expectedVersion,c.version);assert.equal(body.sourceKind,"email");assert.equal(body.field,"reseller_id");assert.equal(body.reason,"Compared exact cited source value");assert.equal("value" in body,false);
+    c.operational.email.fields.reseller_id.status="HUMAN_CONFIRMED";c.operational.email.issues=[];c.version++;return route.fulfill({json:c});
+   }
+   if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="OPERATIONAL_RETRY_LOAD"){
+    assert.equal(body.caseId,"VD-FO-PENDING");assert.equal(body.expectedVersion,c.version);assert.equal(body.action.reason,"Reviewed fictional pending load");c.operational.status="AWAITING_VERIFICATION";c.operational.verification=null;c.version++;return route.fulfill({json:c});
+   }
    if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="SUBMIT"){
     c.operational.status="VERIFICATION_FAILED";c.operational.verification={actionId:"TEST",verificationStatus:"FAIL",canHandoff:false};c.operational.code="FO_VERIFICATION_FAILED";c.version++;return route.fulfill({json:c});
    }
@@ -40,7 +49,18 @@ function make(id,held=false){
   await open("VD-FO-READY");await page.locator('[data-act="submit"]').click();
   await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("VERIFICATION_FAILED"));
   assert.equal(cases[0].stage,0);assert.equal(await page.locator('[data-act="submit"]').count(),0);
-  assert.equal(requests.filter(x=>x.type==="LIFECYCLE_ACTION").length,1);assert.deepEqual(errors,[]);
-  console.log("PASS focused FO browser: conditional evidence, TAT, held clarification, isolated replay, verification failure (mock API)");
+  assert.equal(requests.filter(x=>x.type==="LIFECYCLE_ACTION").length,1);
+  await open("VD-FO-REVIEW");await page.locator('[data-act="opconfirm"]').click();
+  await page.locator("#opConfirmReason").fill("Compared exact cited source value");await page.locator("#confirmModal").click();
+  await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("HUMAN_CONFIRMED"));
+  assert.equal(await page.locator('[data-act="opconfirm"]').count(),0);assert.equal(await page.locator('[data-act="submit"]').count(),0);
+  await open("VD-FO-NONRETRY");assert.equal(await page.locator('[data-act="opretry"]').count(),0);
+  await open("VD-FO-PENDING");await page.locator('[data-act="opretry"]').click();
+  await page.locator("#opRetryReason").fill("Reviewed fictional pending load");await page.locator("#confirmModal").click();
+  await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("AWAITING_VERIFICATION"));
+  assert.equal(await page.locator('[data-act="opretry"]').count(),0);assert.equal(await page.locator('[data-act="submit"]').count(),0);
+  assert.equal(requests.filter(x=>x.type==="LIFECYCLE_FO_CONFIRM").length,1);
+  assert.equal(requests.filter(x=>x.action?.type==="OPERATIONAL_RETRY_LOAD").length,1);assert.deepEqual(errors,[]);
+  console.log("PASS focused FO browser: conditional evidence, TAT, held clarification, isolated replay, verification failure, exact field confirmation and eligible pending-load recovery (mock API)");
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
