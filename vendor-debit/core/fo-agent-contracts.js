@@ -10,18 +10,23 @@ const TASKS=Object.freeze({
  fo_action:{name:"Action Agent",kind:"CONTROL",prompt:"Explain the registered action intent and expected state. Only the deterministic transactional adapter executes approved fictional operations."},
  fo_verification:{name:"Verification Agent",kind:"CONTROL",prompt:"Explain independent persisted read-back results. Never claim success without the verification receipt."}
 });
-function defaults(){
- return Object.fromEntries(Object.entries(TASKS).map(([id,t])=>[id,{enabled:false,primary:{provider:"openrouter",model:"openai/gpt-4.1-mini"},fallback:{provider:"openrouter",model:"openai/gpt-4o-mini"},prompt:t.prompt,promptVersion:"fo-v1"}]));
+const BO_TASKS=Object.freeze({
+ bo_claim_review:{name:"BO Claim Evidence Agent",kind:"MODEL",prompt:"Prioritize verified claim entitlement evidence and identify held source checks. Use supplied evidence IDs only."},
+ bo_payment_review:{name:"BO Payment Reconciliation Agent",kind:"MODEL",prompt:"Prioritize independent payment and allocation findings, keeping observed differences separate from confirmed recovery."},
+ bo_recovery_review:{name:"BO Recovery Evidence Agent",kind:"MODEL",prompt:"Prioritize unresolved recovery and settlement checks. Never infer approval, issue an instruction or claim external acceptance."}
+});
+function defaults(includeBO=false){
+ return Object.fromEntries(Object.entries(includeBO?{...TASKS,...BO_TASKS}:TASKS).map(([id,t])=>[id,{enabled:false,primary:{provider:"openrouter",model:"openai/gpt-4.1-mini"},fallback:{provider:"openrouter",model:"openai/gpt-4o-mini"},prompt:t.prompt,promptVersion:id.startsWith("bo_")?"bo-v1":"fo-v1"}]));
 }
-function mergeLegacy(agents){return {...defaults(),...(agents||{})};}
+function mergeLegacy(agents,includeBO=false){const visible=Object.fromEntries(Object.entries(agents||{}).filter(([id])=>includeBO||!Object.hasOwn(BO_TASKS,id)));return {...defaults(includeBO),...visible};}
 function resolve(config,id){
- if(!Object.hasOwn(TASKS,id))throw Error("UNKNOWN_FO_TASK");
+ const task=TASKS[id]||BO_TASKS[id];if(!task)throw Error("UNKNOWN_FO_TASK");
  const a=config?.agents?.[id];
  if(!Number.isSafeInteger(config?.revision)||config.revision<1||!a||a.enabled!==true)throw Error("FO_TASK_NOT_ACTIVATED");
  if(typeof a.prompt!=="string"||!a.prompt.trim()||a.prompt.length>3000||!/^[-a-zA-Z0-9_.]{1,80}$/.test(a.promptVersion||""))throw Error("INVALID_FO_PROMPT");
  const valid=m=>m&&["gemini","openrouter"].includes(m.provider)&&typeof m.model==="string"&&/^[a-zA-Z0-9_.:/-]{2,120}$/.test(m.model);
  if(!valid(a.primary)||(a.fallback!==null&&!valid(a.fallback)))throw Error("INVALID_FO_ASSIGNMENT");
- return {id,kind:TASKS[id].kind,revision:config.revision,...a};
+ return {id,kind:task.kind,revision:config.revision,...a};
 }
 // Existing lifecycle model gateway accepts a prompt/body and provider env settings.
 // The configuration is read once by the caller and pinned throughout the task.
@@ -51,4 +56,4 @@ async function invokeTyped({task,config,system,body,validate},{env=process.env,g
  }
  const e=Error("FO_MODEL_ATTEMPTS_FAILED");e.attempts=attempts;throw e;
 }
-module.exports={TASKS,defaults,mergeLegacy,resolve,invokeTyped};
+module.exports={TASKS,BO_TASKS,defaults,mergeLegacy,resolve,invokeTyped};
