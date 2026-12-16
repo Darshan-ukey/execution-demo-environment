@@ -29,6 +29,9 @@ async function prepareIndexedMessage(db,args,deps={}){
   const context=await (deps.loadContext||loadContext)(db,{workspace:args.workspace,requestRef:f.request_id,approvalRef:f.approval_ref,approvalRevision:f.approval_revision,asOf:args.asOf});
   const emailFacts=toFacts(email,context),documentFacts=toFacts(document,context);
   permitMode(context.policy.config,args.mode);
+  const docs=context.documents||[],latestRevision=docs.reduce((n,d)=>Math.max(n,Number(d.revision)||0),0);
+  const latest=docs.filter(d=>Number(d.revision)===latestRevision);
+  if(latest.length!==1||String(latest[0].sha256).trim()!==evidence.document.sha256)throw Error("FO_APPROVAL_DOCUMENT_REFERENCE_MISMATCH");
   record(active,"PASS",{vendor:context.vendor.vendor_id,country:context.country.country_code,programme:context.programme.programme_id,route:context.policy.route,requestRevision:context.request.current_revision,commercialRevision:context.commercial.current_revision,policyRevision:context.policy.revision},version);
   active="fo_validation";version=resolve(config,active);
   const input={email:emailFacts,document:documentFacts,authorizedSender:evidence.authorizedSender,documentContentRead:evidence.documentContentRead,warningAcknowledged:false};
