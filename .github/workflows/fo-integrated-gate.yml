@@ -1,4 +1,4 @@
-name: FO independent closure regression
+name: Connected commercial activity regression
 on:
   push:
     branches: [front-office-governed-build]
