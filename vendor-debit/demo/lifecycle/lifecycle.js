@@ -129,7 +129,7 @@ function mailHolds(c){
 
 function operationalPanel(c,st){
  const o=c.operational,v=o.validation,fmt=x=>x==null?'—':typeof x==='object'?JSON.stringify(x):String(x);
- if(st===1){
+ if(st>=1){
   const a=o.commercialActivity,r=a?.receipt,v=a?.verification,ad=o.boAdmission,claim=o.boClaim;
   const money=(n,cc)=>n==null?'—':esc(cc||'')+' '+esc((n/100).toFixed(2));
   const claimLines=ad?.lines||ad?.claim?.lines||[];
@@ -142,6 +142,7 @@ function operationalPanel(c,st){
   const paymentPanel=pay?'<div class="calc"><h3>Independent payment reconciliation</h3><p><strong>'+esc(pay.status)+'</strong></p><p>Claim '+money(pay.claimMinor,pay.currency)+' · Observed vendor payment '+money(pay.observed?.observedPaidMinor,pay.currency)+'</p><p>Supported match '+money(pay.allocationMinor,pay.currency)+' · Remaining '+money(pay.residualMinor,pay.currency)+'</p><div class="table-scroll"><table><thead><tr><th>Invoice</th><th>VPN</th><th>Claim quantity</th><th>Paid quantity</th><th>Claim amount</th><th>Paid amount</th><th>Difference</th></tr></thead><tbody>'+ (pay.observed?.lines||[]).map(l=>'<tr><td>'+esc(l.invoice)+'</td><td>'+esc(l.vpn)+'</td><td>'+esc(l.claimQuantity)+'</td><td>'+esc(l.observedPaidQuantity??'—')+'</td><td>'+money(l.claimMinor,pay.currency)+'</td><td>'+money(l.observedPaidMinor,pay.currency)+'</td><td>'+money(l.amountDifferenceMinor,pay.currency)+'</td></tr>').join('')+'</tbody></table></div><p>Matching is simulated; dispute eligibility and AP posting remain separate.</p><details><summary>Payment evidence and checks</summary><pre>'+esc(JSON.stringify(pay,null,2))+'</pre></details></div>':'';
   const matchPanel=match?'<div class="calc"><h3>Simulated fund matching</h3><p>Matched '+money(match.receipt.allocationMinor,match.receipt.currency)+' · Remaining '+money(match.receipt.residualMinor,match.receipt.currency)+'</p><p>Verification: '+esc(match.verification?.status||'PENDING')+'</p><details><summary>Match and fund-balance receipts</summary><pre>'+esc(JSON.stringify(match,null,2))+'</pre></details></div>':'';
   const claimPanel=claim?'<div class="calc"><h3>Fictional BO claim execution</h3><p>Claim '+esc(claim.receipt.reference)+' · '+money(claim.receipt.amountMinor,claim.receipt.currency)+'</p><p>Independent verification: <strong>'+esc(claim.verification?.status||'PENDING')+'</strong></p><p>Collection and financial reconciliation are separate controlled activities. No vendor payment or financial posting has occurred.</p><details><summary>Claim execution and verification receipts</summary><pre>'+esc(JSON.stringify(claim,null,2))+'</pre></details></div>':'';
+  if(st>=2)return '<div class="notice blue"><strong>Collection — independently verified claim</strong><p>'+esc(c.handoffReason||'Await vendor payment evidence')+'</p></div>'+claimPanel+(claim?'':admission)+paymentPanel+matchPanel;
   return '<div class="notice blue"><strong>Commercial context verified</strong><p>FO verification: '+esc(o.verification?.actionId||'Pending')+'</p><p>'+esc(c.handoffReason||'Await independent commercial activity before claim preparation.')+'</p></div>'+
    (!r?'<div class="calc"><h3>Commercial activity</h3><p>Run the registered fictional business event against this verified agreement. No debit, payment or posting is created by this action.</p></div>':
    '<div class="calc"><h3>Simulated commercial activity</h3><p>Invoice '+esc(r.invoiceId)+' · Agreement '+esc(r.commercialId)+' rev '+esc(r.commercialRevision)+'</p><p>Profile '+esc(r.recipeId)+' rev '+esc(r.recipeRevision)+'</p><p>Invoiced '+esc(r.grossQuantity)+' · Net eligible '+esc(r.netQuantity)+' units</p><p>Expected entitlement '+esc(r.currency)+' '+esc((r.expectedFundingMinor/100).toFixed(2))+'</p><p>Independent read-back: '+esc(v?.status||'PENDING')+'</p><p>Commercial activity itself does not generate a claim or payment. Back Office validation is separate.</p><details><summary>Transaction and verification evidence</summary><pre>'+esc(JSON.stringify(a,null,2))+'</pre></details></div>')+admission+claimPanel+paymentPanel+matchPanel;
@@ -189,12 +190,14 @@ function operationalActions(c,st){
  const o=c.operational;
  if(st!==0){
   if(st===1&&o.verification?.verificationStatus==='PASS'&&!c.paused&&!c.pendingChange&&!o.commercialActivity?.verification)return '<div class="action-bar"><button class="primary" data-act="opactivity">'+(o.commercialActivity?'Resume evidence verification':'Simulate Commercial Activity')+'</button></div>';
-  if(st===1&&!c.paused&&!c.pendingChange&&o.commercialActivity?.verification?.verified){
+  if(st===2&&!c.paused&&!c.pendingChange){
    if(o.boClaim?.verification?.verified||o.boAdmission?.status==='EXISTING_SYSTEM_CLAIM_VERIFIED'){
     if(o.boMatch&&!o.boMatch.verification)return '<div class="action-bar"><button class="primary" data-act="opmatchsubmit">Resume matching verification</button></div>';
     if(!o.boMatch&&o.boPayment?.status==='READY_FOR_MATCH_REVIEW')return '<div class="action-bar"><button class="primary" data-act="opmatchsubmit">Review and match funds</button><button data-act="opmatchprepare">Refresh payment evidence</button></div>';
     if(!o.boMatch)return '<div class="action-bar"><button class="primary" data-act="opmatchprepare">Reconcile payment evidence</button></div>';
    }
+  }
+  if(st===1&&!c.paused&&!c.pendingChange&&o.commercialActivity?.verification?.verified){
    if(o.boClaim&&!o.boClaim.verification)return '<div class="action-bar"><button class="primary" data-act="opclaimsubmit">Resume claim verification</button></div>';
    if(!o.boClaim&&o.boAdmission?.status==='READY_FOR_BO_SUBMIT')return '<div class="action-bar"><button class="primary" data-act="opclaimsubmit">Submit claim &amp; verify</button><button data-act="opclaimvalidate">Revalidate evidence</button></div>';
    if(!o.boClaim)return '<div class="action-bar"><button class="primary" data-act="opclaimvalidate">'+(o.boAdmission?'Revalidate claim evidence':'Validate BO claim evidence')+'</button></div>';
