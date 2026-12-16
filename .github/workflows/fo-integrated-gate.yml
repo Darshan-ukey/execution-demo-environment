@@ -1,4 +1,4 @@
-name: FO rule and human review closure regression
+name: FO outstanding independent engineering regression
 on:
   push:
     branches: [front-office-governed-build]
