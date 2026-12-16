@@ -8,13 +8,20 @@ const {loadContext}=require("./fo-operational-reference");
 const {validateCommercial}=require("./fo-operational-validation");
 const {permitMode}=require("./fo-operational-actions");
 const {localDate}=require("./fo-operational-clock");
+const {draftClarification}=require("./fo-communication");
 async function prepareIndexedMessage(db,args,deps={}){
  const env=deps.env||process.env,trace=[],started=()=>new Date().toISOString();
  const record=(task,status,details,config)=>trace.push({task,status,at:started(),configRevision:config?.revision??null,promptVersion:config?.promptVersion??null,details});
- let active="fo_completeness",version;
- const hold=(code,details={})=>({status:"HELD",code,trace,...details});
+ let active="fo_completeness",version,config;
+ const hold=async(code,details={})=>{
+  const result={status:"HELD",code,trace,configRevision:config?.revision??null,...details};
+  if(!config)return result;
+  const draft=await draftClarification(result,config,{env,...deps.modelDeps});
+  if(draft){result.clarification=draft;record("fo_communication",draft.execution?"DRAFTED":"REVIEW",{fields:draft.items,mode:draft.mode,execution:draft.execution,attempts:draft.attempts,code:draft.code,requiresHumanReview:draft.requiresHumanReview},{revision:config.revision,promptVersion:config.agents?.fo_communication?.promptVersion});}
+  return result;
+ };
  try{
-  const config=await (deps.readConfig||require("../../api/model-admin").readPg)(env);
+  config=await (deps.readConfig||require("../../api/model-admin").readPg)(env);
   version=resolve(config,active);
   const evidence=await (deps.loadEvidence||loadIndexedEvidence)(db,args,{env,...deps.evidenceDeps});
   record(active,"PASS",{messageId:evidence.messageId,emailHash:evidence.email.sha256,documentId:evidence.document.id,documentHash:evidence.document.sha256},version);
@@ -41,7 +48,8 @@ async function prepareIndexedMessage(db,args,deps={}){
   const input={email:emailFacts,document:documentFacts,authorizedSender:evidence.authorizedSender,documentContentRead:evidence.documentContentRead,warningAcknowledged:false,processingAt:args.processingAt||null,sourceEvidence:{messageId:evidence.messageId,emailSha256:evidence.email.sha256,attachmentId:evidence.document.id,documentSha256:evidence.document.sha256}};
   const validation=validateCommercial(context,input);
   record(active,validation.ready?"PASS":"REVIEW",{checks:validation.checks,control:validation.control},version);
-  return {status:validation.ready?"READY_FOR_EXISTING_EXECUTION_GATE":"HELD",code:validation.ready?null:"FO_COMMERCIAL_REVIEW_REQUIRED",trace,email,document,input,validation,operationalLines:context.authorization_lines.map(l=>({line_id:l.line_id,vpn:l.vpn,sku:l.sku,quantity:l.quantity,base_minor:l.base_minor,funding_minor:l.funding_minor,currency:l.currency})),asOf,reference:{requestRef:f.request_id,approvalRef:f.approval_ref,approvalRevision:f.approval_revision,expectedRequestRevision:context.request.current_revision,expectedCommercialRevision:context.commercial.current_revision},configRevision:config.revision};
+  const prepared={status:validation.ready?"READY_FOR_EXISTING_EXECUTION_GATE":"HELD",code:validation.ready?null:"FO_COMMERCIAL_REVIEW_REQUIRED",trace,email,document,input,validation,operationalLines:context.authorization_lines.map(l=>({line_id:l.line_id,vpn:l.vpn,sku:l.sku,quantity:l.quantity,base_minor:l.base_minor,funding_minor:l.funding_minor,currency:l.currency})),asOf,reference:{requestRef:f.request_id,approvalRef:f.approval_ref,approvalRevision:f.approval_revision,expectedRequestRevision:context.request.current_revision,expectedCommercialRevision:context.commercial.current_revision},configRevision:config.revision};
+  return validation.ready?prepared:await hold(prepared.code,prepared);
  }catch(e){
   const code=/^[A-Z0-9_]{1,100}$/.test(e.message||"")?e.message:"FO_PREPARATION_ERROR";
   record(active,"FAILED",{code,attempts:e.attempts||[]},version);return hold(code);
