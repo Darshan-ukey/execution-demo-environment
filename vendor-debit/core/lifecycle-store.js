@@ -295,6 +295,33 @@ class LifecycleStore{
    await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_CLAIM_VERIFIED',actor,caseId+':BO:CLAIM:VERIFY:'+v.claimId,{claimId:v.claimId,status:v.status,version:c.version,simulation:true});return c;
   });
  }
+ async admitBoSource({kind,sourceId,expectedVersion=null},actor){
+  if(!operationalCase.enabled(this.env)||this.env.VD_BO_DIRECT_ENTRY_ENABLED!=='true'||!text(actor))throw Error('BO_DIRECT_ENTRY_DISABLED');
+  if(!['CLAIM','CREDIT'].includes(kind)||!text(sourceId,160))throw Error('BO_DIRECT_SOURCE_INVALID');
+  const adapter=require('./bo-direct-entry'),caseId=adapter.caseKey(this.workspace,kind,sourceId);
+  return this.ledger._tx(async db=>{
+   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:CLAIM_REGISTRY:'+this.workspace]);
+   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);
+   const q=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const old=q.rows[0]?.state,c0=old?.lifecycle;
+   if(c0&&(expectedVersion===null||c0.stage!==1))return c0;
+   if(c0&&c0.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
+   if(!c0&&expectedVersion!==null)throw Error('BO_DIRECT_CASE_MISSING');
+   const a=await adapter.resolve(db,{workspace:this.workspace,kind,sourceId,mode:this.env.VD_FO_OPERATIONAL_MODE,caseId});
+   if(kind==='CLAIM'&&a.code==='BO_DIRECT_CLAIM_NOT_FOUND')throw Error(a.code);
+   if(a.code==='BO_DIRECT_CLAIM_OWNED'&&kind==='CLAIM')throw Error(a.code);
+   const h=a.claim?.claim,k=a.credit?.credit,vendor=a.vendorName||a.claim?.vendorId||k?.vendor_id||'Registered BO source';
+   const c=c0||operationalCase.makeCase({caseId,messageId:'REGISTERED-'+caseId,source:{sender:'Registered fictional database',subject:'Independent BO source',body:''},prepared:{status:'BO_DIRECT_ENTRY',reference:{}},actor});
+   c.origin='REGISTERED_BO_SOURCE';c.scenario='BO_DIRECT';c.name='Independent '+kind.toLowerCase()+' admission';c.sourceEmail=null;c.messages=[];c.attachments=[];c.requiresExtraction=false;c.vendor=vendor;c.vendorCode=a.claim?.vendorId||k?.vendor_id||'UNRESOLVED';c.currency=h?.currency||k?.currency||'';c.program=h?.programme_id||'Pending claim';c.control='HUMAN';c.stage=h?2:1;c.queue=h?'Collection':'Back Office';c.handoffReason=a.code||a.status;c.version=(c0?.version??-1)+1;
+   c.operational.directEntry={kind,sourceId,policyRevision:a.policyRevision??null,reportingRequired:a.reportingRequired??null};c.operational.boAdmission=a;
+   if(!c0)await db.query('INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,first_subject) VALUES($1,$2,$3,$4,$5)',[this.workspace,caseId,c.vendor,c.vendorCode,c.name]);
+   if(h){const owned=await db.query('UPDATE vd_ops.bo_claim SET case_id=$3 WHERE workspace_id=$1 AND claim_id=$2 AND (case_id IS NULL OR case_id=$3) RETURNING claim_id',[this.workspace,h.claim_id,caseId]);if(owned.rows.length!==1)throw Error('BO_DIRECT_CLAIM_OWNED');}
+   model.event(c,'Independent BO admission',c.handoffReason,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_direct_entry',status:a.status,at:new Date().toISOString(),details:a}});
+   const state={...(old||{tasks:[]}),lifecycle:c};
+   if(c0)await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+   else await db.query('INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,0)',[this.workspace,caseId,JSON.stringify(state)]);
+   await this.ledger._event(db,caseId,'LIFECYCLE_BO_DIRECT_ADMISSION',actor,caseId+':BO:DIRECT:'+c.version,{status:a.status,kind,sourceId,simulation:true});return c;
+  });
+ }
  async actBoMatch({caseId,expectedVersion,key,action},actor,{automated=false}={}){
   if(!operationalCase.enabled(this.env)||this.env.VD_BO_CLAIM_ENABLED!=='true'||this.env.VD_BO_PAYMENT_MATCH_ENABLED!=='true')throw Error('BO_PAYMENT_MATCH_DISABLED');
   if(automated||Object.keys(action).length!==1)throw Error('BO_MATCH_EXPLICIT_OPERATOR_REQUIRED');
@@ -303,9 +330,9 @@ class LifecycleStore{
   const read=async db=>{
    const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=r.rows[0]?.state,c=state?.lifecycle,o=c?.operational;
    if(!o||c.stage!==2||c.paused||c.pendingChange)throw Error('BO_MATCH_CASE_NOT_READY');
-   const connected=o.boClaim?.verification?.verified?{claimId:o.boClaim.receipt.claimId,reportingRequired:o.boClaim.receipt.reportingRequired}:o.boAdmission?.status==='EXISTING_SYSTEM_CLAIM_VERIFIED'?{claimId:o.boAdmission.claim.claim.claim_id,reportingRequired:o.commercialActivity.receipt.reportingRequired}:null;
+   const connected=o.boClaim?.verification?.verified?{claimId:o.boClaim.receipt.claimId,reportingRequired:o.boClaim.receipt.reportingRequired}:o.boAdmission?.status==='EXISTING_SYSTEM_CLAIM_VERIFIED'?{claimId:o.boAdmission.claim.claim.claim_id,reportingRequired:o.directEntry?.reportingRequired??o.commercialActivity?.receipt.reportingRequired}:null;
    if(!connected)throw Error('BO_VERIFIED_CLAIM_REQUIRED');
-   const p=await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.operational_request r ON (r.workspace_id,r.request_id)=(c.workspace_id,$3) JOIN vd_ops.programme_policy p ON (p.workspace_id,p.programme_id,p.revision)=(r.workspace_id,r.programme_id,r.policy_revision) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND c.programme_id=r.programme_id",[this.workspace,connected.claimId,o.commercialActivity.receipt.requestId]);
+   const p=o.directEntry?await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.programme_policy p USING(workspace_id,programme_id) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND p.revision=$3 AND p.status='APPROVED_DEMO'",[this.workspace,connected.claimId,o.directEntry.policyRevision]):await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.operational_request r ON (r.workspace_id,r.request_id)=(c.workspace_id,$3) JOIN vd_ops.programme_policy p ON (p.workspace_id,p.programme_id,p.revision)=(r.workspace_id,r.programme_id,r.policy_revision) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND c.programme_id=r.programme_id",[this.workspace,connected.claimId,o.commercialActivity.receipt.requestId]);
    if(p.rows.length!==1||p.rows[0].status!=='APPROVED_DEMO'||p.rows[0].config.bo_payment_policy?.enabled!==true)throw Error('BO_PAYMENT_POLICY_NOT_REGISTERED');
    fo.permitMode(p.rows[0].config,this.env.VD_FO_OPERATIONAL_MODE);
    return {state,c,o,args:{workspace:this.workspace,caseId,actor,...connected}};
@@ -344,7 +371,7 @@ class LifecycleStore{
    const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=r.rows[0]?.state,c=state?.lifecycle,o=c?.operational;
    if(!o||![2,3,4].includes(c.stage)||c.paused||c.pendingChange||!o.boMatch?.verification?.verified)throw Error('BO_SETTLEMENT_CASE_NOT_READY');
    const claimId=o.boMatch.receipt.claimId,reportingRequired=o.boMatch.receipt.reportingRequired;
-   const p=await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.operational_request r ON (r.workspace_id,r.request_id)=(c.workspace_id,$3) JOIN vd_ops.programme_policy p ON (p.workspace_id,p.programme_id,p.revision)=(r.workspace_id,r.programme_id,r.policy_revision) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND c.programme_id=r.programme_id",[this.workspace,claimId,o.commercialActivity.receipt.requestId]);
+   const p=o.directEntry?await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.programme_policy p USING(workspace_id,programme_id) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND p.revision=$3 AND p.status='APPROVED_DEMO'",[this.workspace,claimId,o.directEntry.policyRevision]):await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.operational_request r ON (r.workspace_id,r.request_id)=(c.workspace_id,$3) JOIN vd_ops.programme_policy p ON (p.workspace_id,p.programme_id,p.revision)=(r.workspace_id,r.programme_id,r.policy_revision) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND c.programme_id=r.programme_id",[this.workspace,claimId,o.commercialActivity.receipt.requestId]);
    if(p.rows.length!==1||p.rows[0].status!=='APPROVED_DEMO'||p.rows[0].config.bo_settlement_policy?.enabled!==true)throw Error('BO_SETTLEMENT_POLICY_NOT_REGISTERED');
    fo.permitMode(p.rows[0].config,this.env.VD_FO_OPERATIONAL_MODE);
    return {state,c,o,args:{workspace:this.workspace,caseId,actor,claimId,reportingRequired,match:o.boMatch,policy:p.rows[0].config.bo_settlement_policy}};
