@@ -1,4 +1,4 @@
-name: Independent BO claim admission regression
+name: Connected BO claim and payment matching regression
 on:
   push:
     branches: [front-office-governed-build]
