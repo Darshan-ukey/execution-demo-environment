@@ -1,4 +1,4 @@
-name: Connected BO claim and payment matching regression
+name: Connected BO to Collection routing regression
 on:
   push:
     branches: [front-office-governed-build]
