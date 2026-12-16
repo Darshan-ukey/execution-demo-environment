@@ -95,10 +95,10 @@ BEGIN
  END IF;
  steps:=steps||jsonb_build_array(CASE WHEN p.route='APPROVE_SOCOP' THEN 'BID_APPROVAL_WRITTEN' ELSE 'LOAD_WRITTEN' END);
  output:=jsonb_build_object('actionId',aid,'route',p.route,'requestId',rid,'targetId',target,'childId',child,'requestRevision',nextrev,'commercialId',b.commercial_id,'commercialRevision',crev,'expectedLines',expected_lines,'patch',changes,'lineCount',n,'quantity',qty,'fundingMinor',amount,'currency',a.currency,'steps',steps,'state','AWAITING_VERIFICATION','uploadMode',validated#>>'{control,uploadMode}');
- INSERT INTO vd_ops.operational_transaction(workspace_id,action_id,intent_id,status,result) VALUES(w,aid,aid,'SUCCESS',output);
+ INSERT INTO vd_ops.operational_transaction(workspace_id,action_id,intent_id,status,result) VALUES(w,aid,aid,CASE WHEN output->>'uploadMode'='BACKGROUND' THEN 'PENDING' ELSE 'SUCCESS' END,output);
  IF p.route<>'APPROVE_SOCOP' THEN
    INSERT INTO vd_ops.load_line(workspace_id,action_id,source_line_id,mapping_id,sku,quantity,funding_minor,currency,status)
-   SELECT w,aid,line_id,mapping_id,sku,quantity,funding_minor,currency,'SUCCESS' FROM vd_ops.authorization_line WHERE workspace_id=w AND approval_ref=approval AND approval_revision=ar;
+   SELECT w,aid,line_id,mapping_id,sku,quantity,funding_minor,currency,CASE WHEN output->>'uploadMode'='BACKGROUND' THEN 'PENDING' ELSE 'SUCCESS' END FROM vd_ops.authorization_line WHERE workspace_id=w AND approval_ref=approval AND approval_revision=ar;
  END IF;
  RETURN output;
 END $$;
@@ -107,13 +107,15 @@ CREATE OR REPLACE FUNCTION vd_ops.verify_demo_fo(w text, aid text, actor text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,vd_ops AS $$
 DECLARE t vd_ops.operational_transaction%ROWTYPE; r vd_ops.operational_request%ROWTYPE; target vd_ops.operational_request%ROWTYPE; rr vd_ops.request_revision%ROWTYPE;
  x jsonb; observed jsonb; observed_lines jsonb; bid_lines jsonb; load_rows jsonb; expected_load jsonb;
- ok boolean; terminal text; children bigint; bidrev integer; promo_count bigint; prior vd_ops.verification_receipt%ROWTYPE;
+ ok boolean; shape_ok boolean; terminal text; children bigint; bidrev integer; promo_count bigint; prior vd_ops.verification_receipt%ROWTYPE;
+ normalized_load jsonb; pending_count bigint; failed_count bigint; vid text; attempt_no integer; outcome_status text;
 BEGIN
  IF coalesce(length(actor),0)=0 OR NOT EXISTS(SELECT 1 FROM vd_ops.workspace WHERE workspace_id=w AND synthetic_only) THEN RAISE EXCEPTION 'DEMO_SCOPE_REQUIRED'; END IF;
  SELECT * INTO STRICT t FROM vd_ops.operational_transaction WHERE workspace_id=w AND action_id=aid FOR UPDATE;
- SELECT * INTO prior FROM vd_ops.verification_receipt WHERE workspace_id=w AND verification_id=aid||'-VERIFY';
- IF FOUND THEN RETURN jsonb_build_object('actionId',aid,'verificationStatus',prior.status,'observed',prior.observed,'idempotent',true); END IF;
- x:=t.result;
+ x:=t.result; attempt_no:=jsonb_array_length(coalesce(x->'loadRetries','[]'::jsonb));
+ vid:=aid||'-VERIFY'||CASE WHEN attempt_no=0 THEN '' ELSE '-'||attempt_no::text END;
+ SELECT * INTO prior FROM vd_ops.verification_receipt WHERE workspace_id=w AND verification_id=vid;
+ IF FOUND THEN RETURN jsonb_build_object('actionId',aid,'verificationId',vid,'verificationStatus',prior.status,'observed',prior.observed,'idempotent',true); END IF;
  SELECT * INTO STRICT r FROM vd_ops.operational_request WHERE workspace_id=w AND request_id=x->>'requestId' FOR UPDATE;
  SELECT * INTO STRICT target FROM vd_ops.operational_request WHERE workspace_id=w AND request_id=x->>'targetId' FOR UPDATE;
  SELECT * INTO STRICT rr FROM vd_ops.request_revision WHERE workspace_id=w AND request_id=r.request_id AND revision=r.current_revision;
@@ -123,27 +125,75 @@ BEGIN
  SELECT jsonb_agg(jsonb_build_array(line_id,mapping_id,sku,quantity,currency,base_minor,funding_minor) ORDER BY line_id) INTO bid_lines FROM vd_ops.commercial_line WHERE workspace_id=w AND commercial_id=x->>'commercialId' AND commercial_revision=bidrev;
  SELECT coalesce(jsonb_agg(jsonb_build_array(source_line_id,mapping_id,sku,quantity,currency,funding_minor,status) ORDER BY source_line_id),'[]'::jsonb) INTO load_rows FROM vd_ops.load_line WHERE workspace_id=w AND action_id=aid;
  SELECT coalesce(jsonb_agg(jsonb_build_array(v->0,v->1,v->2,v->3,v->4,v->6,'SUCCESS') ORDER BY v->>0),'[]'::jsonb) INTO expected_load FROM jsonb_array_elements(x->'expectedLines') v;
+ SELECT coalesce(jsonb_agg(jsonb_build_array(source_line_id,mapping_id,sku,quantity,currency,funding_minor,'SUCCESS') ORDER BY source_line_id),'[]'::jsonb),count(*) FILTER(WHERE status='PENDING'),count(*) FILTER(WHERE status='FAILED') INTO normalized_load,pending_count,failed_count FROM vd_ops.load_line WHERE workspace_id=w AND action_id=aid;
  SELECT count(*) INTO promo_count FROM vd_ops.promotion WHERE workspace_id=w AND commercial_id=x->>'commercialId' AND commercial_revision=bidrev AND state='LOADED_UNVERIFIED';
- ok:=t.status='SUCCESS' AND r.current_revision=(x->>'requestRevision')::integer AND bidrev=(x->>'commercialRevision')::integer AND target.commercial_revision=bidrev AND observed_lines=x->'expectedLines'
+ shape_ok:=r.current_revision=(x->>'requestRevision')::integer AND bidrev=(x->>'commercialRevision')::integer AND target.commercial_revision=bidrev AND observed_lines=x->'expectedLines'
  AND (NOT (x->'patch'?'eu_number') OR rr.eu_number IS NOT DISTINCT FROM x#>>'{patch,eu_number}')
  AND (NOT (x->'patch'?'end_date') OR rr.end_date::text IS NOT DISTINCT FROM x#>>'{patch,end_date}')
  AND (NOT (x->'patch'?'combinability') OR rr.combinability IS NOT DISTINCT FROM x#>>'{patch,combinability}');
  IF x->>'route'='APPROVE_SOCOP' THEN
-   ok:=ok AND children=0 AND r.state='APPROVED_UNVERIFIED' AND bid_lines=x->'expectedLines' AND load_rows='[]'::jsonb;
+   shape_ok:=shape_ok AND children=0 AND r.state='APPROVED_UNVERIFIED' AND bid_lines=x->'expectedLines' AND load_rows='[]'::jsonb;
    terminal:='VERIFIED_APPROVED';
  ELSIF x->>'route'='AMEND_CREATE_ACOP' THEN
-   ok:=ok AND children=1 AND target.parent_request_id=r.request_id AND target.queue='PRELOAD' AND target.state='LOADED_UNVERIFIED' AND r.state='CHILD_CREATED_UNVERIFIED' AND bid_lines=x->'expectedLines' AND load_rows=expected_load;
+   shape_ok:=shape_ok AND children=1 AND target.parent_request_id=r.request_id AND target.queue='PRELOAD' AND target.state='LOADED_UNVERIFIED' AND r.state='CHILD_CREATED_UNVERIFIED' AND bid_lines=x->'expectedLines' AND normalized_load=expected_load;
    terminal:='VERIFIED_LOADED';
  ELSE
-   ok:=ok AND children=0 AND target.state='LOADED_UNVERIFIED' AND load_rows=expected_load AND (x->>'route'<>'APPROVE_UPLOAD' OR promo_count=1);
+   shape_ok:=shape_ok AND children=0 AND target.state='LOADED_UNVERIFIED' AND normalized_load=expected_load AND (x->>'route'<>'APPROVE_UPLOAD' OR promo_count=1);
    terminal:='VERIFIED_LOADED';
  END IF;
- observed:=jsonb_build_object('requestId',r.request_id,'targetId',target.request_id,'requestRevision',r.current_revision,'commercialRevision',bidrev,'children',children,'lines',observed_lines,'loadRows',load_rows,'targetStateBeforeVerification',target.state,'terminalState',CASE WHEN ok IS TRUE THEN terminal ELSE NULL END);
+ ok:=shape_ok AND t.status='SUCCESS' AND pending_count=0 AND failed_count=0;
+ outcome_status:=CASE WHEN ok IS TRUE THEN 'PASS' WHEN shape_ok IS TRUE AND t.status='PENDING' AND pending_count>0 AND failed_count=0 THEN 'PENDING' ELSE 'FAIL' END;
+ observed:=jsonb_build_object('requestId',r.request_id,'targetId',target.request_id,'requestRevision',r.current_revision,'commercialRevision',bidrev,'children',children,'lines',observed_lines,'loadRows',load_rows,'targetStateBeforeVerification',target.state,'pendingLines',pending_count,'failedLines',failed_count,'retryEligible',shape_ok IS TRUE AND (pending_count+failed_count)>0,'terminalState',CASE WHEN ok IS TRUE THEN terminal ELSE NULL END);
  INSERT INTO vd_ops.verification_receipt(workspace_id,verification_id,action_id,expected,observed,status,verified_by)
- VALUES(w,aid||'-VERIFY',aid,x,observed,CASE WHEN ok IS TRUE THEN 'PASS' ELSE 'FAIL' END,actor);
+ VALUES(w,vid,aid,x,observed,outcome_status,actor);
  IF ok IS TRUE THEN
    UPDATE vd_ops.operational_request SET state=terminal WHERE workspace_id=w AND request_id IN (r.request_id,target.request_id);
    IF x->>'route'='APPROVE_UPLOAD' THEN UPDATE vd_ops.promotion SET state=terminal WHERE workspace_id=w AND commercial_id=x->>'commercialId' AND commercial_revision=bidrev AND state='LOADED_UNVERIFIED'; END IF;
  END IF;
- RETURN jsonb_build_object('actionId',aid,'verificationStatus',CASE WHEN ok IS TRUE THEN 'PASS' ELSE 'FAIL' END,'observed',observed,'idempotent',false);
+ RETURN jsonb_build_object('actionId',aid,'verificationId',vid,'verificationStatus',outcome_status,'observed',observed,'idempotent',false);
+END $$;
+
+-- Explicit simulated target recovery. Never create a second intent, child, or commercial revision.
+-- The immutable authorized line values must still match. Only pending/failed statuses may change.
+CREATE OR REPLACE FUNCTION vd_ops.retry_demo_fo_load(w text,cid text,aid text,retry_key text,actor text,reason text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,vd_ops AS $$
+DECLARE t vd_ops.operational_transaction%ROWTYPE; i vd_ops.action_intent%ROWTYPE;
+ r vd_ops.operational_request%ROWTYPE; p vd_ops.programme_policy%ROWTYPE;
+ previous vd_ops.verification_receipt%ROWTYPE; x jsonb; attempts jsonb; old_attempt jsonb; attempt jsonb;
+ n integer; normalized jsonb; expected jsonb; before_rows jsonb; affected bigint;
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM vd_ops.workspace WHERE workspace_id=w AND synthetic_only)
+ OR NOT EXISTS(SELECT 1 FROM public.vd_cases WHERE workspace_id=w AND case_id=cid AND status='OPEN')
+ OR coalesce(length(retry_key),0) NOT BETWEEN 1 AND 160 OR coalesce(length(actor),0) NOT BETWEEN 1 AND 160
+ OR coalesce(length(trim(reason)),0) NOT BETWEEN 8 AND 600 THEN RAISE EXCEPTION 'INVALID_LOAD_RETRY_SCOPE'; END IF;
+ SELECT * INTO STRICT t FROM vd_ops.operational_transaction WHERE workspace_id=w AND action_id=aid FOR UPDATE;
+ SELECT * INTO STRICT i FROM vd_ops.action_intent WHERE workspace_id=w AND intent_id=t.intent_id;
+ IF i.case_id<>cid THEN RAISE EXCEPTION 'LOAD_RETRY_CASE_MISMATCH'; END IF;
+ x:=t.result; attempts:=coalesce(x->'loadRetries','[]'::jsonb); n:=jsonb_array_length(attempts);
+ SELECT v INTO old_attempt FROM jsonb_array_elements(attempts) v WHERE v->>'key'=retry_key;
+ IF FOUND THEN
+  IF old_attempt->>'actor'<>actor OR old_attempt->>'reason'<>reason THEN RAISE EXCEPTION 'CONFLICTING_LOAD_RETRY'; END IF;
+  RETURN old_attempt||jsonb_build_object('idempotent',true);
+ END IF;
+ IF n>=3 THEN RAISE EXCEPTION 'LOAD_RETRY_LIMIT'; END IF;
+ SELECT * INTO STRICT previous FROM vd_ops.verification_receipt WHERE workspace_id=w AND verification_id=aid||'-VERIFY'||CASE WHEN n=0 THEN '' ELSE '-'||n::text END;
+ IF previous.status NOT IN ('FAIL','PENDING') OR previous.observed->>'retryEligible' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'LOAD_RETRY_NOT_ELIGIBLE'; END IF;
+ SELECT * INTO STRICT r FROM vd_ops.operational_request WHERE workspace_id=w AND request_id=i.request_id FOR UPDATE;
+ SELECT * INTO STRICT p FROM vd_ops.programme_policy WHERE workspace_id=w AND programme_id=r.programme_id AND revision=r.policy_revision FOR SHARE;
+ IF p.status<>'APPROVED_DEMO' OR p.config->>'fictional_config' IS DISTINCT FROM 'true'
+ OR r.current_revision<>(x->>'requestRevision')::integer OR r.commercial_revision<>(x->>'commercialRevision')::integer
+ OR NOT EXISTS(SELECT 1 FROM vd_ops.commercial_record b WHERE b.workspace_id=w AND b.commercial_id=r.commercial_id AND b.current_revision=r.commercial_revision)
+ OR NOT EXISTS(SELECT 1 FROM vd_ops.operational_request q WHERE q.workspace_id=w AND q.request_id=x->>'targetId' AND q.state='LOADED_UNVERIFIED' AND q.commercial_revision=r.commercial_revision)
+ THEN RAISE EXCEPTION 'LOAD_RETRY_REFERENCE_CHANGED'; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_array(source_line_id,mapping_id,sku,quantity,currency,funding_minor,'SUCCESS') ORDER BY source_line_id),'[]'::jsonb),
+        coalesce(jsonb_agg(jsonb_build_array(source_line_id,status) ORDER BY source_line_id),'[]'::jsonb)
+ INTO normalized,before_rows FROM vd_ops.load_line WHERE workspace_id=w AND action_id=aid;
+ SELECT coalesce(jsonb_agg(jsonb_build_array(v->0,v->1,v->2,v->3,v->4,v->6,'SUCCESS') ORDER BY v->>0),'[]'::jsonb) INTO expected FROM jsonb_array_elements(x->'expectedLines') v;
+ IF normalized IS DISTINCT FROM expected OR jsonb_array_length(expected)=0 THEN RAISE EXCEPTION 'LOAD_RETRY_LINE_SCOPE_CHANGED'; END IF;
+ UPDATE vd_ops.load_line SET status='SUCCESS' WHERE workspace_id=w AND action_id=aid AND status IN ('PENDING','FAILED');
+ GET DIAGNOSTICS affected=ROW_COUNT;
+ IF affected=0 THEN RAISE EXCEPTION 'LOAD_RETRY_NO_PENDING_LINES'; END IF;
+ attempt:=jsonb_build_object('key',retry_key,'attempt',n+1,'actor',actor,'reason',reason,'priorVerificationId',previous.verification_id,'before',before_rows,'completedLines',affected,'at',now(),'state','AWAITING_VERIFICATION');
+ UPDATE vd_ops.operational_transaction SET status='SUCCESS',result=x||jsonb_build_object('loadRetries',attempts||jsonb_build_array(attempt)) WHERE workspace_id=w AND action_id=aid;
+ RETURN attempt;
 END $$;
