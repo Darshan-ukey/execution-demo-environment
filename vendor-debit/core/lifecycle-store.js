@@ -112,7 +112,7 @@ class LifecycleStore{
    if(o.execution)throw Error('LIFECYCLE_OPERATIONAL_ALREADY_EXECUTED');
    if(config.revision!==o.configRevision)throw Error('LIFECYCLE_OPERATIONAL_CONFIG_CHANGED_REPREPARE');
    if(!o.input||!o.asOf||!o.reference?.requestRef)throw Error('LIFECYCLE_OPERATIONAL_PREPARATION_REQUIRED');
-   const a={workspace:this.workspace,caseId,...o.reference,key:caseId+':'+o.sourceMessageId+':'+o.reference.expectedRequestRevision,actor,asOf:o.asOf,mode:this.env.VD_FO_OPERATIONAL_MODE,input:o.input};
+   const a={workspace:this.workspace,caseId,...o.reference,key:caseId+':'+o.sourceMessageId+':'+o.reference.expectedRequestRevision,actor,asOf:o.asOf,mode:this.env.VD_FO_OPERATIONAL_MODE,input:o.input,executionAt:new Date().toISOString()};
    if(action.type==='OPERATIONAL_ACK_WARNING'){
     if(automated||!text(action.reason,600)||action.reason.trim().length<8||!o.validation?.checks?.some(x=>x.id==='HIGH_DISCOUNT'&&x.result==='WARNING')||o.validation.checks.some(x=>!['PASS','NA','WARNING'].includes(x.result)))throw Error('LIFECYCLE_OPERATIONAL_WARNING_REVIEW_REQUIRED');
     const slot=roles.resolve(config,'fo_validation');
@@ -180,7 +180,8 @@ class LifecycleStore{
   if(known?.messages?.some(m=>m.messageId===messageId)&&!retry)return {...known,idempotent:true};
   if(known&&(known.stage!==0||known.operational.execution||known.operational.status==='READY_FOR_EXISTING_EXECUTION_GATE'&&known.operational.sourceMessageId!==messageId))throw Error('LIFECYCLE_OPERATIONAL_CHANGE_REVIEW_REQUIRED');
   const prepare=this.operationalPrepare||require('./fo-preparation-bridge').prepareIndexedMessage;
-  const prepared=await prepare(this.pool,{workspace:this.workspace,caseId,messageId,asOf:new Date().toISOString().slice(0,10),mode:this.env.VD_FO_OPERATIONAL_MODE},{env:this.env});
+  const processingAt=new Date().toISOString();
+  const prepared=await prepare(this.pool,{workspace:this.workspace,caseId,messageId,asOf:processingAt.slice(0,10),processingAt,mode:this.env.VD_FO_OPERATIONAL_MODE},{env:this.env});
   const files=await this.pool.query("SELECT source_message_id,attachment_id,filename,mime_type,size_bytes FROM vd_gmail_attachments WHERE workspace_id=$1 AND case_id=$2 AND source_message_id=$3 ORDER BY created_at",[this.workspace,caseId,messageId]);
   return this.ledger._tx(async db=>{
    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);
