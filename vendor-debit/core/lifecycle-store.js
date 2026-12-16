@@ -91,7 +91,73 @@ class LifecycleStore{
   const {lifecycleArchive,...intakeState}=old||{};const newState={tasks:[],lifecycle:ref,...(lifecycleArchive?{lifecycleArchive}:{}),...(old?{priorLifecycleIntake:intakeState}:{})};if(snap.rows.length)await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(newState)]);else await db.query('INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,0)',[this.workspace,caseId,JSON.stringify(newState)]);
   await this.ledger._event(db,caseId,'LIFECYCLE_CREATED',actor,caseId+':LIFECYCLE:CREATE',{fixtureId,simulation:true});return ref;
  });}
- async act({caseId,expectedVersion,key,action},actor,{automated=false}={}){if(!text(caseId)||!text(key,100)||!Number.isSafeInteger(expectedVersion)||!action||JSON.stringify(action).length>6000)throw Error('INVALID_LIFECYCLE_REQUEST');return this.ledger._tx(async db=>{
+ async actOperational({caseId,expectedVersion,key,action},actor,{automated=false}={}){
+  if(!operationalCase.enabled(this.env))throw Error('LIFECYCLE_OPERATIONAL_INTAKE_DISABLED');
+  const adapter=require('./fo-operational-actions'),roles=require('./fo-agent-contracts'),admin=require('../../api/model-admin');
+  const runKey=caseId+':FO:ACTION:'+key;
+  const prepared=await this.ledger._tx(async db=>{
+   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);
+   const snap=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);
+   const state=snap.rows[0]?.state,c=state?.lifecycle,o=c?.operational;
+   if(!o)throw Error('LIFECYCLE_OPERATIONAL_CASE_REQUIRED');
+   if(o.execution?.eventKey===runKey&&action.type==='SUBMIT')return {case:c,verify:!o.verification};
+   if(c.stage!==0||c.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
+   if(c.paused)throw Error('LIFECYCLE_OPERATIONAL_HUMAN_HOLD');
+   if(action.type==='RUN_NEXT'&&(c.mode!=='Touchless'||c.control==='HUMAN'||this.env.VD_LIFECYCLE_AUTO_POLICY!=='DEMO-AUTO-001'))throw Error('LIFECYCLE_AUTO_POLICY_REQUIRED');
+   const config=await admin.readPg(this.env,db);
+   if(action.type==='OPERATIONAL_VERIFY'){
+    if(!o.execution?.actionId||o.verification)throw Error('LIFECYCLE_OPERATIONAL_VERIFICATION_NOT_PENDING');
+    return {case:c,verify:true};
+   }
+   if(o.execution)throw Error('LIFECYCLE_OPERATIONAL_ALREADY_EXECUTED');
+   if(config.revision!==o.configRevision)throw Error('LIFECYCLE_OPERATIONAL_CONFIG_CHANGED_REPREPARE');
+   if(!o.input||!o.asOf||!o.reference?.requestRef)throw Error('LIFECYCLE_OPERATIONAL_PREPARATION_REQUIRED');
+   const a={workspace:this.workspace,caseId,...o.reference,key:caseId+':'+o.sourceMessageId+':'+o.reference.expectedRequestRevision,actor,asOf:o.asOf,mode:this.env.VD_FO_OPERATIONAL_MODE,input:o.input};
+   if(action.type==='OPERATIONAL_ACK_WARNING'){
+    if(automated||!text(action.reason,600)||action.reason.trim().length<8||!o.validation?.checks?.some(x=>x.id==='HIGH_DISCOUNT'&&x.result==='WARNING')||o.validation.checks.some(x=>!['PASS','NA','WARNING'].includes(x.result)))throw Error('LIFECYCLE_OPERATIONAL_WARNING_REVIEW_REQUIRED');
+    const slot=roles.resolve(config,'fo_validation');
+    a.input={...a.input,warningAcknowledged:true};
+    const result=await adapter.prepare(db,a);o.input=a.input;o.validation=result.validation;o.status=result.validation.ready?'READY_FOR_EXISTING_EXECUTION_GATE':'HELD';o.code=result.validation.ready?null:'FO_COMMERCIAL_REVIEW_REQUIRED';c.version++;
+    model.event(c,'Operational warning reviewed',action.reason,actor,{execution:'HUMAN_REVIEW',operationalTask:{task:'fo_validation',status:result.validation.ready?'PASS':'REVIEW',at:new Date().toISOString(),configRevision:slot.revision,promptVersion:slot.promptVersion,details:{checks:result.validation.checks}}});
+    await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+    await this.ledger._event(db,caseId,'LIFECYCLE_OPERATIONAL_WARNING_REVIEWED',actor,runKey,{reason:action.reason,version:c.version,ready:result.validation.ready});return {case:c,verify:false};
+   }
+   if(o.status!=='READY_FOR_EXISTING_EXECUTION_GATE'||c.clarificationPending||c.pendingClarification)throw Error('LIFECYCLE_OPERATIONAL_VALIDATION_REQUIRED');
+   const slot=roles.resolve(config,'fo_action');roles.resolve(config,'fo_verification');
+   const out=await adapter.apply(db,a);
+   if(out.state==='VALIDATION_BLOCKED'){o.validation=out.validation;o.status='HELD';o.code='FO_COMMERCIAL_REVIEW_REQUIRED';}
+   else{o.execution={actionId:out.actionId,eventKey:runKey,result:out,configRevision:slot.revision,promptVersion:slot.promptVersion};o.status='AWAITING_VERIFICATION';o.code=null;model.event(c,'Operational transaction committed for verification',out.actionId,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'fo_action',status:'COMPLETED',at:new Date().toISOString(),configRevision:slot.revision,promptVersion:slot.promptVersion,details:{actionId:out.actionId,route:out.route,steps:out.steps}}});}
+   c.version++;value.record(c,{key:runKey,action:action.type,origin:automated?'AUTOMATION':'HUMAN',stageBefore:0,status:model.status(c)});
+   await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+   await this.ledger._event(db,caseId,'LIFECYCLE_OPERATIONAL_ACTION',actor,runKey,{actionId:out.actionId||null,version:c.version,status:o.status,simulation:true});
+   return {case:c,verify:!!o.execution};
+  });
+  if(!prepared.verify)return prepared.case;
+  // Independent transaction after the operational write has committed.
+  return this.ledger._tx(async db=>{
+   const snap=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);
+   const state=snap.rows[0]?.state,c=state?.lifecycle,o=c?.operational;
+   if(!o?.execution?.actionId||o.execution.actionId!==prepared.case.operational.execution.actionId)throw Error('LIFECYCLE_OPERATIONAL_VERIFICATION_CONFLICT');
+   if(o.verification)return c;
+   const config=await admin.readPg(this.env,db),slot=roles.resolve(config,'fo_verification');
+   const receipt=await adapter.verify(db,{workspace:this.workspace,actionId:o.execution.actionId,actor:'Verification control / '+actor});
+   o.verification=receipt;o.status=receipt.canHandoff?'VERIFIED':'VERIFICATION_FAILED';o.code=receipt.canHandoff?null:'FO_VERIFICATION_FAILED';
+   model.event(c,'Independent operational verification '+receipt.verificationStatus,receipt.actionId,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'fo_verification',status:receipt.verificationStatus,at:new Date().toISOString(),configRevision:slot.revision,promptVersion:slot.promptVersion,details:receipt}});
+   if(receipt.canHandoff){
+    const out=o.execution.result;c.frontOffice.version=out.commercialRevision;c.frontOffice.loadReceipt={id:receipt.actionId,agreement:c.program,version:out.commercialRevision,lineCount:out.lineCount,quantity:out.quantity,authorizedValue:out.fundingMinor/100,currency:out.currency,status:receipt.observed.terminalState,mode:'FICTIONAL_OPERATIONAL_DATABASE',lines:c.frontOffice.preparedLines,verificationId:receipt.actionId+'-VERIFY'};
+    c.snapshots=c.snapshots||{};c.snapshots[0]=Object.fromEntries(Object.entries(clone(c)).filter(([k])=>!['history','snapshots','viewStage'].includes(k)));
+    c.stage=1;c.queue='Back Office';c.reviewed=false;c.control='HUMAN';c.handoffReason='Commercial context verified; independent eligible sales evidence required before claim preparation.';
+    model.event(c,'Work routed','Front Office → Back Office; no sale or claim generated by commercial approval.',actor,{execution:'VERIFIED_HANDOFF'});
+   }
+   c.version++;value.record(c,{key:caseId+':FO:VERIFY:'+receipt.actionId,action:'OPERATIONAL_VERIFY',origin:'SYSTEM',stageBefore:0,status:model.status(c)});
+   await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+   await this.ledger._event(db,caseId,'LIFECYCLE_OPERATIONAL_VERIFIED',actor,caseId+':FO:VERIFY:'+receipt.actionId,{actionId:receipt.actionId,status:receipt.verificationStatus,stage:c.stage,simulation:true});
+   return c;
+  });
+ }
+ async act({caseId,expectedVersion,key,action},actor,{automated=false}={}){if(!text(caseId)||!text(key,100)||!Number.isSafeInteger(expectedVersion)||!action||JSON.stringify(action).length>6000)throw Error('INVALID_LIFECYCLE_REQUEST');
+  if(['SUBMIT','RUN_NEXT','OPERATIONAL_ACK_WARNING','OPERATIONAL_VERIFY'].includes(action.type)){const current=await this.get(caseId);if(current?.operational&&(current.stage===0||current.operational.execution?.eventKey===caseId+':FO:ACTION:'+key&&action.type==='SUBMIT'))return this.actOperational({caseId,expectedVersion,key,action},actor,{automated});}
+  return this.ledger._tx(async db=>{
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:CLAIM_REGISTRY:'+this.workspace]);
  const r=await db.query('SELECT state,version FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);if(!r.rows[0]?.state?.lifecycle)throw Error('LIFECYCLE_CASE_NOT_FOUND');
   const eventKey=caseId+':LC:'+key,fingerprint=hash(action),prior=await db.query('SELECT payload FROM vd_events WHERE workspace_id=$1 AND event_key=$2',[this.workspace,eventKey]);
@@ -170,7 +236,7 @@ class LifecycleStore{
 
  async sendClarification(caseId,actor,{gmail=require('./gmail-oauth')}={}){
   if(this.env.VD_LIFECYCLE_AUTO_EMAIL!=="true"||this.env.GMAIL_OUTBOUND_ENABLED!=="true")throw Error('LIFECYCLE_AUTO_EMAIL_NOT_ENABLED');
-  const c=await this.get(caseId),p=c?.pendingClarification;if(p?.status==='SENT')return {...c,idempotent:true,clarificationSentNow:false};if(!p||c.stage!==0)throw Error('LIFECYCLE_CLARIFICATION_NOT_PENDING');
+  const c=await this.get(caseId),p=c?.pendingClarification;if(c?.operational&&(!operationalCase.enabled(this.env)||this.env.VD_FO_OPERATIONAL_MODE!=='DEMO'))throw Error('LIFECYCLE_OPERATIONAL_OUTBOUND_DISABLED');if(p?.status==='SENT')return {...c,idempotent:true,clarificationSentNow:false};if(!p||c.stage!==0)throw Error('LIFECYCLE_CLARIFICATION_NOT_PENDING');
   if(!intake.authorized(p.recipient,c,this.env))throw Error('LIFECYCLE_SOURCE_NOT_AUTHORIZED');
   const approvalId='lc-'+hash([caseId,c.sourceEmail.messageId,p.body]).slice(0,48),mailbox=this.env.GMAIL_ALLOWED_MAILBOX;
   const prior=await this.pool.query('SELECT status,gmail_message_id FROM vd_gmail_outbox WHERE workspace_id=$1 AND approval_id=$2',[this.workspace,approvalId]);let status=prior.rows[0]?.status;
