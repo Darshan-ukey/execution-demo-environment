@@ -1,4 +1,4 @@
-name: FO integrated and BO schema candidate regression
+name: FO recovery and BO reference regression
 on:
   push:
     branches: [front-office-governed-build]
