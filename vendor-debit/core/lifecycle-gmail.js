@@ -9,6 +9,16 @@ async function processMessage(ledger,message,env,{service=new LifecycleStore(led
  if(env.VD_LIFECYCLE_ENABLED!=='true')return {status:'DISABLED'};
  if(['HUMAN_REVIEW','CONTENT_CONFLICT_REVIEW'].includes(message.decision))return {status:'REVIEW_REQUIRED'};
  let current=await service.get(message.caseId);
+ const operational=require('./fo-operational-case');
+ if(current?.operational||(!current&&operational.enabled(env)&&matchFixture((message.subject||'')+'\n'+message.body).length===0)){
+  if(!operational.enabled(env))return {status:'OPERATIONAL_MODE_DISABLED',caseId:message.caseId};
+  if(current?.stage>0)return {status:'INDEXED_FOR_STAGE_REVIEW',stage:current.stage,caseId:current.id};
+  let c=await service.intakeOperational({caseId:message.caseId,messageId:message.messageId},'Front Office operational intake');
+  let sentNow=false;
+  if(c.pendingClarification?.status==='PREPARED_NOT_SENT'&&env.VD_LIFECYCLE_AUTO_EMAIL==='true'&&env.GMAIL_OUTBOUND_ENABLED==='true'&&env.VD_FO_OPERATIONAL_MODE==='DEMO'){c=await service.sendClarification(c.id,'Configured operational clarification policy');sentNow=!!c.clarificationSentNow;}
+  return {status:c.operational.status,caseId:c.id,stage:c.stage,clarification:c.pendingClarification?.status||null,sentNow};
+ }
+
  if(current?.origin==='EMAIL'||(!current&&matchFixture((message.subject||'')+'\n'+message.body).length!==1)){
   const mail=require('./lifecycle-mail'),read=mail.read(message.subject,message.body);
   if(!current&&!read.fields.program&&!read.lines.length)return {status:'PROGRAM_REFERENCE_REQUIRED'};
