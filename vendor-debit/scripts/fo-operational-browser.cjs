@@ -34,6 +34,14 @@ function make(id,held=false){
     assert.equal(body.caseId,"VD-FO-ACTIVITY");assert.equal(body.expectedVersion,c.version);assert.deepEqual(body.action,{type:"SIMULATE_COMMERCIAL_ACTIVITY"});
     c.operational.commercialActivity={receipt:{invoiceId:"INV-CI-1",commercialId:"B",commercialRevision:2,recipeId:"GENERIC-CI",recipeRevision:1,grossQuantity:2,netQuantity:1,expectedFundingMinor:1000,currency:"GBP"},verification:{status:"EVIDENCE_READY_FOR_BO",verified:true,canPrepareClaim:false}};c.version++;return route.fulfill({json:c});
    }
+   if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="BO_VALIDATE_CLAIM"){
+    assert.equal(body.caseId,"VD-FO-ACTIVITY");assert.equal(body.expectedVersion,c.version);assert.deepEqual(body.action,{type:"BO_VALIDATE_CLAIM"});
+    c.operational.boAdmission={status:"READY_FOR_BO_SUBMIT",claimOrigin:"BACK_OFFICE",amountMinor:1000,quantity:1,currency:"GBP",lines:[{invoice:"INV-CI-1",invoiceLine:"L1",vpn:"VPN1",grossQuantity:2,returnQuantity:1,quantity:1,unitMinor:1000,amountMinor:1000,currency:"GBP"}]};c.version++;return route.fulfill({json:c});
+   }
+   if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="SUBMIT"&&c.id==="VD-FO-ACTIVITY"){
+    assert.equal(c.operational.boAdmission.status,"READY_FOR_BO_SUBMIT");assert.equal(body.expectedVersion,c.version);assert.deepEqual(body.action,{type:"SUBMIT"});
+    c.operational.boClaim={receipt:{claimId:"CLAIM-CI",reference:"DN-CI",amountMinor:1000,quantity:1,currency:"GBP"},verification:{status:"VERIFIED_CLAIM",verified:true,canPost:false}};c.version++;return route.fulfill({json:c});
+   }
    if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="SUBMIT"){
     c.operational.status="VERIFICATION_FAILED";c.operational.verification={actionId:"TEST",verificationStatus:"FAIL",canHandoff:false};c.operational.code="FO_VERIFICATION_FAILED";c.version++;return route.fulfill({json:c});
    }
@@ -70,8 +78,15 @@ function make(id,held=false){
   assert.match(await page.locator("#app").innerText(),/INV-CI-1/);assert.match(await page.locator("#app").innerText(),/Net eligible 1 units/);
   assert.equal(await page.locator('[data-act="opactivity"]').count(),0);assert.equal(await page.locator('[data-act="submit"]').count(),0);
   assert.equal(requests.filter(x=>x.action?.type==="SIMULATE_COMMERCIAL_ACTIVITY").length,1);
+  assert.equal(await page.locator('[data-act="opclaimsubmit"]').count(),0);
+  await page.locator('[data-act="opclaimvalidate"]').click();await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("READY_FOR_BO_SUBMIT"));
+  assert.match(await page.locator("#app").innerText(),/Validated claim: GBP 10.00/);
+  await page.locator('[data-act="opclaimsubmit"]').click();await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("VERIFIED_CLAIM"));
+  assert.match(await page.locator("#app").innerText(),/DN-CI/);assert.equal(await page.locator('[data-act="opclaimsubmit"]').count(),0);
+  assert.equal(requests.filter(x=>x.action?.type==="BO_VALIDATE_CLAIM").length,1);
+
   assert.equal(requests.filter(x=>x.type==="LIFECYCLE_FO_CONFIRM").length,1);
   assert.equal(requests.filter(x=>x.action?.type==="OPERATIONAL_RETRY_LOAD").length,1);assert.deepEqual(errors,[]);
-  console.log("PASS focused FO browser: conditional evidence, TAT, held clarification, isolated replay, verification failure, exact field confirmation and eligible pending-load recovery (mock API)");
+  console.log("PASS focused FO browser: conditional evidence, TAT, held clarification, isolated replay, verification failure, exact field confirmation, eligible pending-load recovery and BO claim admission/submit (mock API)");
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
