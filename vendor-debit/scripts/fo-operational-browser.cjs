@@ -40,7 +40,15 @@ function make(id,held=false){
    }
    if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="SUBMIT"&&c.id==="VD-FO-ACTIVITY"){
     assert.equal(c.operational.boAdmission.status,"READY_FOR_BO_SUBMIT");assert.equal(body.expectedVersion,c.version);assert.deepEqual(body.action,{type:"SUBMIT"});
-    c.operational.boClaim={receipt:{claimId:"CLAIM-CI",reference:"DN-CI",amountMinor:1000,quantity:1,currency:"GBP"},verification:{status:"VERIFIED_CLAIM",verified:true,canPost:false}};c.version++;return route.fulfill({json:c});
+    c.operational.boClaim={receipt:{claimId:"CLAIM-CI",reference:"DN-CI",amountMinor:1000,quantity:1,currency:"GBP"},verification:{status:"VERIFIED_CLAIM",verified:true,canPost:false}};c.stage=2;c.queue='Collection';c.version++;return route.fulfill({json:c});
+   }
+   if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="BO_MATCH_PREPARE"){
+    assert.equal(c.stage,2);assert.equal(body.expectedVersion,c.version);
+    c.operational.boPayment={status:"READY_FOR_MATCH_REVIEW",currency:"GBP",claimMinor:1000,allocationMinor:1000,residualMinor:0,observed:{observedPaidMinor:1000,lines:[{invoice:"INV-CI-1",vpn:"VPN1",claimQuantity:1,observedPaidQuantity:1,claimMinor:1000,observedPaidMinor:1000,amountDifferenceMinor:0}]}};c.version++;return route.fulfill({json:c});
+   }
+   if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="BO_MATCH_SUBMIT"){
+    assert.equal(c.stage,2);assert.equal(body.expectedVersion,c.version);
+    c.operational.boMatch={receipt:{allocationMinor:1000,residualMinor:0,currency:"GBP"},verification:{status:"VERIFIED_SIMULATED_MATCH",verified:true,canPostAP:false}};c.version++;return route.fulfill({json:c});
    }
    if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="SUBMIT"){
     c.operational.status="VERIFICATION_FAILED";c.operational.verification={actionId:"TEST",verificationStatus:"FAIL",canHandoff:false};c.operational.code="FO_VERIFICATION_FAILED";c.version++;return route.fulfill({json:c});
@@ -84,6 +92,12 @@ function make(id,held=false){
   await page.locator('[data-act="opclaimsubmit"]').click();await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("VERIFIED_CLAIM"));
   assert.match(await page.locator("#app").innerText(),/DN-CI/);assert.equal(await page.locator('[data-act="opclaimsubmit"]').count(),0);
   assert.equal(requests.filter(x=>x.action?.type==="BO_VALIDATE_CLAIM").length,1);
+  assert.equal(bridge.stage,2);assert.match(await page.locator("#app").innerText(),/Collection/);
+  await page.locator('[data-act="opmatchprepare"]').click();await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("READY_FOR_MATCH_REVIEW"));
+  assert.match(await page.locator("#app").innerText(),/Supported match GBP 10.00/);
+  await page.locator('[data-act="opmatchsubmit"]').click();await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("VERIFIED_SIMULATED_MATCH"));
+  assert.equal(await page.locator('[data-act="opmatchsubmit"]').count(),0);assert.equal(requests.filter(x=>x.action?.type==="BO_MATCH_SUBMIT").length,1);
+
 
   assert.equal(requests.filter(x=>x.type==="LIFECYCLE_FO_CONFIRM").length,1);
   assert.equal(requests.filter(x=>x.action?.type==="OPERATIONAL_RETRY_LOAD").length,1);assert.deepEqual(errors,[]);
