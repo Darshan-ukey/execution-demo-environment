@@ -122,7 +122,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
      if(body.type==="LIFECYCLE_CLARIFY_SEND")return res.status(200).json(await service.sendClarification(String(body.caseId||""),principal.actor));
     if(body.type==="LIFECYCLE_EXTRACT")return res.status(200).json(await continueEligible(await service.extractSource({caseId:body.caseId,messageId:body.messageId},principal.actor)));
     const action=body.action||{},current=await service.get(String(body.caseId||""));
-    const financial=["ADJUST","AP_ACK"].includes(action.type)||(["SUBMIT","RUN_NEXT"].includes(action.type)&&[1,3].includes(current?.stage));
+    const financial=["ADJUST","AP_ACK","BO_MATCH_SUBMIT"].includes(action.type)||(["SUBMIT","RUN_NEXT"].includes(action.type)&&[1,3].includes(current?.stage));
     // Demo setting: the signed-in mailbox owner may also approve money steps. Without it, a separate finance code is required.
     const ownerApproves=financial&&principal.role==="mailbox_owner"&&env.VD_MAILBOX_FINANCE_APPROVAL==="true";
     if(financial&&!ownerApproves){
