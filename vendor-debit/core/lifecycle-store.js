@@ -335,7 +335,59 @@ class LifecycleStore{
    await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_MATCH_VERIFIED',actor,caseId+':BO:MATCH:VERIFY:'+v.id,{receiptId:v.id,status:v.status,version:c.version,simulation:true});return c;
   });
  }
+ async actBoSettlement({caseId,expectedVersion,key,action},actor,{automated=false}={}){
+  if(!operationalCase.enabled(this.env)||this.env.VD_BO_PAYMENT_MATCH_ENABLED!=='true'||this.env.VD_BO_SETTLEMENT_ENABLED!=='true')throw Error('BO_SETTLEMENT_DISABLED');
+  if(automated||Object.keys(action).length!==1)throw Error('BO_SETTLEMENT_EXPLICIT_REVIEW_REQUIRED');
+  const adapter=require('./bo-settlement'),fo=require('./fo-operational-actions');
+  const lock=async db=>{await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:CLAIM_REGISTRY:'+this.workspace]);await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);};
+  const read=async db=>{
+   const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=r.rows[0]?.state,c=state?.lifecycle,o=c?.operational;
+   if(!o||![2,3,4].includes(c.stage)||c.paused||c.pendingChange||!o.boMatch?.verification?.verified)throw Error('BO_SETTLEMENT_CASE_NOT_READY');
+   const claimId=o.boMatch.receipt.claimId,reportingRequired=o.boMatch.receipt.reportingRequired;
+   const p=await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.operational_request r ON (r.workspace_id,r.request_id)=(c.workspace_id,$3) JOIN vd_ops.programme_policy p ON (p.workspace_id,p.programme_id,p.revision)=(r.workspace_id,r.programme_id,r.policy_revision) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND c.programme_id=r.programme_id",[this.workspace,claimId,o.commercialActivity.receipt.requestId]);
+   if(p.rows.length!==1||p.rows[0].status!=='APPROVED_DEMO'||p.rows[0].config.bo_settlement_policy?.enabled!==true)throw Error('BO_SETTLEMENT_POLICY_NOT_REGISTERED');
+   fo.permitMode(p.rows[0].config,this.env.VD_FO_OPERATIONAL_MODE);
+   return {state,c,o,args:{workspace:this.workspace,caseId,actor,claimId,reportingRequired,match:o.boMatch,policy:p.rows[0].config.bo_settlement_policy}};
+  };
+  const save=async(db,state,c)=>db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+  const first=await this.ledger._tx(async db=>{
+   await lock(db);const {state,c,o,args}=await read(db);
+   if(action.type==='BO_SETTLEMENT_SUBMIT'&&o.boSettlement?.receipt)return c;
+   if(action.type==='BO_CLOSE_SIMULATED'&&o.boSettlement?.closure)return c;
+   if(c.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
+   if(action.type==='BO_CLOSE_SIMULATED'){
+    if(c.stage!==3)throw Error('BO_AP_VERIFICATION_REQUIRED');
+    const z=await adapter.close(db,args,o.boSettlement?.receipt,o.boSettlement?.verification);
+    o.boSettlement.closure=z;c.snapshots=c.snapshots||{};c.snapshots[3]=Object.fromEntries(Object.entries(clone(c)).filter(([k])=>!['history','snapshots','viewStage'].includes(k)));
+    c.stage=4;c.queue='Closed';c.version++;c.handoffReason='Fictional settlement closed after independent simulated AP read-back.';c.posted=true;
+    model.event(c,'Verified simulated closure',c.handoffReason,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_close',status:z.status,at:z.at,details:z}});
+    await db.query("UPDATE vd_cases SET status='CLOSED',updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_CLOSED',actor,caseId+':BO:CLOSE:'+z.apReceipt,{claimId:z.claimId,status:z.status,version:c.version,simulation:true});return c;
+   }
+   if(c.stage===4)throw Error('BO_SETTLEMENT_CASE_CLOSED');
+   if(action.type==='BO_SETTLEMENT_PREPARE'){
+    if(o.boSettlement)throw Error('BO_SETTLEMENT_ALREADY_EXECUTED');
+    const plan=await adapter.prepare(db,args);o.boSettlementPlan=plan;c.version++;c.handoffReason=plan.status;
+    if(plan.status==='READY_FOR_SIMULATED_AP'&&c.stage===2){c.snapshots=c.snapshots||{};c.snapshots[2]=Object.fromEntries(Object.entries(clone(c)).filter(([k])=>!['history','snapshots','viewStage'].includes(k)));c.stage=3;c.queue='AP Posting';}
+    if(plan.status==='READY_FOR_DISPUTE_REVIEW')c.queue='Disputes';
+    model.event(c,'Independent settlement eligibility',plan.status,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_settlement_prepare',status:plan.status,at:new Date().toISOString(),details:plan}});
+    await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_SETTLEMENT_PREPARED',actor,caseId+':BO:SETTLEMENT:PREPARE:'+key,{status:plan.status,digest:plan.digest||null,version:c.version,simulation:true});return c;
+   }
+   const receipt=await adapter.commit(db,args,o.boSettlementPlan);o.boSettlement={receipt,verification:null};c.version++;c.handoffReason='Fictional settlement action committed; separate verification required.';
+   model.event(c,'Reviewed fictional settlement action',c.handoffReason,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_settlement_action',status:receipt.status,at:receipt.at,details:receipt}});
+   await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_SETTLEMENT_COMMITTED',actor,caseId+':BO:SETTLEMENT:'+receipt.id,{receiptId:receipt.id,version:c.version,simulation:true});return c;
+  });
+  if(action.type!=='BO_SETTLEMENT_SUBMIT'||first.operational.boSettlement?.verification)return first;
+  return this.ledger._tx(async db=>{
+   await lock(db);const {state,c,o,args}=await read(db);if(o.boSettlement.verification)return c;
+   const v=await adapter.verify(db,args,o.boSettlement.receipt);o.boSettlement.verification=v;c.version++;
+   if(v.status==='VERIFIED_SIMULATED_AP'){c.queue='Reconciliation';c.posted=true;c.handoffReason='Simulated AP acknowledgement verified; separate closure review required.';}
+   else{c.queue='Disputes';c.handoffReason='Verified dispute draft only; await independently recorded vendor response. No external send.';}
+   model.event(c,'Independent settlement read-back',c.handoffReason,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_settlement_verify',status:v.status,at:v.at,details:v}});
+   await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_SETTLEMENT_VERIFIED',actor,caseId+':BO:SETTLEMENT:VERIFY:'+v.id,{receiptId:v.id,status:v.status,version:c.version,simulation:true});return c;
+  });
+ }
  async act({caseId,expectedVersion,key,action},actor,{automated=false}={}){if(!text(caseId)||!text(key,100)||!Number.isSafeInteger(expectedVersion)||!action||JSON.stringify(action).length>6000)throw Error('INVALID_LIFECYCLE_REQUEST');
+  if(['BO_SETTLEMENT_PREPARE','BO_SETTLEMENT_SUBMIT','BO_CLOSE_SIMULATED'].includes(action.type))return this.actBoSettlement({caseId,expectedVersion,key,action},actor,{automated});
   if(action.type==='SIMULATE_COMMERCIAL_ACTIVITY')return this.simulateCommercialActivity({caseId,expectedVersion,key,action},actor,{automated});
   if(['BO_MATCH_PREPARE','BO_MATCH_SUBMIT'].includes(action.type))return this.actBoMatch({caseId,expectedVersion,key,action},actor,{automated});
   if(action.type==='BO_VALIDATE_CLAIM')return this.actBoClaim({caseId,expectedVersion,key,action},actor,{automated});
