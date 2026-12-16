@@ -1,4 +1,4 @@
-name: BO direct entry and complete settlement regression
+name: BO direct entry and special evidence regression
 on:
   push:
     branches: [front-office-governed-build]
