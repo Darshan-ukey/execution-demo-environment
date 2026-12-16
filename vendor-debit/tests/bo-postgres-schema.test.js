@@ -95,6 +95,35 @@ test("BO additive migration and generic source seed coexist with original operat
   assert.equal((await pool.query("SELECT state FROM vd_ops.bo_claim WHERE workspace_id='bo-reset-ci' AND claim_id='CLAIM1'")).rows[0].state,"OPEN");
   assert.equal(Number((await bo.loadCreditFirst(pool,{workspace:"bo-reset-ci",creditId:"CN3"})).balance.unallocated_minor),40000);
   console.log("PASS confirmed partial residual dispute draft, no external send, no premature closure");
+  // No generated response or funds: each is a separate registered fictional source input.
+  const response=require("../core/bo-recovery-response"),rargs={...sargs,policy:{...sargs.policy,allowRecoveryResponse:true,allowRecoveryMatching:true},recovery:{receipt:recovery,verification:check}};
+  const wait=await response.prepare(pool,rargs);assert.equal(wait.status,"WAIT_INDEPENDENT_RECOVERY_RESPONSE");
+  await pool.query("INSERT INTO vd_ops.bo_evidence(workspace_id,evidence_id,kind,source_ref,source_revision,sha256,observed_at) VALUES('bo-reset-ci','VENDOR-REPLY','OTHER','FICTIONAL-ACCEPTED-RESPONSE',1,$1,now())",["d".repeat(64)]);
+  await pool.query("INSERT INTO vd_ops.bo_approval(workspace_id,approval_id,claim_id,recovery_id,role_code,decision,approved_minor,scope_digest,evidence_id,decided_at) VALUES('bo-reset-ci','VENDOR-DECISION','CLAIM1',$1,'VENDOR_RESPONSE','APPROVED',19000,$2,'VENDOR-REPLY',now())",[recovery.id,wait.scopeDigest]);
+  assert.equal((await response.prepare(pool,rargs)).status,"RECOVERY_RESPONSE_SCOPE_MISMATCH");
+  await pool.query("UPDATE vd_ops.bo_approval SET approved_minor=20000 WHERE workspace_id='bo-reset-ci' AND approval_id='VENDOR-DECISION'");
+  const accepted=await response.prepare(pool,rargs);assert.equal(accepted.status,"READY_FOR_VENDOR_ACCEPTANCE");
+  const ack=await ledger._tx(db=>response.commit(db,rargs,accepted));
+  const ackVerified=await ledger._tx(db=>response.verify(db,rargs,ack));assert.equal(ackVerified.status,"VERIFIED_VENDOR_ACCEPTANCE_AWAITING_FUNDS");assert.equal(ackVerified.canCloseClaim,false);
+  const fundsArgs={...rargs,recoveryResponse:{receipt:ack,verification:ackVerified}};
+  assert.equal((await response.prepareFunds(pool,fundsArgs)).status,"WAIT_RECOVERY_FUNDS");
+  await pool.query("INSERT INTO vd_ops.bo_evidence(workspace_id,evidence_id,kind,source_ref,source_revision,observed_at) VALUES('bo-reset-ci','REC-CN-EV','CREDIT_NOTE','fictional-recovered-credit',1,now()),('bo-reset-ci','REC-PAY-EV','PAYMENT_REPORT','fictional-recovered-payment',1,now())");
+  const original=(await pool.query("SELECT vendor_reference,entity_id,currency FROM vd_ops.bo_claim WHERE workspace_id='bo-reset-ci' AND claim_id='CLAIM1'")).rows[0];
+  await pool.query("INSERT INTO vd_ops.bo_credit_note(workspace_id,credit_id,vendor_id,entity_id,credit_reference,vendor_reference,credit_date,currency,amount_minor,source_evidence_id,state) VALUES('bo-reset-ci','REC-CN','V',$1,'REC-CN',$2,'2026-12-20',$3,20000,'REC-CN-EV','RECEIVED')",[original.entity_id,original.vendor_reference,original.currency]);
+  await pool.query("INSERT INTO vd_ops.bo_payment_report(workspace_id,report_id,vendor_id,entity_id,period_start,period_end,source_evidence_id,status) VALUES('bo-reset-ci','REC-REPORT','V',$1,'2026-12-01','2026-12-31','REC-PAY-EV','COMPLETE')",[original.entity_id]);
+  await pool.query("INSERT INTO vd_ops.bo_payment_line(workspace_id,report_id,line_id,credit_id,vendor_reference,invoice_number,vpn,paid_quantity,currency,paid_minor) VALUES('bo-reset-ci','REC-REPORT','01','REC-CN',$1,'000123','VPN-A',10,$2,20000)",[original.vendor_reference,original.currency]);
+  const recovered=await response.prepareFunds(pool,fundsArgs);assert.equal(recovered.status,"READY_FOR_RECOVERY_MATCH",JSON.stringify(recovered));assert.equal(recovered.rows.length,1);
+  const recoveredDraft=await ledger._tx(db=>response.commitFunds(db,fundsArgs,recovered));
+  const recoveredCheck=await ledger._tx(db=>response.verifyFunds(db,fundsArgs,recoveredDraft));
+  assert.equal(recoveredCheck.status,"VERIFIED_RECOVERY_FUNDS_MATCHED");assert.equal(recoveredCheck.aggregate.verification.matchedMinor,150000);assert.equal(recoveredCheck.aggregate.verification.residualMinor,0);assert.equal(recoveredCheck.aggregate.receipt.rows.length,3);
+  const finalArgs={...sargs,match:recoveredCheck.aggregate};
+  const finalPlan=await settlement.prepare(pool,finalArgs);assert.equal(finalPlan.status,"READY_FOR_SIMULATED_AP");
+  const finalAP=await ledger._tx(db=>settlement.commit(db,finalArgs,finalPlan)),finalAPV=await ledger._tx(db=>settlement.verify(db,finalArgs,finalAP));
+  assert.equal(finalAPV.status,"VERIFIED_SIMULATED_AP");assert.equal((await ledger._tx(db=>settlement.close(db,finalArgs,finalAP,finalAPV))).status,"CLOSED_SIMULATED");
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_allocation WHERE workspace_id='bo-reset-ci' AND state='POSTED'")).rows[0].n,3);
+  assert.equal(Number((await bo.loadCreditFirst(pool,{workspace:"bo-reset-ci",creditId:"CN3"})).balance.unallocated_minor),40000);
+  console.log("PASS exact independent recovery response, residual credit allocation, original receipts, simulated AP and separate closure");
+
   // Direct independent BO entry on a separate disposable clone, never a fabricated FO execution.
   await pool.query("SELECT vd_ops.clone_demo_reference($1,'bo-reset-direct-ci')",[w]);
   const directLedger=new PostgresCaseLedger(pool,{workspaceId:"bo-reset-direct-ci"});
