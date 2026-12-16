@@ -213,7 +213,7 @@ class LifecycleStore{
   await this.ledger._event(db,caseId,'LIFECYCLE_'+action.type,actor,eventKey,{fingerprint,version:c.version,stage:c.stage,simulation:true});return c;
  });}
  /** A program email with no prepared fixture: read it, then open or update the case. */
- async intakeOperational({caseId,messageId,retry=false},actor){
+ async intakeOperational({caseId,messageId,retry=false,fieldReview=null},actor){
   if(!operationalCase.enabled(this.env)||!/^VD-[A-Za-z0-9-]{3,80}$/.test(caseId||'')||!text(messageId,200))throw Error('LIFECYCLE_OPERATIONAL_INTAKE_DISABLED');
   const q=await this.pool.query("SELECT m.body,m.subject,e.payload->>'senderAddress' AS sender,c.status AS case_status FROM vd_messages m JOIN vd_cases c ON c.workspace_id=m.workspace_id AND c.case_id=m.case_id JOIN vd_events e ON e.workspace_id=m.workspace_id AND e.case_id=m.case_id AND e.type='EMAIL_INDEXED' AND e.payload->>'messageId'=m.message_id WHERE m.workspace_id=$1 AND m.source='GMAIL' AND m.message_id=$2 AND m.case_id=$3",[this.workspace,messageId,caseId]);
   if(q.rows.length!==1)throw Error('LIFECYCLE_SOURCE_NOT_FOUND');const source=q.rows[0];
@@ -223,9 +223,16 @@ class LifecycleStore{
   if(known&&!known.operational)throw Error('LIFECYCLE_EXISTING_ACTIVE_EXECUTION');
   if(known?.messages?.some(m=>m.messageId===messageId)&&!retry)return {...known,idempotent:true};
   if(known&&(known.stage!==0||known.operational.execution||known.operational.status==='READY_FOR_EXISTING_EXECUTION_GATE'&&known.operational.sourceMessageId!==messageId))throw Error('LIFECYCLE_OPERATIONAL_CHANGE_REVIEW_REQUIRED');
+  let reviewedExtraction=null;
+  if(fieldReview){
+   if(!known?.operational||known.version!==fieldReview.expectedVersion||known.stage!==0||known.operational.execution||known.operational.status!=='HELD'||known.operational.sourceMessageId!==messageId||!['email','document'].includes(fieldReview.sourceKind))throw Error('STALE_OR_INELIGIBLE_FO_FIELD_REVIEW');
+   const o=known.operational,confirmed=require('./fo-human-review').confirmFact(o[fieldReview.sourceKind],fieldReview.field,actor,fieldReview.reason);
+   reviewedExtraction={email:o.email,document:o.document,configRevision:o.configRevision,sourceKind:fieldReview.sourceKind,review:confirmed.review,[fieldReview.sourceKind]:confirmed.extracted};
+  }
   const prepare=this.operationalPrepare||require('./fo-preparation-bridge').prepareIndexedMessage;
   const processingAt=new Date().toISOString();
-  const prepared=await prepare(this.pool,{workspace:this.workspace,caseId,messageId,asOf:processingAt.slice(0,10),processingAt,mode:this.env.VD_FO_OPERATIONAL_MODE},{env:this.env});
+  const prepared=await prepare(this.pool,{workspace:this.workspace,caseId,messageId,asOf:processingAt.slice(0,10),processingAt,mode:this.env.VD_FO_OPERATIONAL_MODE},{env:this.env,...(reviewedExtraction?{reviewedExtraction}:{})});
+  if(reviewedExtraction&&!prepared.trace?.some(t=>t.status==='HUMAN_CONFIRMED'))throw Error(prepared.code||'FO_REVIEW_RECHECK_FAILED');
   const files=await this.pool.query("SELECT source_message_id,attachment_id,filename,mime_type,size_bytes FROM vd_gmail_attachments WHERE workspace_id=$1 AND case_id=$2 AND source_message_id=$3 ORDER BY created_at",[this.workspace,caseId,messageId]);
   return this.ledger._tx(async db=>{
    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);
@@ -245,6 +252,12 @@ class LifecycleStore{
    await this.ledger._event(db,caseId,'LIFECYCLE_OPERATIONAL_PREPARED',actor,caseId+':FO:PREPARE:'+messageId+':'+c.version,{messageId,status:prepared.status,code:prepared.code,configRevision:prepared.configRevision??null,taskReceipts:(prepared.trace||[]).map(t=>({task:t.task,status:t.status,at:t.at})),simulation:true});
    return c;
   });
+ }
+ async confirmOperationalField({caseId,expectedVersion,sourceKind,field,reason},actor){
+  if(!operationalCase.enabled(this.env)||!Number.isSafeInteger(expectedVersion)||!['email','document'].includes(sourceKind)||!text(field,160)||!text(reason,600)||reason.trim().length<8)throw Error('INVALID_FO_FIELD_REVIEW');
+  const c=await this.get(caseId);
+  if(!c?.operational||c.version!==expectedVersion||c.stage!==0||c.operational.execution)throw Error('STALE_OR_INELIGIBLE_FO_FIELD_REVIEW');
+  return this.intakeOperational({caseId,messageId:c.operational.sourceMessageId,retry:true,fieldReview:{expectedVersion,sourceKind,field,reason}},actor);
  }
  async intakeEmail({caseId,messageId},actor){if(!/^VD-[A-Za-z0-9-]{3,80}$/.test(caseId||'')||!text(messageId,200))throw Error('INVALID_LIFECYCLE_REQUEST');
   const r=await this.pool.query("SELECT m.body,m.subject,e.payload->>'senderAddress' AS sender FROM vd_messages m LEFT JOIN vd_events e ON e.workspace_id=m.workspace_id AND e.case_id=m.case_id AND e.type='EMAIL_INDEXED' AND e.payload->>'messageId'=m.message_id WHERE m.workspace_id=$1 AND m.source='GMAIL' AND m.message_id=$2 AND m.case_id=$3 LIMIT 1",[this.workspace,messageId,caseId]);
