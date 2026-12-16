@@ -422,7 +422,7 @@ class LifecycleStore{
     if(o.boSettlement)throw Error('BO_SETTLEMENT_ALREADY_EXECUTED');
     const plan=await adapter.prepare(db,args);o.boSettlementPlan=plan;c.version++;c.handoffReason=plan.status;
     if(plan.status==='READY_FOR_SIMULATED_AP'&&c.stage===2){c.snapshots=c.snapshots||{};c.snapshots[2]=Object.fromEntries(Object.entries(clone(c)).filter(([k])=>!['history','snapshots','viewStage'].includes(k)));c.stage=3;c.queue='AP Posting';}
-    if(plan.status==='READY_FOR_DISPUTE_REVIEW')c.queue='Disputes';
+    if(['READY_FOR_DISPUTE_REVIEW','READY_FOR_RTV_INVOICE_REQUEST'].includes(plan.status))c.queue='Disputes';
     model.event(c,'Independent settlement eligibility',plan.status,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_settlement_prepare',status:plan.status,at:new Date().toISOString(),details:plan}});
     await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_SETTLEMENT_PREPARED',actor,caseId+':BO:SETTLEMENT:PREPARE:'+key,{status:plan.status,digest:plan.digest||null,version:c.version,simulation:true});return c;
    }
@@ -435,7 +435,7 @@ class LifecycleStore{
    await lock(db);const {state,c,o,args}=await read(db);if(o.boSettlement.verification)return c;
    const v=await adapter.verify(db,args,o.boSettlement.receipt);o.boSettlement.verification=v;c.version++;
    if(v.status==='VERIFIED_SIMULATED_AP'){c.queue='Reconciliation';c.posted=true;c.handoffReason='Simulated AP acknowledgement verified; separate closure review required.';}
-   else{c.queue='Disputes';c.handoffReason='Verified dispute draft only; await independently recorded vendor response. No external send.';}
+   else{c.queue='Disputes';c.handoffReason=v.status==='VERIFIED_RTV_INVOICE_REQUEST_DRAFT'?'Verified RTV invoice request draft; await independent issued invoice evidence.':'Verified dispute draft only; await independently recorded vendor response. No external send.';}
    model.event(c,'Independent settlement read-back',c.handoffReason,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_settlement_verify',status:v.status,at:v.at,details:v}});
    await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_SETTLEMENT_VERIFIED',actor,caseId+':BO:SETTLEMENT:VERIFY:'+v.id,{receiptId:v.id,status:v.status,version:c.version,simulation:true});return c;
   });
