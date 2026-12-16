@@ -177,3 +177,40 @@ test("T37: configured line-count boundaries 99/100 foreground, 101 background",(
 test("T06 independent order customer mismatch blocks otherwise valid name-only request",()=>{
  const c=sample(),{ctx,input}=c;ctx.policy.config.eu_rule="NAME_ONLY";ctx.policy.config.check_eu_name=true;ctx.request.end_user_id="EU";ctx.end_user={name:"Customer",active:true};ctx.request_revision.end_user_name="Customer";ctx.sales_order.end_user_id="EU";ctx.sales_order_end_user={end_user_id:"EU",name:"Customer",active:true};input.email.end_user_name="Customer";input.document.end_user_name="Customer";assert.equal(validateCommercial(ctx,input).ready,true);ctx.sales_order_end_user.name="Wrong";assert.equal(outcome(c,"ORDER_CUSTOMER"),"FAIL");ctx.sales_order_end_user.name="Customer";ctx.sales_order.end_user_id="OTHER";assert.equal(outcome(c,"ORDER_CUSTOMER"),"FAIL");
 });
+
+test("Final catalogue T02/T39: every registered route rejects an incorrect queue, unknown state or country",()=>{
+ const cases=[sample(),amendment(),amendment(),preloadFixture(1,1000)];
+ cases[1].ctx.policy.route="APPROVE_SOCOP";
+ for(const base of cases){
+  assert.equal(validateCommercial(base.ctx,base.input).ready,true);
+  for(const [id,mutate] of [
+   ["START_STATE",x=>x.ctx.request.queue="REFERENCE"],
+   ["START_STATE",x=>x.ctx.request.state="UNKNOWN"],
+   ["COUNTRY",x=>x.input.email.country_code="XX"],
+   ["DOCUMENT_COUNTRY",x=>x.input.document.country_code="XX"],
+   ["EMAIL_programme_id",x=>x.input.email.programme_id="OTHER"]
+  ]){
+   const c=structuredClone(base);mutate(c);
+   const r=validateCommercial(c.ctx,c.input);assert.equal(r.ready,false);assert.deepEqual(r.actions,[]);assert.equal(r.checks.find(x=>x.id===id).result,"FAIL");
+  }
+ }
+});
+test("Final catalogue T16/T27/T28/T31/T34: individual missing or mismatched facts hold",()=>{
+ const cases=[
+  [amendment(),"DOCUMENT_valid_from",x=>x.input.document.valid_from="2026-12-02"],
+  [amendment(),"DOCUMENT_valid_to",x=>x.input.document.valid_to="2027-01-30"],
+  [amendment(),"EMAIL_reseller_id",x=>x.input.email.reseller_id="OTHER"],
+  [amendment(),"DOCUMENT_reseller_id",x=>x.input.document.reseller_id="OTHER"],
+  [amendment(),"EU_REQUIRED",x=>x.ctx.request.end_user_id="OTHER"],
+  [amendment(),"EMAIL_LINES",x=>x.input.email.lines.pop()],
+  [amendment(),"PDF_LINES",x=>x.input.document.lines.push(structuredClone(x.input.document.lines[0]))],
+  [preloadFixture(1,1000),"DOCUMENT_reseller_id",x=>x.input.document.reseller_id="OTHER"]
+ ];
+ for(const [c,id,mutate] of cases){
+  assert.equal(validateCommercial(c.ctx,c.input).ready,true);mutate(c);
+  const r=validateCommercial(c.ctx,c.input);assert.equal(r.ready,false);assert.deepEqual(r.actions,[]);assert.equal(r.checks.find(x=>x.id===id).result,"FAIL");
+ }
+ const late=sample();late.ctx.policy.config.tat_minutes=60;late.ctx.request.received_at="2026-12-18T09:00:00Z";late.input.processingAt="2026-12-18T10:01:00Z";
+ assert.equal(validateCommercial(late.ctx,late.input).control.tat.status,"LATE");late.input.document.reseller_id="OTHER";
+ const r=validateCommercial(late.ctx,late.input);assert.equal(r.control.tat.status,"LATE");assert.equal(r.ready,false);assert.deepEqual(r.actions,[]);
+});
