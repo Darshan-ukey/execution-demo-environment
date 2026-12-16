@@ -1,4 +1,4 @@
-name: Connected commercial activity corrected regression
+name: Independent BO claim admission regression
 on:
   push:
     branches: [front-office-governed-build]
