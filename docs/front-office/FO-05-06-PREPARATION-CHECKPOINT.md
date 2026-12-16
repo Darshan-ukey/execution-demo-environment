@@ -1,0 +1,22 @@
+# FO-05/06 preparation checkpoint — 16 December 2026
+Source boundary: re-opened restricted FO-02 scenario contracts and verified archive SHA256 27c8085727b0f0d0d9c864cd140a0ab5c9bffd17589c52265b31e03020fafd3f. Source pack and actual rule data remain private.
+
+## Delivered (additive modules, not wired to legacy runtime)
+- fo-agent-contracts.js (6373d5e81c58115c50639b2525e8d45409b2122d): seven independent FO role IDs and configuration shapes, disabled defaults, pinned configuration/prompt revisions, primary/fallback model gateway reuse, existing agent-run recorder interface. Deterministic control roles are not model write authority.
+- fo-source-evidence.js (30a896bdf39fc2e9023a5459e4c6ea75828d5258): workspace/case/message-bound indexed evidence retrieval using existing authorized PM/GTM sender policy and Gmail readPdf; actual byte validation, SHA-256 comparison, PDF page decoder, one-document ambiguity holds. No duplicate Gmail integration.
+- fo-typed-extraction.js (287c04c57ab4a6b59fbdd7ed414d5f7df35cfa9c, cb9ac2657434c912ee23ef9ea37929d94a23f0a9): typed per-field values, explicit source quotes/page offsets, confidence, exact numeric grounding, batch processing, distinct pricing columns, duplicate/missing/conflicting facts hold. Country/vendor normalization only from registered context.
+- fo-preparation-bridge.js (e893e8eb44454a213fd052cccf7b0fa851fe7f2a, e051ce4e6282c07422411a0747be94f84da89d6d): combines evidence, extraction, registered route, latest registered approval hash and commercial validation; emits task trace and checks; no write, email transmission or case advancement.
+- package.json 39925ca3254950c2421abec336d171d558482567: pinned PDF.js candidate dependency. Native PDF-byte/source retrieval tests b7652a895dc6f6a969a8d7174d1c2d8b2e67c9b7.
+- One-shot CI workflow .github/workflows/fo-baseline-gate.yml fda62e19bbd47672b4cec4077bff726ed811800e, exact frozen baseline build/native/browser checks then candidate focused Node tests; triggers only its own path on this branch to avoid a full run on every commit. GitHub run listing initially returned no matching run; execution not verified.
+
+## Evidence
+- 11/11 agent config and extraction tests passed against committed sources in isolated JS harness, injected model/telemetry (not actual model, not native Node CI). Includes invalid quotes, unsupported numeric substrings, duplicate/missing fields, low confidence, fallback and config receipt, control role cannot issue model-authorized action, 101-line batching.
+- 5/5 preparation bridge tests passed with injected source/context: ready positive result, missing PDF before model, low confidence before lookup, changed document hash, test-only policy cannot enter normal demo mode. No writes.
+- Independently used local pdftotext on nine actual fictional PDFs in private pack: 9/9 email/PDF line identifiers reconciled; 101 lines across four pages retained. This proves fixture text accessibility, NOT the new PDF.js decoder, provider extraction or hosted runtime.
+- New five native PDF-byte and indexed source tests committed but not executed (local dependency unavailable). Existing 9/9 SQL adapter evidence unchanged.
+- No client source material published. No actual provider calls, mailbox access, outbound communication, production DB writes or deployment performed.
+
+## Remaining
+FO-05 IN_PROGRESS: new FO role definitions/config contract and typed gateway implemented; existing model-admin exact legacy allowlist and UI must be extended compatibly after fresh baseline regression. Existing configs/rollback must preserve prior personas and disabled new slots, add role-aware testDraft and telemetry, no new config store. New roles not enabled or published; user cannot yet edit their prompts in current UI.
+FO-06 IN_PROGRESS: new source/typed extraction/preparation path exists; native PDF.js installation/tests, actual Gmail and model execution, attachment revision handling beyond single-document contract, full applicability/line extraction, live orchestration, same-case clarification/human review and task persistence remain. Trace returned but not yet saved in case history.
+FO-03B/C/E and FO-04 existing open boundaries unchanged. FO-07/08/09/10–12 remain open. No original acceptance gate closed. Fresh baseline regression remains controlling before changing existing runtime; exact prior CI evidence retained. Continue existing model-admin and LifecycleStore integration after verified gate; no separate product.
