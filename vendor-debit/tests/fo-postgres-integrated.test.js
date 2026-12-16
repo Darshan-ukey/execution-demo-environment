@@ -93,6 +93,36 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   assert.deepEqual(business,{sales:1,events:3,claims:0,credits:0,consumed:2});
   await assert.rejects(post.act({caseId:current.id,expectedVersion:current.version,key:"premature-bo",action:{type:"SUBMIT"}},"CI operator"),/LIFECYCLE_ACTION_BLOCKED|Independent eligible sales|claim/i);
   console.log("PASS connected commercial activity, exact entitlement, concurrent repeat, restart and no premature claim");
+  const boEnv={...env,VD_BO_COMMERCIAL_ACTIVITY_ENABLED:"true",VD_BO_CLAIM_ENABLED:"true"};
+  const bo=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:ledger.workspace}),{env:boEnv});
+  const admission={caseId:current.id,expectedVersion:current.version,key:"bo-check",action:{type:"BO_VALIDATE_CLAIM"}};
+  await assert.rejects(post.act(admission,"CI operator"),/BO_CLAIM_ENGINE_DISABLED/);
+  await assert.rejects(bo.act(admission,"CI operator",{automated:true}),/BO_CLAIM_EXPLICIT_OPERATOR_REQUIRED/);
+  const noPolicy=await bo.act(admission,"CI operator");assert.equal(noPolicy.operational.boAdmission.status,"HELD");assert.equal(noPolicy.operational.boAdmission.code,"BO_CLAIM_POLICY_NOT_REGISTERED");
+  await ledger._tx(async db=>db.query("UPDATE vd_ops.programme_policy SET config=config||$2::jsonb WHERE workspace_id=$1",[ledger.workspace,JSON.stringify({bo_claim_policy:{enabled:true,origin:"BACK_OFFICE",claimType:"DEBIT",reportingRequired:true}})]));
+  const preparedClaim=await bo.act({...admission,expectedVersion:noPolicy.version,key:"bo-check-authorized"},"CI operator");
+  assert.equal(preparedClaim.operational.boAdmission.status,"READY_FOR_BO_SUBMIT",JSON.stringify(preparedClaim.operational.boAdmission));
+  assert.equal(preparedClaim.operational.boAdmission.quantity,1);assert.equal(preparedClaim.operational.boAdmission.amountMinor,1000);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id=$1",[ledger.workspace])).rows[0].n,0);
+  const submitClaim={caseId:current.id,expectedVersion:preparedClaim.version,key:"bo-submit",action:{type:"SUBMIT"}};
+  await assert.rejects(bo.act(submitClaim,"CI reviewer",{automated:true}),/EXPLICIT_OPERATOR_REQUIRED/);
+  await ledger._tx(async db=>db.query("UPDATE vd_ops.programme_policy SET config=jsonb_set(config,'{bo_claim_policy,enabled}','false'::jsonb) WHERE workspace_id=$1",[ledger.workspace]));
+  await assert.rejects(bo.act(submitClaim,"CI reviewer"),/BO_CLAIM_POLICY_NOT_REGISTERED/);
+  await ledger._tx(async db=>db.query("UPDATE vd_ops.programme_policy SET config=jsonb_set(config,'{bo_claim_policy,enabled}','true'::jsonb) WHERE workspace_id=$1",[ledger.workspace]));
+  const claimRuns=await Promise.all([bo.act(submitClaim,"CI reviewer"),bo.act({...submitClaim,key:"bo-repeat"},"CI reviewer")]);
+  for(const r of claimRuns){assert.equal(r.operational.boClaim.verification.status,"VERIFIED_CLAIM",JSON.stringify(r.operational.boClaim));assert.equal(r.operational.boClaim.verification.observed.amountMinor,1000);assert.equal(r.operational.boClaim.verification.canPost,false);assert.equal(r.stage,1);}
+  const claimId=claimRuns[0].operational.boClaim.receipt.claimId;
+  const boRestart=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:ledger.workspace}),{env:boEnv});
+  const persisted=await boRestart.get(current.id);assert.equal(persisted.operational.boClaim.receipt.claimId,claimId);assert.equal(persisted.operational.boClaim.verification.verified,true);
+  const admissionAdapter=require("../core/bo-claim-admission");
+  const loaded=await admissionAdapter.loadClaim(pool,{workspace:ledger.workspace,claimId,reportingRequired:true});
+  assert.equal(loaded.claim.origin,"BACK_OFFICE");assert.equal(loaded.amountMinor,1000);assert.equal(loaded.quantity,1);
+  const wait=await admissionAdapter.loadPayments(pool,{workspace:ledger.workspace,claim:loaded});assert.equal(wait.status,"WAIT_PAYMENT_EVIDENCE");assert.equal(wait.observedPaidMinor,null);assert.equal(wait.canDispute,false);
+  await assert.rejects(ledger._tx(db=>admissionAdapter.prepareConnected(db,{workspace:ledger.workspace,caseId:current.id,actionId:current.operational.execution.actionId,mode:"ISOLATED_TEST",receipt:current.operational.commercialActivity.receipt})),/BO_DUPLICATE_CLAIM_ENTITLEMENT/);
+  const actual=(await pool.query("SELECT (SELECT count(*)::int FROM vd_ops.bo_claim WHERE workspace_id=$1) claims,(SELECT count(*)::int FROM vd_ops.bo_claim_line WHERE workspace_id=$1) lines,(SELECT count(*)::int FROM vd_ops.bo_credit_note WHERE workspace_id=$1) credits,(SELECT count(*)::int FROM vd_ops.bo_allocation WHERE workspace_id=$1) allocations",[ledger.workspace])).rows[0];
+  assert.deepEqual(actual,{claims:1,lines:1,credits:0,allocations:0});
+  console.log("PASS independent BO claim admission, missing policy hold, reviewed submit, idempotent verified claim and wait for payment");
+
   const other=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_partial"});await seed(other);const failure=makeService(other,{partial:true}),mail=await deliver(other,"mail-partial");
   const c=await failure.intakeOperational({caseId:mail.caseId,messageId:mail.messageId},"CI processor");
   const failed=await failure.act({caseId:c.id,expectedVersion:c.version,key:"partial-ci",action:{type:"SUBMIT"}},"CI processor");
