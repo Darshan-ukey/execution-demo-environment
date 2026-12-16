@@ -41,3 +41,71 @@ for(const [name,mutate] of [
 
 test("blocks inconsistent existing order lines",()=>{const {ctx,input}=sample();ctx.order_lines[0].quantity=1;assert.equal(validateCommercial(ctx,input).ready,false);});
 test("blocks missing operational request line",()=>{const {ctx,input}=sample();ctx.request_lines=[];assert.equal(validateCommercial(ctx,input).ready,false);});
+
+const {localDate}=require("../core/fo-operational-clock");
+const outcome=(c,id)=>validateCommercial(c.ctx,c.input).checks.find(x=>x.id===id)?.result;
+test("document identity and latest approval are independently verified",()=>{
+ const c=sample();c.ctx.latest_approval_revision=2;
+ assert.equal(outcome(c,"LATEST_APPROVAL_REVISION"),"FAIL");
+ c.ctx.latest_approval_revision=1;
+ c.input.document.request_id="WRONG";c.input.document.vendor_id="OTHER";c.input.document.country_code="XX";
+ for(const id of ["DOCUMENT_REQUEST_REF","DOCUMENT_VENDOR","DOCUMENT_COUNTRY"])assert.equal(outcome(c,id),"FAIL");
+});
+test("ambiguous effective product mapping holds even if selected mapping itself matches",()=>{
+ const c=sample();c.ctx.authorization_lines[0].effective_mapping_count=2;
+ assert.equal(outcome(c,"MAPPING_UNIQUE:L1"),"FAIL");assert.equal(validateCommercial(c.ctx,c.input).ready,false);
+});
+test("null amount cannot be treated as a valid zero",()=>{
+ const c=sample();c.ctx.authorization_lines[0].funding_minor=null;c.input.email.lines[0].funding_minor=0;c.input.document.lines[0].funding_minor=0;
+ assert.equal(outcome(c,"FUNDING:L1"),"FAIL");
+});
+test("blank-only route does not accept a conflicting source end-user number",()=>{
+ const c=sample();c.input.document.end_user_number="EU-OTHER";assert.equal(outcome(c,"EU_SOURCE_BLANK"),"FAIL");
+});
+function amendment(){
+ const c=sample(),{ctx,input}=c;ctx.policy.route="AMEND_CREATE_ACOP";ctx.policy.entry_queue="BID";ctx.request.queue="BID";
+ Object.assign(ctx.policy.config,{eu_rule:"MANDATORY",check_eu_name:true,pricing_source:"Configured amount",cop_config:{type:"TEST",scope:"FULL",combinability:"STANDARD",priority:false,final_load_required:true}});
+ ctx.request.end_user_id="EU";ctx.request_revision.eu_number="EU";ctx.request_revision.end_user_name="Example End Customer";ctx.end_user={name:"Example End Customer",active:true};ctx.authorization.end_user_id="EU";
+ ctx.authorization_lines[0].source_values_minor={"Configured amount":1000,"Other amount":2000};
+ for(const s of [input.email,input.document]){s.end_user_number="EU";s.end_user_name="Example End Customer";s.lines[0].source_values_minor={"Configured amount":1000,"Other amount":2000};}
+ return c;
+}
+test("mandatory end user in both sources and independent current request",()=>{
+ const c=amendment();assert.equal(validateCommercial(c.ctx,c.input).ready,true);
+ delete c.input.document.end_user_number;assert.equal(outcome(c,"EU_DOCUMENT_NUMBER"),"FAIL");
+ c.input.document.end_user_number="EU";c.input.email.end_user_number="OTHER";assert.equal(outcome(c,"EU_EMAIL_NUMBER"),"FAIL");
+ c.input.email.end_user_number="EU";c.ctx.authorization.end_user_id="OTHER";assert.equal(outcome(c,"EU_REQUIRED"),"FAIL");
+});
+test("amendment pricing must select explicitly configured source column",()=>{
+ const c=amendment();delete c.ctx.policy.config.pricing_source;assert.equal(outcome(c,"PRICING_SOURCE_CONFIG"),"FAIL");
+ c.ctx.policy.config.pricing_source="Other amount";assert.equal(outcome(c,"FUNDING:L1"),"FAIL");
+});
+test("preload source must reference the existing pending promotion and mandatory customer",()=>{
+ const c=amendment(),{ctx,input}=c;ctx.policy.route="APPROVE_UPLOAD";ctx.policy.entry_queue="PRELOAD";ctx.request.queue="PRELOAD";
+ delete ctx.policy.config.pricing_source;Object.assign(ctx.policy.config,{warning_percent:50,background_line_limit:100});
+ ctx.commercial_revision.auto_bid=true;ctx.promotions=[{promotion_id:"PROMO",state:"EXISTING_NOT_FINAL_LOADED",lines:ctx.authorization_lines}];ctx.request_lines=ctx.authorization_lines;
+ input.email.promotion_id="PROMO";input.document.promotion_id="PROMO";
+ assert.equal(validateCommercial(ctx,input).ready,true);
+ input.email.promotion_id="WRONG";assert.equal(outcome(c,"PROMOTION_REF"),"FAIL");
+ input.email.promotion_id="PROMO";ctx.promotions[0].state="LOADED";assert.equal(outcome(c,"PROMOTION_REF"),"FAIL");
+});
+test("expiry policy requires explicit configuration and uses calendar dates",()=>{
+ const c=sample();Object.assign(c.ctx.policy.config,{expiry_required:true,expiry_days:2,weekend_forward:true});
+ c.ctx.asOf="2026-12-16";assert.equal(validateCommercial(c.ctx,c.input).patch.end_date,"2026-12-18");
+ c.ctx.asOf="2026-12-18";assert.equal(validateCommercial(c.ctx,c.input).patch.end_date,"2026-12-21");
+ delete c.ctx.policy.config.expiry_days;assert.equal(outcome(c,"EXPIRY_RULE"),"REVIEW");
+});
+test("local calendar rollover is not UTC rollover",()=>{
+ assert.equal(localDate("2026-12-18T23:30:00Z","Europe/Paris"),"2026-12-19");
+ assert.equal(localDate("2026-12-18T23:30:00Z","Europe/London"),"2026-12-18");
+ assert.throws(()=>localDate("not-a-date","Europe/Paris"),/CLOCK_INVALID/);
+});
+test("TAT 59/60/61 minute boundary is explicit; lateness does not waive failed checks",()=>{
+ const c=sample();c.ctx.policy.config.tat_minutes=60;c.ctx.request.received_at="2026-12-18T09:00:00Z";
+ for(const [minute,expected] of [[59,"WITHIN_TAT"],[60,"WITHIN_TAT"],[61,"LATE"]]){
+  c.input.processingAt=new Date(Date.parse(c.ctx.request.received_at)+minute*60000).toISOString();
+  const v=validateCommercial(c.ctx,c.input);assert.equal(v.control.tat.status,expected);assert.equal(v.ready,true);
+ }
+ c.input.email.reseller_id="WRONG";assert.equal(validateCommercial(c.ctx,c.input).ready,false);
+ c.input.processingAt="invalid";assert.equal(outcome(c,"TAT_CLOCK"),"FAIL");
+});
