@@ -36,3 +36,6 @@ BO-00/01 then BO-02 scenario/field contracts; additive neutral BO-03A may procee
 
 ## Outstanding FO closure boundary — 16 December
 [FO outstanding engineering receipt](../front-office/FO-OUTSTANDING-ENGINEERING-CHECKPOINT.md). BO schema/seed fresh disposable PostgreSQL tests and non-destructive clone PASS in exact candidate ad86a5a1 (run 49777905511, 562/562 native, both browser suites). No BO runtime edit or progression of BO-02; remain at candidate scenario/field contract stage. FO residual acceptance and seven external holds retained. No new team simulator or production work.
+
+## FO convergence — 16 December
+[FO remaining acceptance receipt](../front-office/FO-REMAINING-ACCEPTANCE-CHECKPOINT.md). Exact candidate 1716d3dc, CI 49790628724: 564/564 native, both Chromium suites and parity PASS, 84/84 typed source-derived variants plus isolated lookup/transaction/recovery tests. Bounded independent FO work ready for convergence; all live and cross-workbench acceptance gates remain open. **Resume BO-02** candidate fixture/field contracts, then BO-03B/C/04; no additional team simulator, no normal demo activation. Existing BO runtime hold retained. No BO work-package implementation status changed by this checkpoint.
