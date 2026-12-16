@@ -1,0 +1,43 @@
+"use strict";
+// Preparation bridge for the existing LifecycleStore, not a second case runtime.
+// No transaction writes, outbound communication, policy activation or case advancement.
+const {loadIndexedEvidence}=require("./fo-source-evidence");
+const {extractOne,toFacts}=require("./fo-typed-extraction");
+const {resolve}=require("./fo-agent-contracts");
+const {loadContext}=require("./fo-operational-reference");
+const {validateCommercial}=require("./fo-operational-validation");
+const {permitMode}=require("./fo-operational-actions");
+async function prepareIndexedMessage(db,args,deps={}){
+ const env=deps.env||process.env,trace=[],started=()=>new Date().toISOString();
+ const record=(task,status,details,config)=>trace.push({task,status,at:started(),configRevision:config?.revision??null,promptVersion:config?.promptVersion??null,details});
+ let active="fo_completeness",version;
+ const hold=(code,details={})=>({status:"HELD",code,trace,...details});
+ try{
+  const config=await (deps.readConfig||require("../../api/model-admin").readPg)(env);
+  version=resolve(config,active);
+  const evidence=await (deps.loadEvidence||loadIndexedEvidence)(db,args,{env,...deps.evidenceDeps});
+  record(active,"PASS",{messageId:evidence.messageId,emailHash:evidence.email.sha256,documentId:evidence.document.id,documentHash:evidence.document.sha256},version);
+  active="fo_extraction";version=resolve(config,active);
+  const extract=deps.extract||extractOne;
+  const email=await extract(evidence.email,config,{env,...deps.modelDeps});
+  const document=await extract(evidence.document,config,{env,...deps.modelDeps});
+  record(active,email.ready&&document.ready?"PASS":"REVIEW",{emailReceipts:email.receipts,documentReceipts:document.receipts,emailIssues:email.issues,documentIssues:document.issues},version);
+  if(!email.ready||!document.ready)return hold("FO_EXTRACTION_REVIEW_REQUIRED",{email,document});
+  active="fo_classification";version=resolve(config,active);
+  const f=Object.fromEntries(Object.entries(email.fields).map(([k,v])=>[k,v.value]));
+  // Only request/approval references extracted from the actual source enter the lookup.
+  const context=await (deps.loadContext||loadContext)(db,{workspace:args.workspace,requestRef:f.request_id,approvalRef:f.approval_ref,approvalRevision:f.approval_revision,asOf:args.asOf});
+  const emailFacts=toFacts(email,context),documentFacts=toFacts(document,context);
+  permitMode(context.policy.config,args.mode);
+  record(active,"PASS",{vendor:context.vendor.vendor_id,country:context.country.country_code,programme:context.programme.programme_id,route:context.policy.route,requestRevision:context.request.current_revision,commercialRevision:context.commercial.current_revision,policyRevision:context.policy.revision},version);
+  active="fo_validation";version=resolve(config,active);
+  const input={email:emailFacts,document:documentFacts,authorizedSender:evidence.authorizedSender,documentContentRead:evidence.documentContentRead,warningAcknowledged:false};
+  const validation=validateCommercial(context,input);
+  record(active,validation.ready?"PASS":"REVIEW",{checks:validation.checks,control:validation.control},version);
+  return {status:validation.ready?"READY_FOR_EXISTING_EXECUTION_GATE":"HELD",code:validation.ready?null:"FO_COMMERCIAL_REVIEW_REQUIRED",trace,email,document,input,validation,reference:{requestRef:f.request_id,approvalRef:f.approval_ref,approvalRevision:f.approval_revision,expectedRequestRevision:context.request.current_revision,expectedCommercialRevision:context.commercial.current_revision},configRevision:config.revision};
+ }catch(e){
+  const code=/^[A-Z0-9_]{1,100}$/.test(e.message||"")?e.message:"FO_PREPARATION_ERROR";
+  record(active,"FAILED",{code,attempts:e.attempts||[]},version);return hold(code);
+ }
+}
+module.exports={prepareIndexedMessage};
