@@ -1,4 +1,4 @@
-name: Connected BO settlement corrected regression
+name: BO direct entry and complete settlement regression
 on:
   push:
     branches: [front-office-governed-build]
