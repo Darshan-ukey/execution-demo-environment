@@ -39,3 +39,4 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           node vendor-debit/scripts/g-series-browser.cjs
+          node vendor-debit/scripts/fo-operational-browser.cjs
