@@ -18,3 +18,19 @@ test("typed model gateway records failed primary then configured fallback",async
 test("control persona cannot issue a model-authorized action",async()=>{const c={revision:8,agents:a.defaults()};c.agents.fo_action.enabled=true;await assert.rejects(a.invokeTyped({task:"fo_action",config:c,system:"x",body:"x",validate:x=>x},{env:{AI_ENABLED:"true"}}),/CONTROL_TASK/);});
 
 test("numeric substring inside a larger amount cannot support quantity",()=>{const r=raw();r.lines[0].fields.quantity.value="2";assert.throws(()=>x.validateFragment(r,chunk),/NUMERIC_QUOTE_NOT_EXACT/);});
+
+test("failed extraction fragment is frozen with original version and failed attempt receipt",async()=>{
+ let error;try{await x.extractOne({id:"SRC",sha256:"a".repeat(64),pages:[{page:1,text:chunk.text}]},config,{env:{AI_ENABLED:"true"},gateway:async()=>{throw Error("TEST_PROVIDER_FAILURE");},recordRun:async()=>"FAILED-RUN"});}catch(e){error=e;}
+ assert.equal(error.message,"FO_MODEL_ATTEMPTS_FAILED");assert.equal(error.replayCandidates.length,1);const candidate=error.replayCandidates[0];
+ assert.equal(candidate.original.configRevision,7);assert.equal(candidate.original.status,"FAILED");assert.equal(candidate.original.attempts.length,2);assert.equal(candidate.chunk.text.trim(),chunk.text.trim());
+});
+test("replay uses exact frozen input with current prompt and separately labelled telemetry",async()=>{
+ const original=x.freezeFragment(chunk,config,{status:"FAILED",reason:"TEST_FAILURE"});const persisted=JSON.parse(JSON.stringify(original));
+ persisted.chunk=Object.fromEntries(Object.entries(persisted.chunk).reverse());
+ const revised=structuredClone(config);revised.revision=8;revised.agents.fo_extraction.promptVersion="fo-refined-test";const calls=[];
+ const result=await x.replayFragment(persisted,revised,{env:{AI_ENABLED:"true"},gateway:async q=>{assert.equal(q.body,chunk.text);return {raw:raw(),model:"injected"};},recordRun:async row=>{calls.push(row);return "REPLAY-RUN";}});
+ assert.equal(result.canAdvance,false);assert.equal(result.mode,"ISOLATED_REPLAY");assert.equal(result.configRevision,8);assert.equal(result.original.configRevision,7);assert.equal(calls[0].mode,"FO_REPLAY_AI_PROPOSAL");
+ assert.equal(result.output.lines[0].fields.funding.value,1250);
+ persisted.chunk.text+=" changed";
+ await assert.rejects(x.replayFragment(persisted,revised,{env:{AI_ENABLED:"true"}}),/FO_REPLAY_INPUT_CHANGED/);
+});
