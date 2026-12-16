@@ -832,8 +832,8 @@ function operationalActions(c,st){
   if([2,3].includes(st)&&!c.paused&&!c.pendingChange&&o.boMatch?.verification?.verified){
    if(o.boSettlement&&!o.boSettlement.verification)return '<div class="action-bar"><button class="primary" data-act="opsettlesubmit">Resume settlement verification</button></div>';
    if(o.boSettlement?.verification?.status==='VERIFIED_SIMULATED_AP')return '<div class="action-bar"><button class="primary" data-act="opclose">Review and close simulated case</button></div>';
-   if(o.boSettlement)return '<div class="notice blue">Verified dispute draft; independent vendor response required. No message sent.</div>';
-   if(['READY_FOR_SIMULATED_AP','READY_FOR_DISPUTE_REVIEW'].includes(o.boSettlementPlan?.status))return '<div class="action-bar"><button class="primary" data-act="opsettlesubmit">'+(st===3?'Approve simulated AP acknowledgement':'Approve dispute draft')+'</button><button data-act="opsettleprepare">Revalidate settlement</button></div>';
+   if(o.boSettlement)return '<div class="notice blue">'+esc(c.handoffReason||'Verified recovery draft; independent evidence required. No message sent.')+'</div>';
+   if(['READY_FOR_SIMULATED_AP','READY_FOR_DISPUTE_REVIEW','READY_FOR_RTV_INVOICE_REQUEST'].includes(o.boSettlementPlan?.status))return '<div class="action-bar"><button class="primary" data-act="opsettlesubmit">'+(st===3?'Approve simulated AP acknowledgement':o.boSettlementPlan.status==='READY_FOR_RTV_INVOICE_REQUEST'?'Approve RTV invoice request draft':'Approve dispute draft')+'</button><button data-act="opsettleprepare">Revalidate settlement</button></div>';
    return '<div class="action-bar"><button class="primary" data-act="opsettleprepare">Validate settlement eligibility</button></div>';
   }
   if(st===2&&!c.paused&&!c.pendingChange){
