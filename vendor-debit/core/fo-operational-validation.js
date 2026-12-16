@@ -10,6 +10,7 @@ function validateCommercial(ctx,input){
  const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
  const canon=l=>[l.line_id,l.vpn,Number(l.quantity),Number(l.base_minor),Number(l.funding_minor),l.currency||p.currency];
  const compareLines=(l,m)=>l.length===m.length&&new Set(l.map(x=>x.line_id)).size===l.length&&l.every(x=>{const y=m.find(z=>z.line_id===x.line_id);return y&&same(canon(x),canon(y))});
+ const storedLinesMatch=(stored,authorized)=>Array.isArray(stored)&&stored.length===authorized.length&&new Set(stored.map(l=>l.line_id)).size===stored.length&&stored.every(l=>{const a=authorized.find(x=>x.line_id===l.line_id);return a&&same([l.mapping_id,l.sku,Number(l.quantity),Number(l.base_minor),Number(l.funding_minor),l.currency],[a.mapping_id,a.sku,Number(a.quantity),Number(a.base_minor),Number(a.funding_minor),a.currency]);});
  add("POLICY_ACTIVE","approval","APPROVED_DEMO",policy.status,policy.status==="APPROVED_DEMO"&&p.active&&cfg.fictional_config===true,"Demo policy only; no production authority");
  add("SOURCE_EVIDENCE","approval",true,input.authorizedSender===true&&input.documentContentRead===true,input.authorizedSender===true&&input.documentContentRead===true,"Authorized indexed source and actual document content must be provided by trusted intake");
  for(const [field,expected] of Object.entries({approval_ref:a.approval_ref,approval_revision:a.revision,programme_id:p.programme_id,commercial_id:b.commercial_id,reseller_id:a.reseller_id,currency:a.currency,valid_from:a.valid_from,valid_to:a.valid_to})){
@@ -33,6 +34,18 @@ function validateCommercial(ctx,input){
  if(cfg.require_bundle_blank)eq("BUNDLE_BLANK","customer",null,rr.bundle_flag||null);else na("BUNDLE_BLANK","customer");
  if(cfg.require_kit_blank)eq("KIT_BLANK","customer",null,rr.kit_sku||null);else na("KIT_BLANK","customer");
  const authorized=ctx.authorization_lines;
+ if(policy.route==="SO_COP_SUBMIT"){
+  const order=ctx.sales_order;
+  add("ORDER_CONTEXT","products",r.order_id,order?.order_id,!!r.order_id&&!!order&&order.order_id===r.order_id&&order.commercial_id===r.commercial_id&&order.commercial_revision===r.commercial_revision&&order.reseller_id===r.reseller_id&&e.order_id===r.order_id,"Existing sales-order scope");
+  add("ORDER_LINES","products",authorized.length,ctx.order_lines?.length,storedLinesMatch(ctx.order_lines,authorized),"Existing order line scope and terms");
+  add("REQUEST_LINES","products",authorized.length,ctx.request_lines?.length,storedLinesMatch(ctx.request_lines,authorized),"Existing request matches approved lines");
+ }
+ if(policy.route==="APPROVE_UPLOAD"){
+  const promo=ctx.promotions?.[0];
+  add("PROMOTION_LINES","products",authorized.length,promo?.lines?.length,ctx.promotions?.length===1&&storedLinesMatch(promo.lines,authorized),"Existing promotion exact line match");
+  add("REQUEST_LINES","products",authorized.length,ctx.request_lines?.length,storedLinesMatch(ctx.request_lines,authorized),"Preload request matches approved lines");
+ }
+
  add("EMAIL_LINES","products",authorized.length,sourceLines.length,compareLines(sourceLines,authorized),"Exact line identity, VPN, qty, base, funding, currency");
  add("PDF_LINES","products",authorized.length,docLines.length,compareLines(docLines,authorized),"Exact document lines; no hash-only approval");
  for(const l of authorized){
