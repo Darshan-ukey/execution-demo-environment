@@ -14,7 +14,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 function applyAction(c,action,{actor,autoPolicy=false}={}){
  if(!text(actor)||!action||!text(action.type))throw Error('INVALID_LIFECYCLE_ACTION');
  const a=action.type;
- if(c.operational&&c.stage===0&&!['NOTE','TAKE_OVER','ACK_NOTICE'].includes(a))throw Error('FO_OPERATIONAL_ACTION_GATE_REQUIRED');
+ if(c.operational&&!['NOTE','TAKE_OVER','ACK_NOTICE'].includes(a))throw Error(c.stage===0?'FO_OPERATIONAL_ACTION_GATE_REQUIRED':'BO_OPERATIONAL_CLAIM_GATE_REQUIRED');
  if(a==='ACK_NOTICE'){mail.acknowledge(c,actor);return c;}
  if(c.stage===4)throw Error('LIFECYCLE_CASE_CLOSED');
  if(a==='ACCEPT_CHANGE'||a==='KEEP_CURRENT'){mail.resolveChange(c,a==='ACCEPT_CHANGE',actor);return c;}
