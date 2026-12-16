@@ -1,4 +1,4 @@
-name: Connected BO to Collection routing regression
+name: Connected BO settlement and closure regression
 on:
   push:
     branches: [front-office-governed-build]
