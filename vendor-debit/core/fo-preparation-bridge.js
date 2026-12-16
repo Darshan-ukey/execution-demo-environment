@@ -15,6 +15,7 @@ async function prepareIndexedMessage(db,args,deps={}){
  let active="fo_completeness",version,config;
  const hold=async(code,details={})=>{
   const result={status:"HELD",code,trace,configRevision:config?.revision??null,...details};
+  result.replayCandidates=[...(details.replayCandidates||[]),...(details.email?.replayCandidates||[]),...(details.document?.replayCandidates||[])];
   if(!config)return result;
   const draft=await draftClarification(result,config,{env,...deps.modelDeps});
   if(draft){result.clarification=draft;record("fo_communication",draft.execution?"DRAFTED":"REVIEW",{fields:draft.items,mode:draft.mode,execution:draft.execution,attempts:draft.attempts,code:draft.code,requiresHumanReview:draft.requiresHumanReview},{revision:config.revision,promptVersion:config.agents?.fo_communication?.promptVersion});}
@@ -52,7 +53,7 @@ async function prepareIndexedMessage(db,args,deps={}){
   return validation.ready?prepared:await hold(prepared.code,prepared);
  }catch(e){
   const code=/^[A-Z0-9_]{1,100}$/.test(e.message||"")?e.message:"FO_PREPARATION_ERROR";
-  record(active,"FAILED",{code,attempts:e.attempts||[]},version);return hold(code);
+  record(active,"FAILED",{code,attempts:e.attempts||[]},version);return hold(code,{replayCandidates:e.replayCandidates||[]});
  }
 }
 module.exports={prepareIndexedMessage};
