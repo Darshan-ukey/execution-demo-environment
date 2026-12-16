@@ -1,0 +1,55 @@
+name: FO baseline and focused integration gate
+on:
+  push:
+    branches: [front-office-governed-build]
+    paths: ['.github/workflows/fo-baseline-gate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: regression
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: regression
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 779ce6560229696cf5bcad295b77beea81b45301
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fresh frozen baseline dependencies
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save --package-lock=false @electric-sql/pglite playwright
+      - name: Frozen baseline build and native regression
+        run: |
+          npm run build
+          git diff --exit-code -- vendor-debit/demo/lifecycle-standalone.html
+          npm test
+        env:
+          VD_PGLITE_MODULE: '@electric-sql/pglite'
+          VD_CI_DATABASE_URL: postgresql://regression:disposable-ci-only@localhost:5432/regression
+      - name: Frozen baseline browser regression
+        run: |
+          npx playwright install --with-deps chromium
+          node vendor-debit/scripts/g-series-browser.cjs
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Candidate focused native FO tests
+        run: |
+          npm install --no-audit --no-fund
+          node --test vendor-debit/tests/fo-*.test.js
