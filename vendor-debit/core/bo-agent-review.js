@@ -43,7 +43,7 @@ async function run(candidate,config,deps={},replay=false){
 }
 async function testDraft({agent,draft,publishedRevision=0},env,deps={}){
  const input={contract:"BO_EVIDENCE_REVIEW_V1",task:agent,facts:[{id:"A",label:"Claim amount",value:1000,status:"VERIFIED"},{id:"B",label:"Payment report",value:"Missing",status:"WAIT"}]},id=fingerprint(input);
- const result=await run({id,inputHash:id,input,task:agent},{revision:publishedRevision||1,agents:{...defaults(true),[agent]:draft}},deps);
+ const result=await run({id,inputHash:id,input,task:agent},{revision:publishedRevision||1,agents:{...defaults(true),[agent]:draft}},{env,...deps});
  return {candidate:!publishedRevision,published:!!publishedRevision,runId:result.execution.runId,mode:result.execution.mode,proposal:{summary:"Typed BO evidence review",findings:result.output.findings.map(x=>x.label+": "+x.status),nextActions:[]},...result,mode:result.execution.mode};
 }
 module.exports={freeze,validate,run,testDraft};
