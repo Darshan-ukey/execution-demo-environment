@@ -25,3 +25,45 @@ test("missing PDF holds before model or lookup",async()=>{const c=sample();c.dep
 test("low-confidence extraction holds before lookup",async()=>{const c=sample();c.extracted.ready=false;c.extracted.issues=[{code:"LOW_CONFIDENCE"}];const r=await prepareIndexedMessage({},c.args,c.deps);assert.equal(r.code,"FO_EXTRACTION_REVIEW_REQUIRED");assert.equal(c.counts().lookups,0);});
 test("different approval attachment hash holds",async()=>{const c=sample();c.evidence.document.sha256="c".repeat(64);const r=await prepareIndexedMessage({},c.args,c.deps);assert.equal(r.code,"FO_APPROVAL_DOCUMENT_REFERENCE_MISMATCH");});
 test("test-only configuration cannot enter ordinary demo path",async()=>{const c=sample();const r=await prepareIndexedMessage({}, {...c.args,mode:"DEMO"},c.deps);assert.equal(r.code,"DEMO_RUNTIME_NOT_ACTIVATED");});
+
+const {confirmFact,verifyReviewedSource}=require("../core/fo-human-review");
+function grounded(extracted,id,sha256,lowField=null){
+ const x=structuredClone(extracted);x.sourceId=id;x.sha256=sha256;
+ const rows=[];let offset=0;
+ const add=(key,f)=>{
+  const quote=key+" "+f.value;
+  f.confidence=key===lowField?.toString()?0.6:0.99;
+  f.status=key===lowField?"REVIEW":"EXTRACTED";
+  f.evidence={sourceId:id,sha256,page:1,start:offset,end:offset+quote.length,quote};
+  rows.push(quote);offset+=quote.length+1;
+ };
+ for(const [k,v] of Object.entries(x.fields))add(k,v);
+ for(const l of x.lines)for(const [k,v] of Object.entries(l.fields))add(l.fields.line_id.value+":"+k,v);
+ x.issues=lowField?[{code:"LOW_CONFIDENCE",field:lowField}]:[];x.ready=!lowField;
+ return {extracted:x,source:{id,sha256,pages:[{page:1,text:rows.join("\n")}]}};
+}
+test("X03 field confirmation is limited to exact cited value and preserves other issues",()=>{
+ const c=sample(),x=grounded(c.extracted,"M","a".repeat(64),"reseller_id");
+ x.extracted.issues.push({code:"MISSING_SOURCE_FIELD",field:"valid_to"});
+ const r=confirmFact(x.extracted,"reseller_id","Reviewer","Compared unchanged value to email");
+ assert.equal(r.extracted.fields.reseller_id.status,"HUMAN_CONFIRMED");
+ assert.equal(r.extracted.fields.reseller_id.value,"R");assert.equal(r.extracted.fields.reseller_id.confidence,0.6);
+ assert.equal(r.extracted.ready,false);assert.equal(x.extracted.fields.reseller_id.status,"REVIEW");
+ assert.throws(()=>confirmFact(r.extracted,"valid_to","Reviewer","Attempt to waive missing value"),/NOT_LOW_CONFIDENCE/);
+ assert.throws(()=>verifyReviewedSource(r.extracted,{...x.source,sha256:"c".repeat(64)}),/SOURCE_CHANGED/);
+ assert.throws(()=>verifyReviewedSource(r.extracted,{...x.source,pages:[{page:1,text:"Different source text"}]}),/EVIDENCE_CHANGED/);
+});
+test("X03 source confirmation reuses exact reread evidence, no model rerun, commercial mismatches still hold",async()=>{
+ const c=sample(),e=grounded(c.extracted,"M","a".repeat(64),"reseller_id"),d=grounded(c.extracted,"PDF","b".repeat(64));
+ const r=confirmFact(e.extracted,"reseller_id","Reviewer","Compared unchanged value to email");
+ c.evidence.email=e.source;c.evidence.document=d.source;
+ c.deps.reviewedExtraction={email:r.extracted,document:d.extracted,configRevision:2,sourceKind:"email",review:r.review};
+ let out=await prepareIndexedMessage({},c.args,c.deps);
+ assert.equal(out.status,"READY_FOR_EXISTING_EXECUTION_GATE");assert.equal(c.counts().extractions,0);
+ assert(out.trace.some(t=>t.status==="HUMAN_CONFIRMED"));
+ c.context.authorization.reseller_id="OTHER";
+ out=await prepareIndexedMessage({},c.args,c.deps);
+ assert.equal(out.status,"HELD");assert.equal(out.validation.ready,false);assert.equal(c.counts().extractions,0);
+ c.deps.reviewedExtraction.configRevision=1;
+ out=await prepareIndexedMessage({},c.args,c.deps);assert.equal(out.code,"FO_REVIEW_CONFIG_CHANGED_REEXTRACT");
+});
