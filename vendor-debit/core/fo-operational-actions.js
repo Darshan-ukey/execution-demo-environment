@@ -25,6 +25,8 @@ async function prepare(db,a){
  argsValid(a);
  const context=await loadContext(db,{workspace:a.workspace,requestRef:a.requestRef,approvalRef:a.approvalRef,approvalRevision:a.approvalRevision,asOf:a.asOf});
  permitMode(context.policy.config,a.mode);
+ const docs=context.documents||[],latestRev=docs.reduce((n,d)=>Math.max(n,Number(d.revision)||0),0),latest=docs.filter(d=>Number(d.revision)===latestRev);
+ if(latest.length!==1||String(latest[0].sha256).trim()!==a.input.sourceEvidence?.documentSha256)throw Error('OPERATIONAL_APPROVAL_DOCUMENT_CHANGED');
  if(context.request.current_revision!==a.expectedRequestRevision||context.commercial.current_revision!==a.expectedCommercialRevision)throw Error("STALE_OPERATIONAL_REFERENCE");
  const validation=validateCommercial(context,a.input);
  return {context,validation};
