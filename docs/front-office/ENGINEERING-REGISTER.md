@@ -88,3 +88,26 @@ Owner direction: dummy database is an enabling dependency, not a standalone ente
 
 ## Integrated candidate checkpoint — 16 December
 [Integrated candidate evidence](FO-INTEGRATED-CANDIDATE-CHECKPOINT.md). FO-00V exact frozen baseline PASS, run 49764285099. Runtime candidate 730d8d879beacbab2dce614bf0eed16e4b213e68, run 49766876777: 533/533 native tests, source parity/build and existing Chromium PASS. Opt-in existing admin/intake/case/UI/submit/verification/history wired, no parallel application. Focused lifecycle integration uses injected dependencies; real SQL adapter evidence separately 9/9. No normal demo policy activation, live provider/mail run or deployment. FO-04/06 bounded gaps, FO-specific browser/real integrated database test, live isolated preview and all acceptance gates remain controlling.
+
+## External dependency hold and independent engineering continuation — 16 December
+Owner direction: retain externally dependent items OPEN for now; complete unaffected engineering before consolidating user activation/decision requests. No acceptance gate waived; no live provider or mailbox execution, normal demo policy activation or production promotion authorized by this checkpoint. Keep all existing work-package IDs/statuses and scope controls.
+
+### Independent engineering queue (not blocked by owner)
+- FO-03B/C/E: bounded repeatable synthetic reset/reseed, unseen inputs, independent sales evidence for selected handoffs, concurrency/negative/recovery tests; FO-03D/08 partial/pending/failure and actual integrated isolated DB verification.
+- FO-04: close remaining D01–40/T01–40 coverage and known rule/field omissions using restricted scenario pack; implement configurable alternatives, hold unsupported rules, no authoritative inference.
+- FO-06/09/10: communication and same-case clarification/resumption, human review and granular task receipts, isolated replay of failed subtask using frozen inputs, draft comparison and publish controls.
+- FO-07: dedicated FO browser/usability tests in existing workbench; FO-11 exact candidate regression, four routes/nine variants, negative/unseen cases, 15 FO/10 DB gate evidence as far as permitted offline/isolated; FO-12 prepare preview configuration and rollback plan without production promotion.
+- Do not use pending external dependencies as reason to stop these activities. Do not treat component tests as live runtime certification.
+
+### Explicit external dependency register (all OPEN / deferred until appropriate activation gate)
+| Dependency | Blocks | Closure condition / owner input |
+|---|---|---|
+| EXT-01 Demo assumption approval | FO-04 normal demo policy activation; FO-11 live scenario certification | Owner reviews restricted A01–A10 proposals (pack checksum in FO-02 receipt), confirms or corrects fictional-only interpretations; unresolved paths held. Operations answers U01–U10 desirable, not prerequisite to independent engineering. |
+| EXT-02 Authorized mailbox access | FO-06/11 live Gmail intake, actual attachment retrieval, same-case reply | Verify existing designated sender/receiving mailbox and consent; request reauthorization only if needed. Owner sends prepared test emails/PDFs and replies when asked during rehearsal, unless already authorized test mechanism exists. No credentials in chat/repo. |
+| EXT-03 AI provider availability/configuration | FO-05/06/10/11 actual model invocation and quality/replay | Verify existing configured server-side provider and model access first; owner assistance only if missing, expired or billing/quota restricted. Publish reviewed versioned demo agent configuration. |
+| EXT-04 Isolated hosted demo activation | FO-11 live integrated runtime, FO-12 preview | Validate isolated DB/workspace/preview and existing server-side configuration; owner authorization for any missing access or explicit demo-only activation. No client ERP access required. |
+| EXT-05 Outbound clarification authorization | FO-06/11 actual communication/resume | Explicit confirmation that scoped nonfinancial test clarifications may be sent to authorized demo requester; existing outbox, consent and delivery receipt retained. No real vendor recipients. |
+| EXT-06 Owner UAT and release approval | FO-11 owner acceptance; FO-12 production promotion | After engineering and internal certification, guided live rehearsal, review scenario outcomes/agent trace and accept exact candidate/rollback. Preview not equivalent to production approval. |
+| EXT-07 Real operational clarifications / production scope | Authoritative production rule claims only; not fictional demo engineering | Restricted U01–U10 and real ERP/migration/authorization interfaces remain open. No production integration or client policy certification in this increment. |
+
+Do not request information already supplied. Existing sender, receiver, fictional data direction and four-route/nine-variant scope are retained. Check configured access before requesting intervention; never solicit secret values in chat. Provide one consolidated activation/UAT request after independent engineering; if a genuine earlier blocker arises, continue unaffected work and record the blocker. Restricted rule values and source-specific mappings remain outside public repository.
