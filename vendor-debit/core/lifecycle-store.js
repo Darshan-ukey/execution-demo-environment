@@ -91,6 +91,31 @@ class LifecycleStore{
   const {lifecycleArchive,...intakeState}=old||{};const newState={tasks:[],lifecycle:ref,...(lifecycleArchive?{lifecycleArchive}:{}),...(old?{priorLifecycleIntake:intakeState}:{})};if(snap.rows.length)await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(newState)]);else await db.query('INSERT INTO vd_task_snapshots(workspace_id,case_id,state,version) VALUES($1,$2,$3::jsonb,0)',[this.workspace,caseId,JSON.stringify(newState)]);
   await this.ledger._event(db,caseId,'LIFECYCLE_CREATED',actor,caseId+':LIFECYCLE:CREATE',{fixtureId,simulation:true});return ref;
  });}
+ async replayOperational({caseId,expectedVersion,candidateId},actor){
+  if(!operationalCase.enabled(this.env)||!text(caseId)||!Number.isSafeInteger(expectedVersion)||!/^[a-f0-9]{64}$/.test(candidateId||""))throw Error("INVALID_FO_REPLAY_REQUEST");
+  const current=await this.get(caseId),o=current?.operational;
+  if(!o||current.version!==expectedVersion||current.stage!==0||o.execution)throw Error("STALE_OR_INELIGIBLE_FO_REPLAY");
+  const matches=(o.replayCandidates||[]).filter(x=>x.id===candidateId);
+  if(matches.length!==1)throw Error("FO_REPLAY_CANDIDATE_NOT_FOUND");
+  const readConfig=this.operationalConfig||require("../../api/model-admin").readPg;
+  const config=await readConfig(this.env);
+  let result;
+  try{result=await require("./fo-typed-extraction").replayFragment(matches[0],config,{env:this.env});}
+  catch(e){result={candidateId,inputHash:matches[0].inputHash,mode:"ISOLATED_REPLAY",canAdvance:false,configRevision:config.revision,promptVersion:config.agents?.fo_extraction?.promptVersion||null,error:/^[A-Z0-9_]{1,100}$/.test(e.message||"")?e.message:"FO_REPLAY_FAILED",attempts:e.attempts||[]};}
+  return this.ledger._tx(async db=>{
+   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["VD:LIFECYCLE:"+this.workspace+":"+caseId]);
+   const snap=await db.query("SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE",[this.workspace,caseId]);
+   const state=snap.rows[0]?.state,c=state?.lifecycle;
+   if(!c?.operational||c.version!==expectedVersion||c.operational.execution||c.stage!==0)throw Error("STALE_OR_INELIGIBLE_FO_REPLAY");
+   const receipt={...result,at:new Date().toISOString(),actor};
+   c.operational.replayResults=[...(c.operational.replayResults||[]),receipt].slice(-20);
+   c.version++;
+   model.event(c,"Isolated extraction replay",receipt.error||"Candidate prompt replay recorded; live case unchanged",actor,{execution:"FO_ISOLATED_REPLAY",operationalTask:{task:"fo_extraction",status:receipt.error?"REPLAY_FAILED":"REPLAY_COMPLETE",at:receipt.at,configRevision:receipt.configRevision,promptVersion:receipt.promptVersion,details:{candidateId,inputHash:receipt.inputHash,comparison:receipt.comparison,error:receipt.error,attempts:receipt.attempts,canAdvance:false}}});
+   await db.query("UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId,JSON.stringify(state)]);
+   await this.ledger._event(db,caseId,"LIFECYCLE_OPERATIONAL_REPLAY",actor,caseId+":FO:REPLAY:"+c.version,{candidateId,configRevision:config.revision,status:receipt.error?"FAILED":"COMPLETE",canAdvance:false});
+   return c;
+  });
+ }
  async actOperational({caseId,expectedVersion,key,action},actor,{automated=false}={}){
   if(!operationalCase.enabled(this.env))throw Error('LIFECYCLE_OPERATIONAL_INTAKE_DISABLED');
   const adapter=this.operationalAdapter||require('./fo-operational-actions'),roles=require('./fo-agent-contracts'),readConfig=this.operationalConfig||require('../../api/model-admin').readPg;
