@@ -31,7 +31,17 @@ test("BO additive migration and generic source seed coexist with original operat
   assert.deepEqual(copy.rows,funds);
   await assert.rejects(pool.query("SELECT vd_ops.clone_demo_reference($1,'bo-reset-ci')",[w]),/RESET_TARGET_ALREADY_EXISTS/);
   assert.equal((await q("SELECT count(*)::int n FROM vd_ops.bo_credit_note WHERE workspace_id=$1"))[0].n,3);
-  console.log("PASS BO migration, reference seed, source arithmetic, fund readback, orphan rejection and non-destructive clone");
+  const {LifecycleStore}=require("../core/lifecycle-store"),{PostgresCaseLedger}=require("../core/postgres-case-ledger");
+  const ledger=new PostgresCaseLedger(pool,{workspaceId:"bo-reset-ci"});
+  const env={VD_FO_OPERATIONAL_ENABLED:"true",VD_FO_OPERATIONAL_MODE:"ISOLATED_TEST",VD_LIFECYCLE_INTAKE_MODE:"PM_GTM_MAIL",VD_FO_REFERENCE_WORKSPACE:w};
+  await assert.rejects(new LifecycleStore(ledger,{env}).reset("CI supervisor"),/REFERENCE_RESET_NOT_CONFIGURED/);
+  const result=await new LifecycleStore(ledger,{env:{...env,VD_FO_REFERENCE_RESET_ENABLED:"true"}}).reset("CI supervisor");
+  assert.equal(result.mode,"OPERATIONAL_REFERENCE_PREPARED");assert.equal(result.requiresWorkspaceActivation,true);assert.equal(result.currentWorkspacePreserved,true);assert.equal(result.archived,0);
+  assert.equal(result.reference.source,w);assert.equal(result.reference.counts.bo_credit_note,3);assert.equal(result.reference.activation,false);
+  assert.equal(ledger.workspace,"bo-reset-ci");
+  const preserved=await pool.query("SELECT credit_id,allocated_minor,unallocated_minor FROM vd_ops.bo_fund_balance WHERE workspace_id=$1 ORDER BY credit_id",[ledger.workspace]);
+  assert.deepEqual(preserved.rows,funds);
+  console.log("PASS BO migration, source/fund readback and configured supervisor non-destructive reference preparation");
  }finally{
   if(pool)await pool.end();
   if(created)await admin.query("DROP DATABASE "+name);
