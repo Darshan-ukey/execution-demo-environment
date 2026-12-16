@@ -9,7 +9,7 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
  let pool;
  try{
   await admin.query("CREATE DATABASE "+name);url.pathname="/"+name;pool=new Pool({connectionString:url.toString()});
-  for(const f of ["001_unified_case_ledger.sql","003_gmail_attachment_intake.sql","fo03_operational_schema_v1.sql","fo03_operational_actions_v1.sql"])await pool.query(fs.readFileSync(path.join(__dirname,"../db",f),"utf8"));
+  for(const f of ["001_unified_case_ledger.sql","003_gmail_attachment_intake.sql","fo03_operational_schema_v1.sql","fo03_operational_actions_v1.sql","bo03_operational_extension_v1.sql"])await pool.query(fs.readFileSync(path.join(__dirname,"../db",f),"utf8"));
   const {PostgresCaseLedger}=require("../core/postgres-case-ledger"),{LifecycleStore}=require("../core/lifecycle-store");
   const {prepareIndexedMessage}=require("../core/fo-preparation-bridge"),adapter=require("../core/fo-operational-actions"),{defaults}=require("../core/fo-agent-contracts");
   const env={VD_FO_OPERATIONAL_ENABLED:"true",VD_FO_OPERATIONAL_MODE:"ISOLATED_TEST",VD_LIFECYCLE_INTAKE_MODE:"PM_GTM_MAIL",VD_LIFECYCLE_PM_GTM_SENDER:"requester@example.test"};
@@ -69,6 +69,30 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   const counts=await pool.query("SELECT (SELECT count(*)::int FROM vd_ops.operational_transaction WHERE workspace_id=$1) AS tx,(SELECT count(*)::int FROM vd_ops.verification_receipt WHERE workspace_id=$1 AND status='PASS') AS verified,(SELECT count(*)::int FROM vd_ops.eligible_sale WHERE workspace_id=$1) AS sales",[ledger.workspace]);
   assert.deepEqual(counts.rows[0],{tx:1,verified:1,sales:0});
   const verify=await pool.query("SELECT state,current_revision FROM vd_ops.operational_request WHERE workspace_id=$1 AND request_id='RQ'",[ledger.workspace]);assert.deepEqual(verify.rows[0],{state:"VERIFIED_LOADED",current_revision:2});
+  // Independent registered fictional recipe; FO output alone never generates sales.
+  const activityService=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:ledger.workspace}),{env:{...env,VD_BO_COMMERCIAL_ACTIVITY_ENABLED:"true"}});
+  const activityRequest={caseId:done.id,expectedVersion:done.version,key:"activity-ci",action:{type:"SIMULATE_COMMERCIAL_ACTIVITY"}};
+  await assert.rejects(restarted.act(activityRequest,"CI operator"),/COMMERCIAL_ACTIVITY_DISABLED/);
+  await assert.rejects(activityService.act(activityRequest,"CI operator",{automated:true}),/EXPLICIT_OPERATOR_REQUIRED/);
+  await assert.rejects(activityService.act({...activityRequest,action:{type:"SIMULATE_COMMERCIAL_ACTIVITY",quantity:100}},"CI operator"),/EXPLICIT_OPERATOR_REQUIRED/);
+  await assert.rejects(activityService.act(activityRequest,"CI operator"),/ACTIVITY_RECIPE_NOT_REGISTERED/);
+  const recipe={id:"GENERIC-SALES-1",revision:1,enabled:true,kind:"SALE",claimOrigin:"BACK_OFFICE",reportingRequired:true,requestRef:"RQ",programmeId:"P",entityId:"E",resellerId:"R",endUserId:null,currency:"GBP",date:"2026-12-18",lines:[{lineId:"L1",vpn:"VPN",quantity:2,returnQuantity:1,returnDate:"2026-12-19",reported:true,ediRef:"EDI-CI"}]};
+  await ledger._tx(async db=>{
+   await db.query("INSERT INTO vd_ops.business_entity(workspace_id,entity_id,country_code,branch_code,label) VALUES($1,'E','GB','001','Generic fictional entity')",[ledger.workspace]);
+   await db.query("UPDATE vd_ops.programme_policy SET config=config||$2::jsonb WHERE workspace_id=$1",[ledger.workspace,JSON.stringify({commercial_activity_recipes:{RQ:{...recipe,lines:[{...recipe.lines[0],quantity:3}]}}})]);
+  });
+  await assert.rejects(activityService.act(activityRequest,"CI operator"),/ACTIVITY_LINE_CAP_EXCEEDED/);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.eligible_sale WHERE workspace_id=$1",[ledger.workspace])).rows[0].n,0);
+  await ledger._tx(async db=>db.query("UPDATE vd_ops.programme_policy SET config=config||$2::jsonb WHERE workspace_id=$1",[ledger.workspace,JSON.stringify({commercial_activity_recipes:{RQ:recipe}})]));
+  const outcomes=await Promise.all([activityService.act(activityRequest,"CI operator"),activityService.act({...activityRequest,key:"repeat-click"},"CI operator")]);
+  for(const out of outcomes){assert.equal(out.stage,1);assert.equal(out.operational.commercialActivity.verification.status,"EVIDENCE_READY_FOR_BO");assert.equal(out.operational.commercialActivity.verification.observed.netQuantity,1);assert.equal(out.operational.commercialActivity.verification.observed.fundingMinor,1000);assert.equal(out.operational.commercialActivity.verification.canPrepareClaim,false);}
+  const post=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:ledger.workspace}),{env:{...env,VD_BO_COMMERCIAL_ACTIVITY_ENABLED:"true"}}),current=await post.get(done.id);
+  assert.equal(current.operational.commercialActivity.receipt.id,outcomes[0].operational.commercialActivity.receipt.id);
+  assert.equal(current.operational.commercialActivity.verification.verified,true);
+  const business=(await pool.query("SELECT (SELECT count(*)::int FROM vd_ops.eligible_sale WHERE workspace_id=$1) sales,(SELECT count(*)::int FROM vd_ops.business_event WHERE workspace_id=$1) events,(SELECT count(*)::int FROM vd_ops.bo_claim WHERE workspace_id=$1) claims,(SELECT count(*)::int FROM vd_ops.bo_credit_note WHERE workspace_id=$1) credits,(SELECT consumed_quantity::int FROM vd_ops.commercial_revision WHERE workspace_id=$1 AND commercial_id='B' AND revision=1) consumed",[ledger.workspace])).rows[0];
+  assert.deepEqual(business,{sales:1,events:3,claims:0,credits:0,consumed:2});
+  await assert.rejects(post.act({caseId:current.id,expectedVersion:current.version,key:"premature-bo",action:{type:"SUBMIT"}},"CI operator"),/LIFECYCLE_ACTION_BLOCKED|Independent eligible sales|claim/i);
+  console.log("PASS connected commercial activity, exact entitlement, concurrent repeat, restart and no premature claim");
   const other=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_partial"});await seed(other);const failure=makeService(other,{partial:true}),mail=await deliver(other,"mail-partial");
   const c=await failure.intakeOperational({caseId:mail.caseId,messageId:mail.messageId},"CI processor");
   const failed=await failure.act({caseId:c.id,expectedVersion:c.version,key:"partial-ci",action:{type:"SUBMIT"}},"CI processor");
