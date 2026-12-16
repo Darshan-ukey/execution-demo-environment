@@ -32,7 +32,7 @@ class LifecycleOrchestrator{
  async next({caseId,expectedVersion,retry=false,allowAutoAdvance=true,automated=false,autoStageZeroOnly=false},actor){
  if(this.env.AI_ENABLED!=='true')throw Error('LIFECYCLE_AI_DISABLED');
  const opCase=await this.service.get(caseId);
- if(opCase?.operational){if(opCase.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');return opCase;}
+ if(opCase?.operational){if(opCase.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');if(opCase.stage>=1&&opCase.stage<=3&&!automated&&this.env.VD_BO_AGENT_REVIEW_ENABLED==='true')return this.service.reviewBoAgent({caseId,expectedVersion},actor);return opCase;}
  const claimed=await this.update(caseId,async(c,db)=>{
  if(c.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
  if(c.paused||c.control==='HUMAN')throw Error('LIFECYCLE_AGENT_HUMAN_CONTROL');
