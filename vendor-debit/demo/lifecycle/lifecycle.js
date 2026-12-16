@@ -141,10 +141,21 @@ function operationalPanel(c,st){
  const ids=[...new Set([...ref.keys(),...em.keys(),...pdf.keys()])].filter(Boolean);
  const sourceLine=l=>l?['vpn','quantity','base','funding'].map(k=>'<div><small>'+esc(k)+'</small> '+esc(fmt(l.fields?.[k]?.value))+'</div>').join('')+'<details><summary>Product source row</summary>'+esc(l.fields?.line_id?.evidence?.quote||'No source quote recorded')+'</details>':'Not extracted';
  const lines=ids.map(id=>{const l=ref.get(id);return '<tr><td>'+esc(id)+'</td><td>'+esc(l?.vpn||'—')+'</td><td>'+esc(l?.sku||'—')+'</td><td>'+esc(l?.quantity??'—')+'</td><td>'+esc(l?.currency||'')+' '+esc(l?.base??'—')+'</td><td>'+esc(l?.rate??'—')+'</td><td>'+sourceLine(em.get(id))+'</td><td>'+sourceLine(pdf.get(id))+'</td></tr>';}).join('');
+ const reviewItems=[];
+ for(const kind of ['email','document']){
+  const ex=o[kind];for(const issue of ex?.issues||[]){
+   if(issue.code!=='LOW_CONFIDENCE')continue;
+   const matches=[];if(Object.hasOwn(ex.fields||{},issue.field))matches.push(ex.fields[issue.field]);
+   for(const l of ex.lines||[])for(const [k,f] of [...Object.entries(l.fields||{}),...Object.entries(l.sourceValues||{})])if(l.fields?.line_id?.value+':'+k===issue.field)matches.push(f);
+   if(matches.length===1)reviewItems.push({kind,field:issue.field,fact:matches[0]});
+  }
+ }
+ const reviewPanel=remote&&c.stage===0&&o.status==='HELD'&&reviewItems.length?'<div class="calc"><h3>Review only uncertain source values</h3><p>Confirm the unchanged value against the cited source. Missing information or conflicting commercial evidence cannot be waived.</p>'+reviewItems.map(r=>'<div class="notice amber"><strong>'+esc(r.kind+' · '+r.field)+'</strong><p>'+esc(fmt(r.fact.value))+' · '+esc(Math.round(r.fact.confidence*100))+'%</p><p>'+esc(r.fact.evidence?.quote||'No evidence')+'</p><button data-act="opconfirm" data-review-source="'+esc(r.kind)+'" data-review-field="'+esc(r.field)+'">Confirm cited value</button></div>').join('')+'</div>':'';
  const tat=v?.control?.tat,q=c.pendingClarification;
  return '<div class="notice '+(bad.length||!v?'amber':'blue')+'"><strong>'+esc(o.status)+'</strong><p>'+esc(o.code||v?.route||'Source preparation required')+'</p><small>Registered operational route; fictional target database. No live ERP.</small></div>'+
  (tat?'<div class="notice '+(tat.status==='LATE'?'amber':'blue')+'"><strong>TAT '+esc(tat.status)+'</strong><p>'+esc(tat.elapsedMinutes??'Unknown')+' / '+esc(tat.limitMinutes)+' minutes at '+esc(tat.assessedAt||'Unknown')+'</p><small>Operational advisory; commercial checks remain mandatory.</small></div>':'')+
  (q?'<div class="notice amber"><strong>Clarification '+esc(q.status)+'</strong><p>'+esc(q.body)+'</p><small>'+esc(q.requiresHumanReview?'Human review required before automatic delivery.':'Agent draft; delivery not claimed without provider receipt.')+'</small></div>':'')+
+ reviewPanel+
  '<div class="calc"><div class="eyebrow">Commercial control totals</div><p>'+esc(v?.control?.lineCount??0)+' lines · '+esc(v?.control?.quantity??0)+' units · '+esc(v?.control?.currency||'')+' '+esc((v?.control?.fundingMinor??0)/100)+'</p><p>Permitted actions: '+esc(v?.actions?.join(' → ')||'None')+'</p></div>'+
  '<div class="calc"><h3>Extracted source fields</h3><div class="table-scroll"><table><thead><tr><th>Field</th><th>Email / confidence</th><th>PDF / evidence</th></tr></thead><tbody>'+facts+'</tbody></table></div></div>'+
  '<div class="calc"><h3>Commercial product lines</h3><div class="table-scroll"><table><thead><tr><th>Line</th><th>VPN</th><th>SKU</th><th>Qty</th><th>Base</th><th>Funding / unit</th><th>Email values (minor units for money)</th><th>PDF values (minor units for money)</th></tr></thead><tbody>'+lines+'</tbody></table></div></div>'+
