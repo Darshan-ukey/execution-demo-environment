@@ -55,10 +55,11 @@ function validateSales({rows,related,owners},{programmeId,entityId,currency,repo
  }
  return {lines,quantity:sum(lines.map(l=>l.quantity)),amountMinor:sum(lines.map(l=>l.amountMinor)),currency};
 }
-async function loadClaim(db,{workspace:w,claimId,reportingRequired}){
+async function loadClaim(db,{workspace:w,claimId,reportingRequired,routePolicy=null}){
  need(validId(w)&&validId(claimId)&&typeof reportingRequired==="boolean","BO_CLAIM_SCOPE_INVALID");
  const h=one(await db.query("SELECT to_jsonb(c) claim,to_jsonb(p) programme,to_jsonb(en) entity,to_jsonb(ev) evidence FROM vd_ops.bo_claim c JOIN vd_ops.programme p USING(workspace_id,programme_id) JOIN vd_ops.business_entity en USING(workspace_id,entity_id) JOIN vd_ops.bo_evidence ev ON (ev.workspace_id,ev.evidence_id)=(c.workspace_id,c.source_evidence_id) JOIN vd_ops.workspace w ON w.workspace_id=c.workspace_id AND w.synthetic_only WHERE c.workspace_id=$1 AND c.claim_id=$2",[w,claimId]),"BO_CLAIM_NOT_FOUND");
  const c=h.claim;
+ if(c.claim_type!=='DEBIT')return require('./bo-special-claims').load(db,{workspace:w,claimId,routePolicy});
  need(c.claim_type==="DEBIT"&&c.state==="OPEN"&&h.evidence.kind==="CLAIM_EXPORT"&&h.programme.currency===c.currency&&h.entity.country_code===h.programme.country_code,"BO_CLAIM_NOT_ELIGIBLE_FOR_SALE_ROUTE");
  const lines=(await db.query("SELECT l.*,ev.kind evidence_kind FROM vd_ops.bo_claim_line l JOIN vd_ops.bo_evidence ev ON (ev.workspace_id,ev.evidence_id)=(l.workspace_id,l.source_evidence_id) WHERE l.workspace_id=$1 AND l.claim_id=$2 ORDER BY l.line_id",[w,claimId])).rows;
  need(lines.length>0&&lines.length<=200&&lines.every(l=>validId(l.event_id))&&new Set(lines.map(l=>l.event_id)).size===lines.length,"BO_CLAIM_LINE_IDENTITY_INVALID");
@@ -70,7 +71,21 @@ async function loadClaim(db,{workspace:w,claimId,reportingRequired}){
  });
  return {claim:c,vendorId:h.programme.vendor_id,evidence:h.evidence,lines:checked,quantity:sales.quantity,amountMinor:sales.amountMinor,currency:c.currency};
 }
+function reconcileCountryAmount(claim,paymentRows){
+ const c=claim.claim,issues=[],matches=[],l=claim.lines[0];
+ const scoped=paymentRows.filter(x=>x.report.vendor_id===claim.vendorId&&x.report.entity_id===c.entity_id);
+ for(const x of scoped){
+  const {payment:p,report:r,credit:k,reportEvidence:re,creditEvidence:ce}=x;
+  if(r.status!=="COMPLETE"||re?.kind!=="PAYMENT_REPORT"||k?.state!=="RECEIVED"||ce?.kind!=="CREDIT_NOTE"){issues.push("BO_PAYMENT_EVIDENCE_PENDING");continue;}
+  if(p.vendor_reference!==c.vendor_reference||k.vendor_reference!==c.vendor_reference||k.vendor_id!==claim.vendorId||k.entity_id!==c.entity_id||p.currency!==c.currency||k.currency!==c.currency||p.invoice_number!==l.invoice||p.vpn!==l.vpn||p.paid_quantity!==null||p.is_return||!integer(p.paid_minor)||Number(p.paid_minor)!==claim.amountMinor||Number(k.amount_minor)!==claim.amountMinor){issues.push("BO_COUNTRY_EXACT_AMOUNT_MISMATCH");continue;}
+  matches.push({claimLineId:l.claimLineId,reportId:p.report_id,paymentLineId:p.line_id,creditId:k.credit_id,quantity:null,amountMinor:amount(p.paid_minor),creditMinor:amount(k.amount_minor)});
+ }
+ if(matches.length>1)issues.push("BO_COUNTRY_MULTIPLE_PAYMENT_REVIEW");
+ const ok=matches.length===1&&!issues.length,paid=ok?matches[0].amountMinor:null;
+ return {status:issues.length?"REVIEW":ok?"OBSERVED_MATCHING":"WAIT_PAYMENT_EVIDENCE",claimMinor:claim.amountMinor,claimQuantity:null,observedPaidMinor:paid,observedPaidQuantity:null,amountDifferenceMinor:ok?paid-claim.amountMinor:null,quantityDifference:null,lines:[{claimLineId:l.claimLineId,invoice:l.invoice,vpn:l.vpn,claimQuantity:null,claimMinor:l.amountMinor,observedPaidQuantity:null,observedPaidMinor:paid,quantityDifference:null,amountDifferenceMinor:ok?paid-l.amountMinor:null}],matches:ok?matches:[],issues:[...new Set(issues)],canAllocate:false,canDispute:false};
+}
 function reconcile(claim,paymentRows){
+ if(claim.matchGrain==='EXACT_COUNTRY_AMOUNT')return reconcileCountryAmount(claim,paymentRows);
  const c=claim.claim,issues=[],matches=[],seen=new Set(),used=new Set();
  const scoped=paymentRows.filter(x=>x.report.vendor_id===claim.vendorId&&x.report.entity_id===c.entity_id);
  for(const x of scoped){
