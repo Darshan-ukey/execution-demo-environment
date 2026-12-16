@@ -1,7 +1,8 @@
 "use strict";
 const {invokeTyped}=require("./fo-agent-contracts");
 const crypto=require("node:crypto");
-const hash=x=>crypto.createHash("sha256").update(JSON.stringify(x)).digest("hex");
+const hash=x=>crypto.createHash("sha256").update(JSON.stringify([x.id,x.sha256,x.page,x.start,x.text])).digest("hex");
+const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==="object"?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
 const HEADERS=Object.freeze(["vendor_name","country","programme_id","commercial_id","request_id","approval_ref","approval_revision","reseller_id","currency","valid_from","valid_to","end_user_name","end_user_number","distributor_id","order_id","promotion_id"]);
 const LINE_FIELDS=Object.freeze(["line_id","vpn","quantity","base","funding","currency"]);
 const REQUIRED_HEADERS=["vendor_name","country","programme_id","commercial_id","request_id","approval_ref","approval_revision","reseller_id","currency","valid_from","valid_to"];
@@ -110,7 +111,7 @@ async function replayFragment(candidate,config,deps={}){
  const recorder=deps.recordRun||require("../../api/model-admin").recordRun;
  const recordRun=(row,env)=>recorder({...row,mode:"FO_REPLAY_"+row.mode},env);
  const result=await invokeTyped({task:"fo_extraction",config,system:PROMPT,body:candidate.chunk.text,validate:raw=>validateFragment(raw,candidate.chunk)},{...deps,recordRun});
- const normalized=x=>JSON.stringify(x||null);
+ const normalized=x=>JSON.stringify(canonical(x||null));
  return {candidateId:candidate.id,inputHash:candidate.inputHash,original:candidate.original,configRevision:config.revision,promptVersion:config.agents.fo_extraction.promptVersion,execution:result.execution,attempts:result.attempts,output:result.output,comparison:{originalStatus:candidate.original.status,outputChanged:normalized(candidate.original.output)!==normalized(result.output),reviewFacts:[...Object.values(result.output.fields),...result.output.lines.flatMap(l=>[...Object.values(l.fields),...Object.values(l.sourceValues)])].filter(v=>v.status==="REVIEW").length},mode:"ISOLATED_REPLAY",canAdvance:false};
 }
 function toFacts(extracted,ctx){
