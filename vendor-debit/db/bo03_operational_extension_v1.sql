@@ -35,6 +35,8 @@ CREATE TABLE vd_ops.business_event (
   invoice_number text,
   invoice_line_id text,
   original_event_id text,
+  eligible_invoice_id text,
+  eligible_invoice_line_id text,
   rma_ref text,
   mapping_id text,
   sku text,
@@ -52,6 +54,8 @@ CREATE TABLE vd_ops.business_event (
   state text NOT NULL CHECK(state IN ('OBSERVED','REVERSED','PENDING','INVALID')),
   PRIMARY KEY(workspace_id,event_id),
   CHECK((mapping_id IS NULL)=(sku IS NULL)),
+  CHECK((eligible_invoice_id IS NULL)=(eligible_invoice_line_id IS NULL)),
+  FOREIGN KEY(workspace_id,eligible_invoice_id,eligible_invoice_line_id) REFERENCES vd_ops.eligible_sale(workspace_id,invoice_id,invoice_line_id),
   CHECK((commercial_id IS NULL AND commercial_revision IS NULL AND commercial_line_id IS NULL) OR (commercial_id IS NOT NULL AND commercial_revision IS NOT NULL AND commercial_line_id IS NOT NULL)),
   CHECK(event_type<>'SALE' OR (invoice_number IS NOT NULL AND invoice_line_id IS NOT NULL AND commercial_id IS NOT NULL AND mapping_id IS NOT NULL AND quantity>0)),
   FOREIGN KEY (workspace_id,entity_id) REFERENCES vd_ops.business_entity(workspace_id,entity_id),
@@ -207,6 +211,7 @@ CREATE TABLE vd_ops.bo_recovery (
   state text NOT NULL CHECK(state IN ('DRAFT','WAIT_EVIDENCE','SUBMITTED','ACCEPTED','REJECTED','CLOSED')),
   evidence_id text NOT NULL,
   PRIMARY KEY(workspace_id,recovery_id),
+  UNIQUE(workspace_id,recovery_id,claim_id),
   FOREIGN KEY (workspace_id,claim_id) REFERENCES vd_ops.bo_claim(workspace_id,claim_id),
   FOREIGN KEY (workspace_id,evidence_id) REFERENCES vd_ops.bo_evidence(workspace_id,evidence_id)
 );
@@ -218,7 +223,7 @@ CREATE TABLE vd_ops.bo_recovery_line (
   claim_line_id text NOT NULL,
   amount_minor bigint NOT NULL CHECK(amount_minor>0),
   PRIMARY KEY(workspace_id,recovery_id,claim_id,claim_line_id),
-  FOREIGN KEY (workspace_id,recovery_id) REFERENCES vd_ops.bo_recovery(workspace_id,recovery_id),
+  FOREIGN KEY (workspace_id,recovery_id,claim_id) REFERENCES vd_ops.bo_recovery(workspace_id,recovery_id,claim_id),
   FOREIGN KEY (workspace_id,claim_id,claim_line_id) REFERENCES vd_ops.bo_claim_line(workspace_id,claim_id,line_id)
 );
 
@@ -235,7 +240,7 @@ CREATE TABLE vd_ops.bo_approval (
   decided_at timestamptz NOT NULL,
   PRIMARY KEY(workspace_id,approval_id),
   FOREIGN KEY (workspace_id,claim_id) REFERENCES vd_ops.bo_claim(workspace_id,claim_id),
-  FOREIGN KEY (workspace_id,recovery_id) REFERENCES vd_ops.bo_recovery(workspace_id,recovery_id),
+  FOREIGN KEY (workspace_id,recovery_id,claim_id) REFERENCES vd_ops.bo_recovery(workspace_id,recovery_id,claim_id),
   FOREIGN KEY (workspace_id,evidence_id) REFERENCES vd_ops.bo_evidence(workspace_id,evidence_id)
 );
 CREATE UNIQUE INDEX bo_sale_source_identity ON vd_ops.business_event(workspace_id,entity_id,invoice_number,invoice_line_id) WHERE event_type='SALE';
