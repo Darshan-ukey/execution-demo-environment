@@ -162,6 +162,35 @@ test("BO additive migration and generic source seed coexist with original operat
   const dual=await special.lossReview(pool,lossArgs);assert.equal(dual.status,"DUAL_SCOPE_APPROVAL_VERIFIED");assert.equal(dual.canClose,false);
   assert.equal((await sq("SELECT count(*)::int n FROM vd_ops.bo_allocation WHERE workspace_id=$1")).rows[0].n,0);
   console.log("PASS bounded PP cost basis, RTV RMA scope, approved country amount and exact dual approval review; no financial authorization");
+  // Separate exact fictional payment records; no production policy or external receipt.
+  await sq("INSERT INTO vd_ops.bo_evidence(workspace_id,evidence_id,kind,source_ref,source_revision,observed_at) VALUES($1,'PP-CN-EV','CREDIT_NOTE','pp-credit',1,now()),($1,'RTV-CN-EV','CREDIT_NOTE','rtv-credit',1,now()),($1,'COUNTRY-CN-EV','CREDIT_NOTE','country-credit',1,now()),($1,'SP-PAY','PAYMENT_REPORT','special-payment-report',1,now()),($1,'PP-BM','APPROVAL','pp-payment-completion',1,now()),($1,'RTV-CONF','APPROVAL','rtv-payment-completion',1,now())");
+  await sq("INSERT INTO vd_ops.bo_credit_note(workspace_id,credit_id,vendor_id,entity_id,credit_reference,vendor_reference,credit_date,currency,amount_minor,source_evidence_id,state) VALUES($1,'PP-CN','V','E','PP-CN','PP-REF','2026-12-10','GBP',15000,'PP-CN-EV','RECEIVED'),($1,'RTV-CN','V','E','RTV-CN','RTV-REF','2026-12-10','GBP',18000,'RTV-CN-EV','RECEIVED'),($1,'COUNTRY-CN','V','E','COUNTRY-CN','COUNTRY-REF','2026-12-10','GBP',40000,'COUNTRY-CN-EV','RECEIVED')");
+  await sq("INSERT INTO vd_ops.bo_payment_report(workspace_id,report_id,vendor_id,entity_id,period_start,period_end,source_evidence_id,status) VALUES($1,'SP-REPORT','V','E','2026-12-01','2026-12-31','SP-PAY','COMPLETE')");
+  await sq("INSERT INTO vd_ops.bo_payment_line(workspace_id,report_id,line_id,credit_id,vendor_reference,invoice_number,vpn,paid_quantity,currency,paid_minor) VALUES($1,'SP-REPORT','PP','PP-CN','PP-REF',NULL,'VPN-A',15,'GBP',15000),($1,'SP-REPORT','RTV','RTV-CN','RTV-REF','000123','VPN-A',10,'GBP',18000),($1,'SP-REPORT','COUNTRY','COUNTRY-CN','COUNTRY-REF',NULL,NULL,NULL,'GBP',40000)");
+  rules.RTV.allowPartialRateMatch=true;
+  const sl=new PostgresCaseLedger(pool,{workspaceId:sw});
+  const specialMatch=async(claimId,expected,remaining)=>{
+   const a={workspace:sw,claimId,caseId:"CI-SPECIAL",reportingRequired:false,routePolicy:rules,actor:"CI finance reviewer"};
+   const p=await matching.prepare(pool,a);assert.equal(p.status,"READY_FOR_MATCH_REVIEW",JSON.stringify(p));assert.equal(p.allocationMinor,expected);assert.equal(p.residualMinor,remaining);
+   const r=await sl._tx(db=>matching.commit(db,a,p));const v=await sl._tx(db=>matching.verify(db,{...a,receipt:r}));assert.equal(v.verified,true);return {...a,match:{receipt:r,verification:v},policy:{allowDispute:true,allowRtvInvoiceRequest:true,allowSimulatedAP:true}};
+  };
+  const ppArgs=await specialMatch("PP1",15000,5000);
+  const ppHold=await settlement.prepare(pool,ppArgs);assert.equal(ppHold.status,"WAIT_PAYMENT_COMPLETION_CONFIRMATION");
+  await sq("INSERT INTO vd_ops.bo_approval(workspace_id,approval_id,claim_id,role_code,decision,approved_minor,scope_digest,evidence_id,decided_at) VALUES($1,'PP-CONF','PP1','BUSINESS_MANAGER','APPROVED',5000,$2,'PP-BM',now())",[ppHold.scopeDigest]);
+  const ppReady=await settlement.prepare(pool,ppArgs);assert.equal(ppReady.status,"READY_FOR_DISPUTE_REVIEW");
+  const ppDraft=await sl._tx(db=>settlement.commit(db,ppArgs,ppReady));assert.equal((await sl._tx(db=>settlement.verify(db,ppArgs,ppDraft))).status,"VERIFIED_DISPUTE_DRAFT");
+  const rtvArgs=await specialMatch("RTV1",18000,2000);
+  const rtvHold=await settlement.prepare(pool,rtvArgs);assert.equal(rtvHold.status,"WAIT_PAYMENT_COMPLETION_CONFIRMATION");
+  await sq("INSERT INTO vd_ops.bo_approval(workspace_id,approval_id,claim_id,role_code,decision,approved_minor,scope_digest,evidence_id,decided_at) VALUES($1,'RTV-CONFIRM','RTV1','PAYMENT_COMPLETION','APPROVED',2000,$2,'RTV-CONF',now())",[rtvHold.scopeDigest]);
+  const rtvReady=await settlement.prepare(pool,rtvArgs);assert.equal(rtvReady.status,"READY_FOR_RTV_INVOICE_REQUEST");
+  const rtvDraft=await sl._tx(db=>settlement.commit(db,rtvArgs,rtvReady));const rtvCheck=await sl._tx(db=>settlement.verify(db,rtvArgs,rtvDraft));assert.equal(rtvCheck.status,"VERIFIED_RTV_INVOICE_REQUEST_DRAFT");assert.equal(rtvCheck.canClose,false);
+  const countryArgs0={workspace:sw,claimId:"COUNTRY1",caseId:"CI-SPECIAL",reportingRequired:false,routePolicy:rules,actor:"CI finance reviewer"};
+  await sq("UPDATE vd_ops.bo_payment_line SET paid_minor=39000 WHERE workspace_id=$1 AND line_id='COUNTRY'");
+  assert.equal((await matching.prepare(pool,countryArgs0)).status,"REVIEW");
+  await sq("UPDATE vd_ops.bo_payment_line SET paid_minor=40000 WHERE workspace_id=$1 AND line_id='COUNTRY'");
+  const countryArgs=await specialMatch("COUNTRY1",40000,0);
+  assert.equal((await settlement.prepare(pool,countryArgs)).status,"READY_FOR_SIMULATED_AP");
+  console.log("PASS PP partial match with business confirmation, RTV price-only request draft, and exact country amount matching with mismatch hold");
   console.log("PASS BO migration, source/fund readback and configured supervisor non-destructive reference preparation");
  }finally{
   if(pool)await pool.end();
