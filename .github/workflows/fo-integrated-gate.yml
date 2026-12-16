@@ -1,4 +1,4 @@
-name: FO integrated candidate regression
+name: FO integrated and BO schema candidate regression
 on:
   push:
     branches: [front-office-governed-build]
