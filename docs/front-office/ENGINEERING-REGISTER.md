@@ -7,8 +7,8 @@ Scope: extend existing execution lab, not rewrite. Four representative workflow 
 Status vocabulary: OPEN, IN_PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED. Implemented is not verified. Record exact commit, test receipt, dependencies, disposition and unresolved limitations for every task.
 | ID | Deliverable | Status | Exit criteria |
 |---|---|---|---|
-| FO-00 | Baseline component audit | IN_PROGRESS | Exact revision inventory; REUSE/EXTEND/CREATE/FIX/VERIFY/DEFER for UI, APIs, DB, orchestration, agents, knowledge, tests |
-| FO-01 | Requirements reconciliation | OPEN | Restricted DTP crosswalk with page/section, rule, fields, applicability, evidence, test and disposition; reconcile existing master and PRD |
+| FO-00 | Baseline component audit | VERIFIED (scoped source audit) | Exact revision inventory; REUSE/EXTEND/CREATE/FIX/VERIFY/DEFER for UI, APIs, DB, orchestration, agents, knowledge, tests |
+| FO-01 | Requirements reconciliation | VERIFIED (document coverage) | Restricted DTP crosswalk with page/section, rule, fields, applicability, evidence, test and disposition; reconcile existing master and PRD |
 | FO-02 | Four scenario contracts | OPEN | Existing order request, amendment route A, amendment route B with downstream request creation, existing preload validation; positive and negative variants |
 | FO-03A | Operational database design | OPEN | Inspect existing schema first; additive lifecycle-extensible entities and constraints |
 | FO-03B | Fictional master data | OPEN | Consistent vendors/programmes, customer entitlement, products, mappings, prices; no actual client data |
@@ -58,3 +58,6 @@ DB-01 referential integrity; DB-02 actual runtime reads; DB-03 persistence acros
 
 ## Initial evidence
 Baseline branch created at exact SHA above. README inspected, but stale status language cannot establish runtime capabilities. Recent commit metadata reports Case 360 and mailbox polling; code-level verification pending. No runtime modifications or certification yet.
+
+## 16 December closure checkpoint
+FO-00 and FO-01 document/audit deliverables completed; see [audit and reconciliation receipt](FO-00-01-AUDIT-RECEIPT.md), commit 7b669213d470c31f959e950ddfa27dd3f8fde603. Restricted DTP crosswalk is in private conversation attachment, SHA256 43d92234a33556b482d7b99f466060b2c4c5a79bb86bc75d3718ae1768af86a7. Scope qualifications in receipt control: no exact-revision regression run or exhaustive repository tree, no live schema probe, no source-specific rules in public repository. FO-02 is next; all runtime/DB acceptance gates remain open. Before runtime edits obtain exact baseline smoke and retain all existing controls. Do not promote or deploy this documentation branch as certified.
