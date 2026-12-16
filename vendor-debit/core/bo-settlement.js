@@ -8,6 +8,7 @@ async function settled(db,{workspace:w,caseId,claimId,reportingRequired,match,ro
  need(match?.verification?.verified===true&&match.verification.status==="VERIFIED_SIMULATED_MATCH"&&match.receipt.claimId===claimId,"BO_VERIFIED_MATCH_REQUIRED");
  const claim=await admission.loadClaim(db,{workspace:w,claimId,reportingRequired,routePolicy});
  need(!claim.claim.case_id||claim.claim.case_id===caseId,"BO_CLAIM_CASE_MISMATCH");
+ if(claim.specialType)need(routePolicy?.[claim.specialType]?.allowMatching===true,"BO_SPECIAL_MATCH_POLICY_REQUIRED");
  const obs=await admission.loadPayments(db,{workspace:w,claim});
  need(obs.status==="OBSERVED_MATCHING","BO_SETTLEMENT_EVIDENCE_CHANGED");
  const rows=(await db.query("SELECT a.*,e.kind receipt_kind,e.sha256 receipt_digest FROM vd_ops.bo_allocation a JOIN vd_ops.bo_evidence e ON (e.workspace_id,e.evidence_id)=(a.workspace_id,a.verification_evidence_id) WHERE a.workspace_id=$1 AND a.claim_id=$2 AND a.state='POSTED' ORDER BY a.allocation_id",[w,claimId])).rows;
