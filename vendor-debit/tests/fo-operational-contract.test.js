@@ -114,7 +114,7 @@ test("T02/03/06: wrong queue holds, copy mapping requires active customer, name-
  const c=sample();c.ctx.request.queue="BID";assert.equal(outcome(c,"START_STATE"),"FAIL");c.ctx.request.queue="SO_COP";
  const {ctx,input}=c;ctx.policy.config.eu_rule="COPY_MAP";ctx.policy.config.check_eu_name=true;
  ctx.request.end_user_id="EU";ctx.authorization.end_user_id="EU";ctx.end_user={name:"End Customer",active:true};
- ctx.request_revision.cop_end_user_source_number="EU";ctx.request_revision.eu_number="OLD";
+ ctx.request_revision.cop_end_user_source_number="EU";ctx.request_revision.eu_number="OLD";ctx.sales_order.end_user_id="EU";ctx.sales_order_end_user={end_user_id:"EU",name:"End Customer",active:true};
  input.email.end_user_name="End Customer";input.document.end_user_name="End Customer";
  let result=validateCommercial(ctx,input);assert.equal(result.ready,true);assert.equal(result.patch.eu_number,"EU");
  ctx.end_user.active=false;assert.equal(outcome(c,"EU_COPY_TARGET"),"FAIL");ctx.end_user.active=true;
@@ -136,7 +136,7 @@ test("T10/12/15: country-specific bundle, kit and combinability checks are condi
 test("T21/22/32: distributor and mapping must exist; disabled child approval holds",()=>{
  const c=amendment();c.ctx.policy.config.check_distributor=true;
  assert.equal(outcome(c,"DISTRIBUTOR_REGISTERED"),"FAIL");
- c.ctx.authorization.distributor_id="DIST";c.input.email.distributor_id="DIST";c.input.document.distributor_id="DIST";
+ c.ctx.authorization.distributor_id="DIST";c.ctx.distributor={distributor_id:"DIST"};c.input.email.distributor_id="DIST";c.input.document.distributor_id="DIST";
  assert.equal(validateCommercial(c.ctx,c.input).ready,true);
  c.input.document.distributor_id="OTHER";assert.equal(outcome(c,"DISTRIBUTOR_DOCUMENT"),"FAIL");c.input.document.distributor_id="DIST";
  c.ctx.authorization_lines[0].mapping.active=false;assert.equal(outcome(c,"MAPPING:L1"),"FAIL");c.ctx.authorization_lines[0].mapping.active=true;
@@ -172,4 +172,8 @@ test("T37: configured line-count boundaries 99/100 foreground, 101 background",(
   const c=preloadFixture(n,1000),r=validateCommercial(c.ctx,c.input);
   assert.equal(r.ready,true);assert.equal(r.control.lineCount,n);assert.equal(r.control.uploadMode,mode);
  }
+});
+
+test("T06 independent order customer mismatch blocks otherwise valid name-only request",()=>{
+ const c=sample(),{ctx,input}=c;ctx.policy.config.eu_rule="NAME_ONLY";ctx.policy.config.check_eu_name=true;ctx.request.end_user_id="EU";ctx.end_user={name:"Customer",active:true};ctx.request_revision.end_user_name="Customer";ctx.sales_order.end_user_id="EU";ctx.sales_order_end_user={end_user_id:"EU",name:"Customer",active:true};input.email.end_user_name="Customer";input.document.end_user_name="Customer";assert.equal(validateCommercial(ctx,input).ready,true);ctx.sales_order_end_user.name="Wrong";assert.equal(outcome(c,"ORDER_CUSTOMER"),"FAIL");ctx.sales_order_end_user.name="Customer";ctx.sales_order.end_user_id="OTHER";assert.equal(outcome(c,"ORDER_CUSTOMER"),"FAIL");
 });
