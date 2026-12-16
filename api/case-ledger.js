@@ -19,7 +19,7 @@ function authorized(req,secret){
  return a.length===b.length&&crypto.timingSafeEqual(a,b);
 }
 const LIFECYCLE_VIEWS=["lifecycle","lifecycle-status","lifecycle-pdf","lifecycle-archive"];
-const LIFECYCLE_TYPES=["LIFECYCLE_CREATE","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_FO_REPLAY","LIFECYCLE_RESET"];
+const LIFECYCLE_TYPES=["LIFECYCLE_CREATE","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_FO_REPLAY","LIFECYCLE_FO_CONFIRM","LIFECYCLE_RESET"];
 /** Gmail sign-in opens the lifecycle work queue and nothing else in this API. An access code, if sent, must be right. */
 function mailboxPrincipal(req,env){
  if(env.VD_ACCESS_MODE==="role_tokens"||req.headers?.["x-demo-operator-token"])return null;
@@ -105,7 +105,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
    }
    if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
    if(JSON.stringify(body).length>260000)return res.status(413).json({error:"REQUEST_TOO_LARGE",hint:"Send subsequent messages in separate batches"});
-   if(["LIFECYCLE_CREATE","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_FO_REPLAY","LIFECYCLE_RESET"].includes(body.type)){
+   if(["LIFECYCLE_CREATE","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_FO_REPLAY","LIFECYCLE_FO_CONFIRM","LIFECYCLE_RESET"].includes(body.type)){
     const needed=body.type==="LIFECYCLE_CREATE"?"ingest":(body.type==="LIFECYCLE_EXTRACT"||body.type==="LIFECYCLE_CLARIFY_SEND"||body.type==="LIFECYCLE_AGENT_NEXT"||body.type==="LIFECYCLE_FO_REPLAY")?"agent":"task";
     if(!allowed(needed))return denied();
     const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
@@ -117,6 +117,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
     if(body.type==="LIFECYCLE_RESET"){if(!["supervisor","demo_legacy","mailbox_owner"].includes(principal.role))return denied();return res.status(200).json(await service.reset(principal.actor));}
     if(body.type==="LIFECYCLE_AGENT_NEXT")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-orchestrator").LifecycleOrchestrator)(service).next({caseId:body.caseId,expectedVersion:body.expectedVersion,retry:body.retry===true,autoStageZeroOnly:true},principal.actor));
     if(body.type==="LIFECYCLE_CREATE")return res.status(200).json(await continueEligible(await service.create({fixtureId:body.fixtureId,caseId:body.caseId},principal.actor)));
+    if(body.type==="LIFECYCLE_FO_CONFIRM")return res.status(200).json(await service.confirmOperationalField({caseId:body.caseId,expectedVersion:body.expectedVersion,sourceKind:body.sourceKind,field:body.field,reason:body.reason},principal.actor));
     if(body.type==="LIFECYCLE_FO_REPLAY")return res.status(200).json(await service.replayOperational({caseId:body.caseId,expectedVersion:body.expectedVersion,candidateId:body.candidateId},principal.actor));
      if(body.type==="LIFECYCLE_CLARIFY_SEND")return res.status(200).json(await service.sendClarification(String(body.caseId||""),principal.actor));
     if(body.type==="LIFECYCLE_EXTRACT")return res.status(200).json(await continueEligible(await service.extractSource({caseId:body.caseId,messageId:body.messageId},principal.actor)));
