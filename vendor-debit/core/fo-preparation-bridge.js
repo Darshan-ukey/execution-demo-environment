@@ -37,7 +37,7 @@ async function prepareIndexedMessage(db,args,deps={}){
   const input={email:emailFacts,document:documentFacts,authorizedSender:evidence.authorizedSender,documentContentRead:evidence.documentContentRead,warningAcknowledged:false};
   const validation=validateCommercial(context,input);
   record(active,validation.ready?"PASS":"REVIEW",{checks:validation.checks,control:validation.control},version);
-  return {status:validation.ready?"READY_FOR_EXISTING_EXECUTION_GATE":"HELD",code:validation.ready?null:"FO_COMMERCIAL_REVIEW_REQUIRED",trace,email,document,input,validation,reference:{requestRef:f.request_id,approvalRef:f.approval_ref,approvalRevision:f.approval_revision,expectedRequestRevision:context.request.current_revision,expectedCommercialRevision:context.commercial.current_revision},configRevision:config.revision};
+  return {status:validation.ready?"READY_FOR_EXISTING_EXECUTION_GATE":"HELD",code:validation.ready?null:"FO_COMMERCIAL_REVIEW_REQUIRED",trace,email,document,input,validation,operationalLines:context.authorization_lines.map(l=>({line_id:l.line_id,vpn:l.vpn,sku:l.sku,quantity:l.quantity,base_minor:l.base_minor,funding_minor:l.funding_minor,currency:l.currency})),reference:{requestRef:f.request_id,approvalRef:f.approval_ref,approvalRevision:f.approval_revision,expectedRequestRevision:context.request.current_revision,expectedCommercialRevision:context.commercial.current_revision},configRevision:config.revision};
  }catch(e){
   const code=/^[A-Z0-9_]{1,100}$/.test(e.message||"")?e.message:"FO_PREPARATION_ERROR";
   record(active,"FAILED",{code,attempts:e.attempts||[]},version);return hold(code);
