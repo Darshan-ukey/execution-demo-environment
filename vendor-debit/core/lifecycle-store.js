@@ -286,8 +286,49 @@ class LifecycleStore{
    await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_CLAIM_VERIFIED',actor,caseId+':BO:CLAIM:VERIFY:'+v.claimId,{claimId:v.claimId,status:v.status,version:c.version,simulation:true});return c;
   });
  }
+ async actBoMatch({caseId,expectedVersion,key,action},actor,{automated=false}={}){
+  if(!operationalCase.enabled(this.env)||this.env.VD_BO_CLAIM_ENABLED!=='true'||this.env.VD_BO_PAYMENT_MATCH_ENABLED!=='true')throw Error('BO_PAYMENT_MATCH_DISABLED');
+  if(automated||Object.keys(action).length!==1)throw Error('BO_MATCH_EXPLICIT_OPERATOR_REQUIRED');
+  const adapter=require('./bo-payment-matching'),fo=require('./fo-operational-actions');
+  const lock=async db=>{await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:CLAIM_REGISTRY:'+this.workspace]);await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);};
+  const read=async db=>{
+   const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=r.rows[0]?.state,c=state?.lifecycle,o=c?.operational;
+   if(!o||c.stage!==1||c.paused||c.pendingChange)throw Error('BO_MATCH_CASE_NOT_READY');
+   const connected=o.boClaim?.verification?.verified?{claimId:o.boClaim.receipt.claimId,reportingRequired:o.boClaim.receipt.reportingRequired}:o.boAdmission?.status==='EXISTING_SYSTEM_CLAIM_VERIFIED'?{claimId:o.boAdmission.claim.claim.claim_id,reportingRequired:o.commercialActivity.receipt.reportingRequired}:null;
+   if(!connected)throw Error('BO_VERIFIED_CLAIM_REQUIRED');
+   const p=await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.operational_request r ON (r.workspace_id,r.request_id)=(c.workspace_id,$3) JOIN vd_ops.programme_policy p ON (p.workspace_id,p.programme_id,p.revision)=(r.workspace_id,r.programme_id,r.policy_revision) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND c.programme_id=r.programme_id",[this.workspace,connected.claimId,o.commercialActivity.receipt.requestId]);
+   if(p.rows.length!==1||p.rows[0].status!=='APPROVED_DEMO'||p.rows[0].config.bo_payment_policy?.enabled!==true)throw Error('BO_PAYMENT_POLICY_NOT_REGISTERED');
+   fo.permitMode(p.rows[0].config,this.env.VD_FO_OPERATIONAL_MODE);
+   return {state,c,o,args:{workspace:this.workspace,caseId,actor,...connected}};
+  };
+  const save=async(db,state,c)=>db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+  const first=await this.ledger._tx(async db=>{
+   await lock(db);const {state,c,o,args}=await read(db);
+   if(action.type==='BO_MATCH_SUBMIT'&&o.boMatch?.receipt)return c;
+   if(c.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
+   if(action.type==='BO_MATCH_PREPARE'){
+    if(o.boMatch)throw Error('BO_MATCH_ALREADY_EXECUTED');
+    const plan=await adapter.prepare(db,args);o.boPayment=plan;c.version++;c.handoffReason=plan.status;
+    model.event(c,'Independent payment reconciliation',plan.status,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_payment_matching',status:plan.status,at:new Date().toISOString(),details:plan}});
+    await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_MATCH_PREPARED',actor,caseId+':BO:MATCH:PREPARE:'+key,{status:plan.status,digest:plan.digest||null,version:c.version,simulation:true});return c;
+   }
+   const receipt=await adapter.commit(db,args,o.boPayment);o.boMatch={receipt,verification:null};c.version++;
+   c.handoffReason='Simulated matching committed; independent verification pending.';
+   model.event(c,'Reviewed fictional fund matching',c.handoffReason,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_match_action',status:receipt.status,at:receipt.at,details:receipt}});
+   await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_MATCH_COMMITTED',actor,caseId+':BO:MATCH:'+receipt.id,{receiptId:receipt.id,version:c.version,simulation:true});return c;
+  });
+  if(action.type!=='BO_MATCH_SUBMIT'||first.operational.boMatch?.verification)return first;
+  return this.ledger._tx(async db=>{
+   await lock(db);const {state,c,o,args}=await read(db);if(o.boMatch.verification)return c;
+   const v=await adapter.verify(db,{...args,receipt:o.boMatch.receipt});o.boMatch.verification=v;c.version++;
+   c.handoffReason=v.residualMinor>0?'Simulated payment matched; residual requires separate recovery eligibility review.':'Simulated payment matched; AP posting remains separately controlled.';
+   model.event(c,'Independent simulated matching read-back',c.handoffReason,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_match_verify',status:v.status,at:v.at,details:v}});
+   await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_MATCH_VERIFIED',actor,caseId+':BO:MATCH:VERIFY:'+v.id,{receiptId:v.id,status:v.status,version:c.version,simulation:true});return c;
+  });
+ }
  async act({caseId,expectedVersion,key,action},actor,{automated=false}={}){if(!text(caseId)||!text(key,100)||!Number.isSafeInteger(expectedVersion)||!action||JSON.stringify(action).length>6000)throw Error('INVALID_LIFECYCLE_REQUEST');
   if(action.type==='SIMULATE_COMMERCIAL_ACTIVITY')return this.simulateCommercialActivity({caseId,expectedVersion,key,action},actor,{automated});
+  if(['BO_MATCH_PREPARE','BO_MATCH_SUBMIT'].includes(action.type))return this.actBoMatch({caseId,expectedVersion,key,action},actor,{automated});
   if(action.type==='BO_VALIDATE_CLAIM')return this.actBoClaim({caseId,expectedVersion,key,action},actor,{automated});
   if(action.type==='SUBMIT'){const current=await this.get(caseId);if(current?.operational&&current.stage===1&&(current.operational.boAdmission?.status==='READY_FOR_BO_SUBMIT'||current.operational.boClaim))return this.actBoClaim({caseId,expectedVersion,key,action},actor,{automated});}
   if(['SUBMIT','RUN_NEXT','OPERATIONAL_ACK_WARNING','OPERATIONAL_VERIFY','OPERATIONAL_RETRY_LOAD'].includes(action.type)){const current=await this.get(caseId);if(current?.operational&&(current.stage===0||current.operational.execution?.eventKey===caseId+':FO:ACTION:'+key&&action.type==='SUBMIT'||action.type==='OPERATIONAL_RETRY_LOAD'&&current.operational.loadRetries?.some(x=>x.eventKey===caseId+':FO:ACTION:'+key)))return this.actOperational({caseId,expectedVersion,key,action},actor,{automated});}
