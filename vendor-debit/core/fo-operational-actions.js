@@ -57,4 +57,13 @@ async function verify(db,{workspace,actionId,actor}){
  const receipt=rows[0].receipt;
  return {...receipt,canHandoff:receipt.verificationStatus==="PASS"};
 }
-module.exports={prepare,apply,verify,fingerprint,permitMode};
+async function retryLoad(db,{workspace,caseId,actionId,key,actor,reason,mode}){
+ if(![workspace,caseId,actionId,key,actor].every(bounded)||typeof reason!=="string"||reason.trim().length<8||reason.length>600)throw Error("INVALID_LOAD_RETRY_SCOPE");
+ const policy=await db.query("SELECT p.config FROM vd_ops.operational_transaction t JOIN vd_ops.action_intent i USING(workspace_id,intent_id) JOIN vd_ops.operational_request r ON (r.workspace_id,r.request_id)=(i.workspace_id,i.request_id) JOIN vd_ops.programme_policy p ON (p.workspace_id,p.programme_id,p.revision)=(r.workspace_id,r.programme_id,r.policy_revision) WHERE t.workspace_id=$1 AND t.action_id=$2 AND i.case_id=$3",[workspace,actionId,caseId]);
+ if(policy.rows.length!==1)throw Error("LOAD_RETRY_CASE_MISMATCH");
+ permitMode(policy.rows[0].config,mode);
+ const {rows}=await db.query("SELECT vd_ops.retry_demo_fo_load($1,$2,$3,$4,$5,$6) AS receipt",[workspace,caseId,actionId,key,actor,reason.trim()]);
+ if(rows.length!==1||!rows[0].receipt?.attempt)throw Error("LOAD_RETRY_RECEIPT_MISSING");
+ return rows[0].receipt;
+}
+module.exports={prepare,apply,verify,retryLoad,fingerprint,permitMode};
