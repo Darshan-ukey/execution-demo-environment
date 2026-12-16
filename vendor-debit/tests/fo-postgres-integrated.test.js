@@ -75,9 +75,23 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   assert.equal(failed.stage,0);assert.equal(failed.operational.status,"VERIFICATION_FAILED");
   assert.equal((await pool.query("SELECT status FROM vd_ops.verification_receipt WHERE workspace_id=$1",[other.workspace])).rows[0].status,"FAIL");
 
+  assert.equal(failed.operational.verification.observed.retryEligible,true);
+  const recovery=makeService(new PostgresCaseLedger(pool,{workspaceId:other.workspace}));
+  const retry={caseId:c.id,expectedVersion:failed.version,key:"retry-ci",action:{type:"OPERATIONAL_RETRY_LOAD",reason:"Reviewed original failed load lines"}};
+  await assert.rejects(recovery.act(retry,"CI processor",{automated:true}),/LOAD_RETRY_REVIEW_REQUIRED/);
+  const recovered=await recovery.act(retry,"CI processor");
+  assert.equal(recovered.stage,1);assert.equal(recovered.operational.verification.verificationStatus,"PASS");
+  assert.equal(recovered.operational.loadRetries.length,1);
+  const recoveredReplay=await recovery.act(retry,"CI processor");
+  assert.equal(recoveredReplay.operational.verification.verificationId,recovered.operational.verification.verificationId);
+  await assert.rejects(recovery.act({...retry,action:{...retry.action,reason:"Different reason recorded"}},"CI processor"),/CONFLICTING_LOAD_RETRY/);
+  assert.deepEqual((await pool.query("SELECT status FROM vd_ops.verification_receipt WHERE workspace_id=$1 ORDER BY verification_id",[other.workspace])).rows.map(x=>x.status),["FAIL","PASS"]);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.operational_transaction WHERE workspace_id=$1",[other.workspace])).rows[0].n,1);
+  console.log("PASS FO failed line explicit recovery, immutable prior receipt, replay and automation hold");
+
   // Route variants use generic, independently seeded records in fresh isolated workspaces.
   // The earlier restricted vendor fixture oracles remain separate; these certify runtime route integration.
-  for(const [suffix,route,queue] of [["socop","APPROVE_SOCOP","BID"],["acop","AMEND_CREATE_ACOP","BID"],["preload","APPROVE_UPLOAD","PRELOAD"]]){
+  for(const [suffix,route,queue] of [["socop","APPROVE_SOCOP","BID"],["acop","AMEND_CREATE_ACOP","BID"],["preload","APPROVE_UPLOAD","PRELOAD"],["preload-bg","APPROVE_UPLOAD","PRELOAD"]]){
    const l=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_"+suffix});await seed(l);
    const typed=structuredClone(extracted),cfg={fictional_config:true,activation_scope:"ISOLATED_ADAPTER_TEST_ONLY",eu_rule:"BLANK"};
    if(route!=="APPROVE_UPLOAD"){
@@ -94,6 +108,16 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
     await db.query("UPDATE vd_ops.programme_policy SET route=$2,entry_queue=$3,config=$4::jsonb WHERE workspace_id=$1",[w,route,queue,JSON.stringify(cfg)]);
     await db.query("UPDATE vd_ops.operational_request SET queue=$2 WHERE workspace_id=$1",[w,queue]);
     if(route!=="APPROVE_UPLOAD")await db.query("UPDATE vd_ops.authorization_line SET source_values_minor=$2::jsonb WHERE workspace_id=$1",[w,JSON.stringify({"Approved amount":1000,"Other amount":2000})]);
+    if(suffix==="preload-bg"){
+     await db.query("INSERT INTO vd_ops.product(workspace_id,sku) SELECT $1,'SKU'||n FROM generate_series(2,101) n",[w]);
+     await db.query("INSERT INTO vd_ops.product_mapping(workspace_id,mapping_id,vendor_id,country_code,vpn,sku,revision,valid_from,valid_to) SELECT $1,'MAP'||n,'V','GB','VPN'||n,'SKU'||n,1,'2020-01-01','2099-12-31' FROM generate_series(2,101) n",[w]);
+     await db.query("INSERT INTO vd_ops.product_price(workspace_id,mapping_id,currency,revision,base_minor,valid_from,valid_to) SELECT $1,'MAP'||n,'GBP',1,10000,'2020-01-01','2099-12-31' FROM generate_series(2,101) n",[w]);
+     await db.query("INSERT INTO vd_ops.authorization_line(workspace_id,approval_ref,approval_revision,line_id,mapping_id,sku,quantity,currency,base_minor,funding_minor) SELECT $1,'A',1,'L'||n,'MAP'||n,'SKU'||n,2,'GBP',10000,1000 FROM generate_series(2,101) n",[w]);
+     await db.query("INSERT INTO vd_ops.commercial_line(workspace_id,commercial_id,commercial_revision,line_id,mapping_id,sku,quantity,currency,base_minor,funding_minor) SELECT $1,'B',1,'L'||n,'MAP'||n,'SKU'||n,2,'GBP',10000,1000 FROM generate_series(2,101) n",[w]);
+     await db.query("INSERT INTO vd_ops.request_line(workspace_id,request_id,request_revision,line_id,mapping_id,sku,quantity,currency,base_minor,funding_minor) SELECT $1,'RQ',1,'L'||n,'MAP'||n,'SKU'||n,2,'GBP',10000,1000 FROM generate_series(2,101) n",[w]);
+     await db.query("UPDATE vd_ops.commercial_revision SET cap_quantity=202 WHERE workspace_id=$1",[w]);
+     for(let n=2;n<=101;n++)typed.lines.push({fields:Object.fromEntries(Object.entries({line_id:"L"+n,vpn:"VPN"+n,quantity:2,base:10000,funding:1000,currency:"GBP"}).map(([k,value])=>[k,{value}])),sourceValues:{}});
+    }
     if(route==="APPROVE_UPLOAD"){
      await db.query("UPDATE vd_ops.commercial_revision SET auto_bid=true WHERE workspace_id=$1",[w]);
      await db.query("INSERT INTO vd_ops.promotion(workspace_id,promotion_id,commercial_id,commercial_revision,state) VALUES($1,'PROMO','B',1,'EXISTING_NOT_FINAL_LOADED')",[w]);
@@ -104,12 +128,22 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
    const prepared=await svc.intakeOperational({caseId:msg.caseId,messageId:msg.messageId},"CI processor");
    assert.equal(prepared.operational.status,"READY_FOR_EXISTING_EXECUTION_GATE",JSON.stringify(prepared.operational.validation?.checks?.filter(x=>!["PASS","NA"].includes(x.result))||prepared.operational.code));
    const req={caseId:prepared.id,expectedVersion:prepared.version,key:"submit-"+suffix,action:{type:"SUBMIT"}};
-   const done=await svc.act(req,"CI processor");
+   let done=await svc.act(req,"CI processor");
+   if(suffix==="preload-bg"){
+    assert.equal(done.stage,0);assert.equal(done.operational.status,"LOAD_PENDING");
+    assert.equal(done.operational.verification.verificationStatus,"PENDING");
+    assert.equal(done.operational.verification.observed.pendingLines,101);
+    const bgRetry={caseId:done.id,expectedVersion:done.version,key:"complete-bg",action:{type:"OPERATIONAL_RETRY_LOAD",reason:"Reviewed pending fictional background job"}};
+    done=await makeService(new PostgresCaseLedger(pool,{workspaceId:l.workspace})).act(bgRetry,"CI processor");
+    assert.equal(done.operational.loadRetries[0].completedLines,101);
+    assert.deepEqual((await pool.query("SELECT status FROM vd_ops.verification_receipt WHERE workspace_id=$1 ORDER BY verification_id",[l.workspace])).rows.map(x=>x.status),["PENDING","PASS"]);
+    console.log("PASS integrated 101-line background pending, restart and reviewed completion");
+   }
    assert.equal(done.stage,1,JSON.stringify(done.operational.verification));assert.equal(done.operational.verification.verificationStatus,"PASS");assert.equal(done.sold,0);
    assert.equal(done.operational.execution.result.route,route);
    assert.equal(done.operational.execution.result.commercialRevision,route==="APPROVE_UPLOAD"?1:2);
    const observed=(await pool.query("SELECT (SELECT count(*)::int FROM vd_ops.operational_transaction WHERE workspace_id=$1) tx,(SELECT count(*)::int FROM vd_ops.verification_receipt WHERE workspace_id=$1 AND status='PASS') receipts,(SELECT count(*)::int FROM vd_ops.operational_request WHERE workspace_id=$1 AND parent_request_id IS NOT NULL) children,(SELECT count(*)::int FROM vd_ops.load_line WHERE workspace_id=$1) loads,(SELECT count(*)::int FROM vd_ops.eligible_sale WHERE workspace_id=$1) sales",[l.workspace])).rows[0];
-   assert.deepEqual(observed,{tx:1,receipts:1,children:route==="AMEND_CREATE_ACOP"?1:0,loads:route==="APPROVE_SOCOP"?0:1,sales:0});
+   assert.deepEqual(observed,{tx:1,receipts:1,children:route==="AMEND_CREATE_ACOP"?1:0,loads:route==="APPROVE_SOCOP"?0:suffix==="preload-bg"?101:1,sales:0});
    const replay=await svc.act(req,"CI processor");assert.equal(replay.operational.verification.actionId,done.operational.verification.actionId);
    console.log("PASS integrated generic FO route "+route);
   }
