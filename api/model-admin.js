@@ -146,6 +146,7 @@ async function governedHandler(req,res){
  if(req.method==="POST"&&req.body?.action==="TEST_DRAFT")return res.status(200).json(await testDraft(req.body||{}));
  if(req.method==="POST"&&req.body?.action==="TEST"){
  const agent=req.body.agent;if(!agentIds().includes(agent))return res.status(400).json({error:"INVALID_AGENT"});
+ if(Object.hasOwn(foContracts.TASKS,agent)){const config=await readPg();const draft=config.agents[agent];if(!draft?.enabled||!config.revision)throw Error("AGENT_DISABLED");return res.status(200).json(await require("../vendor-debit/core/fo-draft-test").testFoDraft({agent,draft,publishedRevision:config.revision},process.env));}
  const gateway=require("./agents");
  const result=await gateway.invoke(agent,"SYNTHETIC QA: vendor purchase order quantity 100, receipt 95; invoice and receipt conflict. Identify uncertainty and request evidence. No debit posting.",{syntheticTest:true});
  return res.status(200).json(result);
