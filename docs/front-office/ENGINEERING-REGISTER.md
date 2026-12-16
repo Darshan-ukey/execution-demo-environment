@@ -73,3 +73,6 @@ FO-02 archive hash verified. Exact baseline 779ce656 CI 49070410723 passed build
 
 ## FO-03 database checkpoint — 16 December
 [Schema and seed receipt](FO-03-DATABASE-CHECKPOINT.md), commit 3dc4f7b767009ae3cccca93e3c132ec3628b98d0. FO-03A implemented/catalog verified on isolated Neon development branch; FO-03B/C initial fictional seed persisted, 9/9 source controls matched. All 9 policies DRAFT, no transaction intents or receipts. FO-03D/E and all runtime acceptance gates open. Reproducible loader/lookup, independent sales fixtures, policy/action contracts and negative/replay/concurrency checks still required. No production writes or application runtime edits.
+
+## Demo-first scope clarification — 16 December
+Owner direction: dummy database is an enabling dependency, not a standalone enterprise database programme. Retain the nine FO-02 input sets and sufficient independent references for unseen valid requests; do not pursue arbitrary volume targets or redesign existing ledger. Prioritize operational lookup, governed action/verification and existing UI/agent integration. All 15 FO and 10 DB gates remain; tests scoped to synthetic demo, not enterprise scale. Keep unresolved real policies explicit and isolated.
