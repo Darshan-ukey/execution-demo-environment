@@ -129,3 +129,6 @@ Final exact assertion candidate eca00058c53e4eebb42f0d4db2b61ff9d797abcb, CI 497
 
 ## Connected activity progress — 16 December
 [BO commercial activity checkpoint](../back-office/BO-02-03-COMMERCIAL-ACTIVITY-CHECKPOINT.md). Exact 6df8d2e9 run 49796985401 566/566 native and both browser suites PASS. Verified FO action now supports explicit fictional sales/return/reporting event generation and independent committed read-back in the existing case. First generic connected recipe tested; actual BO claim admission and DB-08 certification still pending BO-03C/D/04/08. FO standalone scope unchanged; FO-03E/11/12 and EXT-01–07 dependency-open. No deployment or live activation.
+
+## Connected BO and Collection progress — 16 December
+Exact candidate 55123e8b, CI 49828605859, 566/566 native, parity and both browser suites PASS. Existing verified FO agreement, fictional activity, independent claim admission and actual reviewed matching now tested together against disposable PostgreSQL; verified BO claim routes to Collection. [BO evidence](../back-office/BO-03-CLAIM-MATCHING-CHECKPOINT.md) and [BO register](../back-office/ENGINEERING-REGISTER.md). Full multi-route DB-08, FO-03E/11/12 and EXT-01–07 remain dependency-open. No deployment or live activation.
