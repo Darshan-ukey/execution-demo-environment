@@ -132,8 +132,8 @@ function operationalPanel(c,st){
  if(st>=1){
   const a=o.commercialActivity,r=a?.receipt,v=a?.verification,ad=o.boAdmission,claim=o.boClaim;
   const money=(n,cc)=>n==null?'—':esc(cc||'')+' '+esc((n/100).toFixed(2));
-  const claimLines=ad?.lines||ad?.claim?.lines||[];
-  const admission=ad?'<div class="calc"><h3>Independent claim admission</h3><p><strong>'+esc(ad.status)+'</strong> · '+esc(ad.code||ad.claimOrigin||ad.claim?.claim?.origin||'')+'</p>'+
+  const claimLines=ad?.lines||ad?.claim?.lines||ad?.specialClaim?.lines||[];
+  const admission=ad?'<div class="calc"><h3>Independent claim admission</h3><p><strong>'+esc(ad.status)+'</strong> · '+esc(ad.code||ad.claimOrigin||ad.claim?.claim?.origin||ad.specialClaim?.claim?.claim_type||'')+'</p>'+
     (claimLines.length?'<div class="table-scroll"><table><thead><tr><th>Invoice / line</th><th>VPN</th><th>Invoiced</th><th>Returns</th><th>Eligible</th><th>Funding / unit</th><th>Entitlement</th></tr></thead><tbody>'+claimLines.map(l=>'<tr><td>'+esc(l.invoice)+' / '+esc(l.invoiceLine)+'</td><td>'+esc(l.vpn)+'</td><td>'+esc(l.grossQuantity)+'</td><td>'+esc(l.returnQuantity)+'</td><td>'+esc(l.quantity)+'</td><td>'+money(l.unitMinor,l.currency)+'</td><td>'+money(l.amountMinor,l.currency)+'</td></tr>').join('')+'</tbody></table></div>':'')+
     (ad.amountMinor!=null?'<p>Validated claim: <strong>'+money(ad.amountMinor,ad.currency)+'</strong> · '+esc(ad.quantity)+' units</p>':'')+
     (ad.reconciliation?'<p>Payment observation: '+esc(ad.reconciliation.status)+' · '+money(ad.reconciliation.observedPaidMinor,ad.claim?.currency)+'</p><p>No allocation, dispute or posting authorized by observation.</p>':'')+
