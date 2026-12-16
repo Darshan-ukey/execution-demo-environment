@@ -43,9 +43,9 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   }
   const sourceFields={vendor_name:"Example Vendor",country:"GB",programme_id:"P",commercial_id:"B",request_id:"RQ",approval_ref:"A",approval_revision:1,reseller_id:"R",currency:"GBP",valid_from:start,valid_to:end,order_id:"ORDER"};
   const extracted={ready:true,fields:Object.fromEntries(Object.entries(sourceFields).map(([k,value])=>[k,{value}])),lines:[{fields:Object.fromEntries(Object.entries({line_id:"L1",vpn:"VPN",quantity:2,base:10000,funding:1000,currency:"GBP"}).map(([k,value])=>[k,{value}])),sourceValues:{}}],issues:[],receipts:[{runId:"INJECTED-TYPED-SOURCE"}]};
-  function makeService(ledger,{partial=false,missing=false}={}){
+  function makeService(ledger,{partial=false,missing=false,typed=extracted}={}){
    return new LifecycleStore(ledger,{env,operationalConfig:async()=>config,
-    operationalPrepare:(db,args)=>prepareIndexedMessage(db,args,{env,readConfig:async()=>config,loadEvidence:async()=>{if(missing&&args.messageId.endsWith("-missing"))throw Error("FO_APPROVAL_DOCUMENT_MISSING");return {authorizedSender:true,documentContentRead:true,messageId:args.messageId,email:{id:args.messageId,sha256:"a".repeat(64)},document:{id:"ATT",sha256:sha}};},extract:async()=>structuredClone(extracted)}),
+    operationalPrepare:(db,args)=>prepareIndexedMessage(db,args,{env,readConfig:async()=>config,loadEvidence:async()=>{if(missing&&args.messageId.endsWith("-missing"))throw Error("FO_APPROVAL_DOCUMENT_MISSING");return {authorizedSender:true,documentContentRead:true,messageId:args.messageId,email:{id:args.messageId,sha256:"a".repeat(64)},document:{id:"ATT",sha256:sha}};},extract:async()=>structuredClone(typed)}),
     ...(partial?{operationalAdapter:{...adapter,verify:async(db,a)=>{await db.query("UPDATE vd_ops.load_line SET status='FAILED' WHERE workspace_id=$1 AND action_id=$2",[a.workspace,a.actionId]);return adapter.verify(db,a);}}}:{})});
   }
   async function deliver(ledger,id,attach=true){
@@ -74,6 +74,45 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   const failed=await failure.act({caseId:c.id,expectedVersion:c.version,key:"partial-ci",action:{type:"SUBMIT"}},"CI processor");
   assert.equal(failed.stage,0);assert.equal(failed.operational.status,"VERIFICATION_FAILED");
   assert.equal((await pool.query("SELECT status FROM vd_ops.verification_receipt WHERE workspace_id=$1",[other.workspace])).rows[0].status,"FAIL");
+
+  // Route variants use generic, independently seeded records in fresh isolated workspaces.
+  // The earlier restricted vendor fixture oracles remain separate; these certify runtime route integration.
+  for(const [suffix,route,queue] of [["socop","APPROVE_SOCOP","BID"],["acop","AMEND_CREATE_ACOP","BID"],["preload","APPROVE_UPLOAD","PRELOAD"]]){
+   const l=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_"+suffix});await seed(l);
+   const typed=structuredClone(extracted),cfg={fictional_config:true,activation_scope:"ISOLATED_ADAPTER_TEST_ONLY",eu_rule:"BLANK"};
+   if(route!=="APPROVE_UPLOAD"){
+    cfg.pricing_source="Approved amount";
+    typed.lines[0].sourceValues={"Approved amount":{value:1000},"Other amount":{value:2000}};
+   }
+   if(route==="AMEND_CREATE_ACOP")cfg.cop_config={type:"GENERIC",scope:"FULL",combinability:"STANDARD",priority:false,auto_approve_preload:true,final_load_required:true};
+   if(route==="APPROVE_UPLOAD"){
+    cfg.background_line_limit=100;cfg.warning_percent=50;
+    typed.fields.promotion_id={value:"PROMO"};
+   }
+   await l._tx(async db=>{
+    const w=l.workspace;
+    await db.query("UPDATE vd_ops.programme_policy SET route=$2,entry_queue=$3,config=$4::jsonb WHERE workspace_id=$1",[w,route,queue,JSON.stringify(cfg)]);
+    await db.query("UPDATE vd_ops.operational_request SET queue=$2 WHERE workspace_id=$1",[w,queue]);
+    if(route!=="APPROVE_UPLOAD")await db.query("UPDATE vd_ops.authorization_line SET source_values_minor=$2::jsonb WHERE workspace_id=$1",[w,JSON.stringify({"Approved amount":1000,"Other amount":2000})]);
+    if(route==="APPROVE_UPLOAD"){
+     await db.query("UPDATE vd_ops.commercial_revision SET auto_bid=true WHERE workspace_id=$1",[w]);
+     await db.query("INSERT INTO vd_ops.promotion(workspace_id,promotion_id,commercial_id,commercial_revision,state) VALUES($1,'PROMO','B',1,'EXISTING_NOT_FINAL_LOADED')",[w]);
+     await db.query("INSERT INTO vd_ops.promotion_line(workspace_id,promotion_id,line_id,mapping_id,sku,quantity,currency,base_minor,funding_minor) SELECT workspace_id,'PROMO',line_id,mapping_id,sku,quantity,currency,base_minor,funding_minor FROM vd_ops.authorization_line WHERE workspace_id=$1",[w]);
+    }
+   });
+   const svc=makeService(l,{typed}),msg=await deliver(l,"mail-"+suffix);
+   const prepared=await svc.intakeOperational({caseId:msg.caseId,messageId:msg.messageId},"CI processor");
+   assert.equal(prepared.operational.status,"READY_FOR_EXISTING_EXECUTION_GATE",JSON.stringify(prepared.operational.validation?.checks?.filter(x=>!["PASS","NA"].includes(x.result))||prepared.operational.code));
+   const req={caseId:prepared.id,expectedVersion:prepared.version,key:"submit-"+suffix,action:{type:"SUBMIT"}};
+   const done=await svc.act(req,"CI processor");
+   assert.equal(done.stage,1,JSON.stringify(done.operational.verification));assert.equal(done.operational.verification.verificationStatus,"PASS");assert.equal(done.sold,0);
+   assert.equal(done.operational.execution.result.route,route);
+   assert.equal(done.operational.execution.result.commercialRevision,route==="APPROVE_UPLOAD"?1:2);
+   const observed=(await pool.query("SELECT (SELECT count(*)::int FROM vd_ops.operational_transaction WHERE workspace_id=$1) tx,(SELECT count(*)::int FROM vd_ops.verification_receipt WHERE workspace_id=$1 AND status='PASS') receipts,(SELECT count(*)::int FROM vd_ops.operational_request WHERE workspace_id=$1 AND parent_request_id IS NOT NULL) children,(SELECT count(*)::int FROM vd_ops.load_line WHERE workspace_id=$1) loads,(SELECT count(*)::int FROM vd_ops.eligible_sale WHERE workspace_id=$1) sales",[l.workspace])).rows[0];
+   assert.deepEqual(observed,{tx:1,receipts:1,children:route==="AMEND_CREATE_ACOP"?1:0,loads:route==="APPROVE_SOCOP"?0:1,sales:0});
+   const replay=await svc.act(req,"CI processor");assert.equal(replay.operational.verification.actionId,done.operational.verification.actionId);
+   console.log("PASS integrated generic FO route "+route);
+  }
  }finally{
   if(pool)await pool.end();
   // Only the fresh, process-scoped, explicitly local CI database is removed.
