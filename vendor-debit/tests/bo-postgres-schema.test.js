@@ -83,6 +83,18 @@ test("BO additive migration and generic source seed coexist with original operat
   const unmatched=await bo.loadCreditFirst(pool,{workspace:"bo-reset-ci",creditId:"CN3"});assert.equal(unmatched.status,"WAIT_CLAIM");assert.equal(Number(unmatched.balance.unallocated_minor),40000);
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_recovery WHERE workspace_id='bo-reset-ci'")).rows[0].n,0);
   console.log("PASS independent two-credit matching, exact residual and fund conservation; unmatched funds retained");
+  const settlement=require("../core/bo-settlement"),sargs={...args,match:{receipt:draft,verification:verified},policy:{allowDispute:true,allowSimulatedAP:true}};
+  const hold=await settlement.prepare(pool,sargs);assert.equal(hold.status,"WAIT_PAYMENT_COMPLETION_CONFIRMATION");assert.equal(hold.residualMinor,20000);
+  await pool.query("INSERT INTO vd_ops.bo_evidence(workspace_id,evidence_id,kind,source_ref,source_revision,observed_at) VALUES('bo-reset-ci','CONF-EV','APPROVAL','fictional-confirmation',1,now())");
+  await pool.query("INSERT INTO vd_ops.bo_approval(workspace_id,approval_id,claim_id,role_code,decision,approved_minor,scope_digest,evidence_id,decided_at) VALUES('bo-reset-ci','CONF1','CLAIM1','PAYMENT_COMPLETION','APPROVED',20000,$1,'CONF-EV',now())",[hold.scopeDigest]);
+  const ready=await settlement.prepare(pool,sargs);assert.equal(ready.status,"READY_FOR_DISPUTE_REVIEW");assert.equal(ready.lines[0].residualMinor,20000);
+  const recovery=await ledger._tx(db=>settlement.commit(db,sargs,ready));
+  const check=await ledger._tx(db=>settlement.verify(db,sargs,recovery));
+  assert.equal(check.status,"VERIFIED_DISPUTE_DRAFT");assert.equal(check.amountMinor,20000);assert.equal(check.canSend,false);assert.equal(check.canClose,false);
+  await assert.rejects(ledger._tx(db=>settlement.close(db,sargs,recovery,check)),/BO_AP_VERIFICATION_REQUIRED/);
+  assert.equal((await pool.query("SELECT state FROM vd_ops.bo_claim WHERE workspace_id='bo-reset-ci' AND claim_id='CLAIM1'")).rows[0].state,"OPEN");
+  assert.equal((await bo.loadCreditFirst(pool,{workspace:"bo-reset-ci",creditId:"CN3"})).balance.unallocated_minor,"40000");
+  console.log("PASS confirmed partial residual dispute draft, no external send, no premature closure");
   console.log("PASS BO migration, source/fund readback and configured supervisor non-destructive reference preparation");
  }finally{
   if(pool)await pool.end();
