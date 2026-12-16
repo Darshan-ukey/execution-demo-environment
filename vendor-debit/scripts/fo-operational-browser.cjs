@@ -1,0 +1,46 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),http=require("node:http");
+const {chromium}=require("playwright"),{makeCase}=require("../core/fo-operational-case");
+const source={sender:"requester@example.test",subject:"Fictional operational approval",body:"Please validate this commercial request."};
+const fields={vendor_name:{value:"Example Vendor",confidence:.99,status:"EXTRACTED",evidence:{quote:"Example Vendor",page:1}},reseller_id:{value:"R",confidence:.98,status:"EXTRACTED",evidence:{quote:"Reseller R",page:1}}};
+const fact=(value)=>({value,confidence:.98,status:"EXTRACTED",evidence:{quote:"L1 VPN1 2 100.00 10.00",page:1}});
+const line={fields:{line_id:fact("L1"),vpn:fact("VPN1"),quantity:fact(2),base:fact(10000),funding:fact(1000)},sourceValues:{}};
+function make(id,held=false){
+ const prepared={status:held?"HELD":"READY_FOR_EXISTING_EXECUTION_GATE",code:held?"FO_COMMERCIAL_REVIEW_REQUIRED":null,configRevision:1,asOf:"2026-12-18",reference:{requestRef:"RQ",approvalRef:"A",expectedRequestRevision:1,expectedCommercialRevision:1},email:{fields,lines:[line]},document:{fields:{...fields,end_user_name:{value:"Example Customer",confidence:.95,status:"EXTRACTED",evidence:{quote:"End customer Example Customer",page:2}}},lines:[line]},input:{email:{vendor_name:"Example Vendor",vendor_id:"V",country_code:"GB",programme_id:"P",approval_ref:"A",reseller_id:"R",currency:"GBP",valid_from:"2026-12-01",valid_to:"2027-01-31"},sourceEvidence:{documentSha256:"a".repeat(64)}},validation:{ready:!held,route:"SO_COP_SUBMIT",policyRevision:1,checks:[{id:"APPROVAL",stage:"approval",result:"PASS",reason:"Matched",expected:"A",observed:"A",applicability:"REQUIRED"},{id:"OPTIONAL",stage:"customer",result:"NA",reason:"Not applicable",applicability:"NOT_APPLICABLE"},{id:"SOURCE_VALUE",stage:"pricing",result:held?"FAIL":"PASS",expected:1000,observed:held?2000:1000,reason:"Exact minor-unit comparison",applicability:"REQUIRED"}],actions:held?[]:["SUBMIT_REQUEST"],control:{lineCount:1,quantity:2,fundingMinor:2000,currency:"GBP",tat:{status:"LATE",elapsedMinutes:61,limitMinutes:60,assessedAt:"2026-12-18T10:01:00Z"}}},operationalLines:[{line_id:"L1",vpn:"VPN1",sku:"SKU1",quantity:2,base_minor:10000,funding_minor:1000,currency:"GBP"}],trace:[{task:"fo_validation",status:held?"REVIEW":"PASS",at:"2026-12-18T10:01:00Z",configRevision:1,promptVersion:"fo-v1",details:{checks:[]}}]};
+ if(held){prepared.clarification={body:"Please provide the missing approval revision.",fields:["approval revision"],requiresHumanReview:true,autoEligible:false};prepared.replayCandidates=[{id:"b".repeat(64),chunk:{id:"DOC",page:1,text:"Frozen source fragment"},original:{status:"FAILED",configRevision:1,promptVersion:"fo-v1"}}];}
+ return makeCase({caseId:id,messageId:"MSG-"+id,source,documents:[{attachment_id:"ATT",filename:"approval.pdf",mime_type:"application/pdf"}],prepared,actor:"Browser test"});
+}
+(async()=>{
+ const html=fs.readFileSync(path.join(__dirname,"../demo/lifecycle-standalone.html")),server=http.createServer((req,res)=>{res.setHeader("Content-Type","text/html");res.end(html);});
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));const browser=await chromium.launch({headless:true}),page=await browser.newPage(),errors=[],requests=[],cases=[make("VD-FO-READY"),make("VD-FO-HELD",true)];page.on("pageerror",e=>errors.push(e.message));
+ try{
+  await page.goto("http://127.0.0.1:"+server.address().port);await page.waitForFunction(()=>!!window.LifecycleDemo);
+  await page.route("**/api/case-ledger**",route=>{
+   const req=route.request();if(!req.headers()["x-demo-operator-token"])return route.fulfill({status:401,json:{error:"DEMO_ACCESS_REQUIRED"}});
+   if(req.method()==="GET")return route.fulfill({json:req.url().includes("lifecycle-status")?{autonomyEnabled:false,schedulerCredentialConfigured:false}:{cases}});
+   const body=req.postDataJSON();requests.push(body);const c=cases.find(x=>x.id===body.caseId);
+   if(body.type==="LIFECYCLE_FO_REPLAY"){c.operational.replayResults=[{mode:"ISOLATED_REPLAY",canAdvance:false,promptVersion:"fo-v2",candidateId:body.candidateId}];c.version++;return route.fulfill({json:c});}
+   if(body.type==="LIFECYCLE_ACTION"&&body.action.type==="SUBMIT"){
+    c.operational.status="VERIFICATION_FAILED";c.operational.verification={actionId:"TEST",verificationStatus:"FAIL",canHandoff:false};c.operational.code="FO_VERIFICATION_FAILED";c.version++;return route.fulfill({json:c});
+   }
+   return route.fulfill({status:400,json:{error:"UNEXPECTED_TEST_REQUEST"}});
+  });
+  await page.locator('[data-act="connect"]').first().click();await page.locator("#backendToken").fill("mock-browser-only");await page.locator("#connectConfirm").click();await page.waitForFunction(()=>document.getElementById("environmentMode").textContent.includes("Connected"));
+  const open=id=>page.evaluate(id=>window.LifecycleDemo.openCase(id),id);
+  await open("VD-FO-HELD");
+  assert.match(await page.locator("#app").innerText(),/TAT LATE/);
+  assert.match(await page.locator("#app").innerText(),/Clarification PREPARED_NOT_SENT/);
+  assert.match(await page.locator("#app").innerText(),/Example Customer/);
+  assert.match(await page.locator("#app").innerText(),/VPN1/);
+  assert.equal(await page.locator('[data-act="submit"]').count(),0);
+  await page.locator('[data-tab="agents"]').click();assert.match(await page.locator("#app").innerText(),/Isolated subtask replay/);
+  await page.locator('[data-act="opreplay"]').click();await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("Replay · Completed"));
+  assert.equal(requests.filter(x=>x.type==="LIFECYCLE_FO_REPLAY").length,1);
+  assert.equal(cases[1].stage,0);
+  await open("VD-FO-READY");await page.locator('[data-act="submit"]').click();
+  await page.waitForFunction(()=>document.querySelector("#app").textContent.includes("VERIFICATION_FAILED"));
+  assert.equal(cases[0].stage,0);assert.equal(await page.locator('[data-act="submit"]').count(),0);
+  assert.equal(requests.filter(x=>x.type==="LIFECYCLE_ACTION").length,1);assert.deepEqual(errors,[]);
+  console.log("PASS focused FO browser: conditional evidence, TAT, held clarification, isolated replay, verification failure (mock API)");
+ }finally{await browser.close();await new Promise(r=>server.close(r));}
+})().catch(e=>{console.error(e);process.exitCode=1;});
