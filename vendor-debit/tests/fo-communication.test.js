@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
 const {defaults}=require("../core/fo-agent-contracts");
-const {missingFrom,validatePlan,draftClarification}=require("../core/fo-communication");
+const {missingFrom,validatePlan,draftClarification,replayClarification}=require("../core/fo-communication");
 const missing={status:"HELD",code:"FO_EXTRACTION_REVIEW_REQUIRED",email:{issues:[{code:"MISSING_SOURCE_FIELD",field:"reseller_id"}]},document:{issues:[{code:"MISSING_SOURCE_FIELD",field:"approval_revision"}]}};
 function config(){const c={revision:3,agents:defaults()};c.agents.fo_communication.enabled=true;return c;}
 test("clarification distinguishes missing email/PDF fields from internal mismatches",()=>{
@@ -27,4 +27,12 @@ test("missing plus conflicting evidence never qualifies for auto-send",async()=>
  const r=structuredClone(missing);r.email.issues.push({code:"CONFLICTING_SOURCE_FIELD",field:"currency"});
  const d=await draftClarification(r,config(),{env:{AI_ENABLED:"true"},gateway:async()=>({raw:{keys:["EMAIL:reseller_id","DOCUMENT:approval_revision"],style:"DIRECT"}}),recordRun:async()=>"RUN-TEST"});
  assert.equal(d.autoEligible,false);assert.equal(d.requiresHumanReview,true);
+});
+
+test("communication replay freezes original missing fields and has no send or advancement effect",async()=>{
+ const original=await draftClarification(missing,config(),{env:{AI_ENABLED:"true"},gateway:async()=>{throw Error("TEST_FAILURE");},recordRun:async()=>"RUN-FAIL"});
+ const candidate=JSON.parse(JSON.stringify(original.replayCandidate)),revised=config();revised.revision=4;revised.agents.fo_communication.promptVersion="revised-comm";
+ const runs=[];const out=await replayClarification(candidate,revised,{env:{AI_ENABLED:"true"},gateway:async q=>{assert.equal(q.body,candidate.chunk.text);return {raw:{keys:["DOCUMENT:approval_revision","EMAIL:reseller_id"],style:"POLITE"}};},recordRun:async row=>{runs.push(row);return "RUN-REPLAY";}});
+ assert.equal(out.canSend,false);assert.equal(out.canAdvance,false);assert.equal(out.original.configRevision,3);assert.equal(out.configRevision,4);assert.equal(out.comparison.outputChanged,true);assert.equal(original.autoEligible,false);assert.equal(runs[0].mode,"FO_REPLAY_AI_PROPOSAL");
+ candidate.chunk.text+=" changed";await assert.rejects(replayClarification(candidate,revised),/FO_REPLAY_INPUT_CHANGED/);
 });
