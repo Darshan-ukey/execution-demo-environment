@@ -61,7 +61,7 @@ function applyAction(c,action,{actor,autoPolicy=false}={}){
  return c;
 }
 class LifecycleStore{
- constructor(ledger,{env=process.env,extractor=extraction.extract,reader=mailReader.read,operationalPrepare=null,operationalAdapter=null,operationalConfig=null}={}){this.operationalPrepare=operationalPrepare;this.operationalAdapter=operationalAdapter;this.operationalConfig=operationalConfig;this.reader=reader;this.ledger=ledger;this.pool=ledger.pool;this.workspace=ledger.workspace;this.env=env;this.extractor=extractor;}
+ constructor(ledger,{env=process.env,extractor=extraction.extract,reader=mailReader.read,operationalPrepare=null,operationalAdapter=null,operationalConfig=null,operationalBoReview=null}={}){this.operationalBoReview=operationalBoReview;this.operationalPrepare=operationalPrepare;this.operationalAdapter=operationalAdapter;this.operationalConfig=operationalConfig;this.reader=reader;this.ledger=ledger;this.pool=ledger.pool;this.workspace=ledger.workspace;this.env=env;this.extractor=extractor;}
  async list(){const r=await this.pool.query("SELECT state->'lifecycle' AS lifecycle FROM vd_task_snapshots WHERE workspace_id=$1 AND state ? 'lifecycle' ORDER BY case_id LIMIT 200",[this.workspace]);return {cases:r.rows.map(x=>model.upgradeFo(x.lifecycle)),persistence:'POSTGRES',workspace:this.workspace};}
  async get(caseId){const r=await this.pool.query("SELECT state->'lifecycle' AS lifecycle FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2",[this.workspace,caseId]);return model.upgradeFo(r.rows[0]?.lifecycle)||null;}
  async nextCaseId(fixtureId){const r=await this.pool.query("SELECT case_id,state ? 'lifecycle' AS live,state ? 'lifecycleArchive' AS archived FROM vd_task_snapshots WHERE workspace_id=$1 AND (case_id=$2 OR case_id LIKE $3)",[this.workspace,fixtureId,fixtureId+'-R%']);if(!r.rows.some(x=>x.case_id===fixtureId&&x.archived))return fixtureId;const live=r.rows.find(x=>x.live);return live?live.case_id:fixtureId+'-R'+(r.rows.length+1);}
@@ -113,7 +113,7 @@ class LifecycleStore{
   if(!candidate)throw Error('BO_AGENT_FROZEN_INPUT_NOT_FOUND');
   const readConfig=this.operationalConfig||require('../../api/model-admin').readPg,config=await readConfig(this.env);
   let result;
-  try{result=await agent.run(candidate,config,{env:this.env},replay);}
+  try{result=await (this.operationalBoReview||agent.run)(candidate,config,{env:this.env},replay);}
   catch(e){result={candidateId:candidate.id,task:candidate.task,inputHash:candidate.inputHash,configRevision:config.revision,promptVersion:config.agents?.[candidate.task]?.promptVersion||null,error:/^[A-Z0-9_]{1,100}$/.test(e.message||'')?e.message:'BO_AGENT_REVIEW_FAILED',attempts:e.attempts||[],mode:replay?'ISOLATED_REPLAY':'EVIDENCE_REVIEW',canAdvance:false,canSend:false,canPost:false};}
   return this.ledger._tx(async db=>{
    const q=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=q.rows[0]?.state,c=state?.lifecycle,x=c?.operational;
