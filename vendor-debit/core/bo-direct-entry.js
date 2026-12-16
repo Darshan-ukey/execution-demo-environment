@@ -22,9 +22,9 @@ async function resolve(db,{workspace:w,kind,sourceId,mode,caseId}){
   need(!p.claim.case_id||p.claim.case_id===caseId,"BO_DIRECT_CLAIM_OWNED");
   if(p.claim.claim_type!=="DEBIT"){
    const special=await require("./bo-special-claims").load(db,{workspace:w,claimId,routePolicy:p.policy.config.bo_special_claim_policy});
-   return {status:"SPECIAL_CLAIM_EVIDENCE_VERIFIED_REVIEW",specialClaim:special,credit,claim:null,reference:{kind,sourceId},programmeId:p.claim.programme_id,policyRevision:p.policy.revision,reportingRequired:p.reportingRequired,vendorName:p.vendor.name,canCreateClaim:false,canAllocate:false};
+   if(p.policy.config.bo_special_claim_policy?.[p.claim.claim_type]?.allowMatching===true){claim=special;}else return {status:"SPECIAL_CLAIM_EVIDENCE_VERIFIED_REVIEW",specialClaim:special,credit,claim:null,reference:{kind,sourceId},programmeId:p.claim.programme_id,policyRevision:p.policy.revision,reportingRequired:p.reportingRequired,vendorName:p.vendor.name,canCreateClaim:false,canAllocate:false};
   }
-  claim=await admission.loadClaim(db,{workspace:w,claimId,reportingRequired:p.reportingRequired});
+  if(!claim)claim=await admission.loadClaim(db,{workspace:w,claimId,reportingRequired:p.reportingRequired});
  }catch(e){
   if(!/^(BO_|ACTIVITY_|DEMO_|TEST_WORKSPACE_REQUIRED|INVALID_OPERATION_MODE)/.test(e.message))throw e;
   return {status:"HELD",code:e.message,credit,claim:null,reference:{kind,sourceId},canCreateClaim:false};
