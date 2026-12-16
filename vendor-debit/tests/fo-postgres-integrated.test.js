@@ -122,6 +122,28 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   const actual=(await pool.query("SELECT (SELECT count(*)::int FROM vd_ops.bo_claim WHERE workspace_id=$1) claims,(SELECT count(*)::int FROM vd_ops.bo_claim_line WHERE workspace_id=$1) lines,(SELECT count(*)::int FROM vd_ops.bo_credit_note WHERE workspace_id=$1) credits,(SELECT count(*)::int FROM vd_ops.bo_allocation WHERE workspace_id=$1) allocations",[ledger.workspace])).rows[0];
   assert.deepEqual(actual,{claims:1,lines:1,credits:0,allocations:0});
   console.log("PASS independent BO claim admission, missing policy hold, reviewed submit, idempotent verified claim and wait for payment");
+  const matchEnv={...boEnv,VD_BO_PAYMENT_MATCH_ENABLED:"true"};
+  const matchService=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:ledger.workspace}),{env:matchEnv});
+  const paymentCheck={caseId:current.id,expectedVersion:persisted.version,key:"match-prepare",action:{type:"BO_MATCH_PREPARE"}};
+  await assert.rejects(boRestart.act(paymentCheck,"CI operator"),/BO_PAYMENT_MATCH_DISABLED/);
+  await assert.rejects(matchService.act(paymentCheck,"CI operator"),/BO_PAYMENT_POLICY_NOT_REGISTERED/);
+  await ledger._tx(async db=>{
+   const w=ledger.workspace;
+   await db.query("UPDATE vd_ops.programme_policy SET config=config||$2::jsonb WHERE workspace_id=$1",[w,JSON.stringify({bo_payment_policy:{enabled:true}})]);
+   await db.query("INSERT INTO vd_ops.bo_evidence(workspace_id,evidence_id,kind,source_ref,source_revision,observed_at) VALUES($1,'PAY-EV','PAYMENT_REPORT','fictional-payment-ci',1,now()),($1,'CN-EV','CREDIT_NOTE','fictional-credit-ci',1,now())",[w]);
+   await db.query("INSERT INTO vd_ops.bo_credit_note(workspace_id,credit_id,vendor_id,entity_id,credit_reference,vendor_reference,credit_date,currency,amount_minor,source_evidence_id,state) VALUES($1,'CN-CI','V','E','CN-CI',$2,'2026-12-20','GBP',1000,'CN-EV','RECEIVED')",[w,loaded.claim.vendor_reference]);
+   await db.query("INSERT INTO vd_ops.bo_payment_report(workspace_id,report_id,vendor_id,entity_id,period_start,period_end,source_evidence_id,status) VALUES($1,'PAY-CI','V','E','2026-12-01','2026-12-31','PAY-EV','COMPLETE')",[w]);
+   await db.query("INSERT INTO vd_ops.bo_payment_line(workspace_id,report_id,line_id,credit_id,vendor_reference,invoice_number,vpn,paid_quantity,currency,paid_minor) VALUES($1,'PAY-CI','L1','CN-CI',$2,$3,$4,1,'GBP',1000)",[w,loaded.claim.vendor_reference,loaded.lines[0].invoice,loaded.lines[0].vpn]);
+  });
+  const pmt=await matchService.act(paymentCheck,"CI operator");assert.equal(pmt.operational.boPayment.status,"READY_FOR_MATCH_REVIEW");assert.equal(pmt.operational.boPayment.allocationMinor,1000);
+  const matchAction={caseId:current.id,expectedVersion:pmt.version,key:"match-submit",action:{type:"BO_MATCH_SUBMIT"}};
+  await assert.rejects(matchService.act(matchAction,"CI operator",{automated:true}),/BO_MATCH_EXPLICIT_OPERATOR_REQUIRED/);
+  const matches=await Promise.all([matchService.act(matchAction,"CI finance reviewer"),matchService.act({...matchAction,key:"match-repeat"},"CI finance reviewer")]);
+  for(const m of matches){assert.equal(m.operational.boMatch.verification.status,"VERIFIED_SIMULATED_MATCH");assert.equal(m.operational.boMatch.verification.matchedMinor,1000);assert.equal(m.operational.boMatch.verification.residualMinor,0);assert.equal(m.operational.boMatch.verification.canPostAP,false);}
+  const fund=await pool.query("SELECT allocated_minor,unallocated_minor FROM vd_ops.bo_fund_balance WHERE workspace_id=$1 AND credit_id='CN-CI'",[ledger.workspace]);assert.deepEqual(fund.rows[0],{allocated_minor:"1000",unallocated_minor:"0"});
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_allocation WHERE workspace_id=$1",[ledger.workspace])).rows[0].n,1);
+  const final=await matchService.get(current.id);assert.equal(final.operational.boMatch.verification.verified,true);
+  console.log("PASS connected BO payment evidence, reviewed matching, concurrent replay and committed fund balance");
 
   const other=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_partial"});await seed(other);const failure=makeService(other,{partial:true}),mail=await deliver(other,"mail-partial");
   const c=await failure.intakeOperational({caseId:mail.caseId,messageId:mail.messageId},"CI processor");
