@@ -17,7 +17,7 @@ function claim(c,h){
 function collection(c,h){
  const r=h.model.recovery(c),t=h.totals(c),repl=r.route==='REPLACEMENT',got=repl?c.delivery:t.credit>0;
  return tracker(repl?'Replacement recovery · simulated':'Recovery from vendor · simulated',
-   [['Debit note emailed','ok'],[r.dispute?'Vendor disputed part':r.credits.some(x=>x.clubbed&&!x.matched)?'Credit note to match':r.followups.length?r.followups.length+' reminder(s) sent':'Awaiting vendor reply',r.dispute?'bad':r.followups.length||got||r.credits.length?'ok':''],[repl?'Goods delivered':'Credit received',got?'ok':''],[t.residual===0||(repl&&c.delivery)?'Fully recovered':'Open balance',t.residual===0||(repl&&c.delivery)?'ok':'']],
+   [['Debit note emailed','ok'],[r.dispute?(r.dispute.rejected?'Vendor rejected the claim':'Vendor disputed part'):r.credits.some(x=>(x.clubbed||x.wrongRef)&&!x.matched)?'Credit note to match':r.shortPayment?.state==='OPEN'?'Short payment'+(r.followups.length?' · '+r.followups.length+' reminder(s)':''):r.credits.some(x=>x.overpayment&&!x.resolution)?'Overpaid: refund the excess':r.followups.length?r.followups.length+' reminder(s) sent':r.noResponse?'No reply after 30 days':'Awaiting vendor reply',r.dispute||r.noResponse&&!r.followups.length&&!r.credits.length?'bad':r.shortPayment?.state==='OPEN'?'':r.followups.length||got||r.credits.length?'ok':''],[repl?'Goods delivered':'Credit received',got?'ok':''],[t.residual===0||(repl&&c.delivery)?'Fully recovered':'Open balance',t.residual===0||(repl&&c.delivery)?'ok':'']],
    r.documents.map(d=>h.esc(d.id)).join(' / '))
   +figures([['Claimed',h.money(c,t.claim)],[repl?'Replaced':'Credited',h.money(c,repl&&c.delivery?t.claim:t.credit)],['Still open',h.money(c,repl&&c.delivery?0:t.residual),t.residual&&!(repl&&c.delivery)?'warn':'good']]);
 }
@@ -25,7 +25,8 @@ function dispute(c,h){
  const r=h.model.recovery(c),d=r.dispute,t=h.totals(c);if(!d)return collection(c,h);
  const investigated=d.state!=='OPEN',resolved=d.state.startsWith('RESOLVED');
  const rows=[['What we claimed',h.money(c,t.claim),`${c.sold} units × ${h.money(c,c.rate)} · program ${h.esc(c.program)}`],['What the vendor credited',h.money(c,t.credit),h.esc(r.credits.filter(x=>x.matched).map(x=>x.id).join(', ')||'No credit yet')],['Difference',h.money(c,t.claim-t.credit),h.esc(d.reason||'Vendor response differs from our claim')]];
- if(d.findings)rows.push(['Approved source supports',h.money(c,t.claim-d.findings.proposedCorrection),`${h.esc(d.findings.sourceReference)} · correction of ${h.money(c,d.findings.proposedCorrection)} proposed`]);
+ const wo=r.adjustments.filter(x=>x.kind==='WRITE_OFF');if(wo.length)rows.push(['Written off',h.money(c,wo.reduce((n,x)=>n+x.amount,0)),h.esc(wo[0].reason)]);
+ if(d.findings&&d.findings.proposedCorrection)rows.push(['Approved source supports',h.money(c,t.claim-d.findings.proposedCorrection),`${h.esc(d.findings.sourceReference)} · correction of ${h.money(c,d.findings.proposedCorrection)} proposed`]);
  return tracker('Dispute · simulated',[['Raised','ok'],['Investigated',investigated?'ok':''],['Decision',resolved||d.state==='RESUBMITTED'?'ok':''],[resolved?'Closed':d.state==='RESUBMITTED'?'With vendor':'Open',resolved?'ok':'']],'')
   +`<div class="lines"><div class="eyebrow">Where the difference comes from</div><table><tbody>${rows.map(([k,v,n])=>`<tr><td>${k}<small>${n}</small></td><td><strong>${v}</strong></td></tr>`).join('')}</tbody></table></div>`;
 }

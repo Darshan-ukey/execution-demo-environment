@@ -219,8 +219,8 @@ async function attachments(payload,messageId,token,fetcher=fetch){
 async function sync(mailbox,{max=10,pageToken=""}={},env=process.env,fetcher=fetch){
  const token=await access(mailbox,env,fetcher);
  if(pageToken&&(typeof pageToken!=="string"||pageToken.length>2048||!/^[A-Za-z0-9_+=\/-]+$/.test(pageToken)))throw Error("INVALID_GMAIL_PAGE_TOKEN");
- const intake=require("./lifecycle-intake");const senderFilter=intake.simple(env)?intake.requester(env):null;
- const params=new URLSearchParams({maxResults:String(Math.min(Math.max(Number(max)||10,1),20)),q:"in:inbox"+(senderFilter?" from:"+senderFilter:"")});
+ const intake=require("./lifecycle-intake");
+ const params=new URLSearchParams({maxResults:String(Math.min(Math.max(Number(max)||10,1),20)),q:"in:inbox"+intake.senderQuery(env)});
  if(pageToken)params.set("pageToken",pageToken);
  const page=await gmailGet("messages?"+params,token,fetcher);
  const {PostgresCaseLedger}=require("./postgres-case-ledger");

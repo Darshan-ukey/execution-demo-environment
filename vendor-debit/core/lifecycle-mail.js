@@ -25,7 +25,7 @@ function discount(text){
  return null;
 }
 const TAT_WORDS=[[/^\s*1\s*h/i,'1h'],[/^\s*2\s*h/i,'2h'],[/same[\s-]*day/i,'same-day'],[/^\s*24\s*h/i,'24h']];
-const LABELS={program:/^(?:program(?:me)?(?:\s*(?:id|ref(?:erence)?|number|no\.?))?)$/i,vendor:/^(?:vendor|supplier|brand)$/i,approval:/^(?:approval(?:\s*(?:ref(?:erence)?|id|number|no\.?))?)$/i,reseller:/^(?:reseller|customer|partner)(?:\s*(?:id|code))?$/i,valid:/^(?:valid(?:ity)?|period|program dates?)$/i,validFrom:/^(?:valid ?from|start(?: date)?|from)$/i,validTo:/^(?:valid ?(?:to|until|till)|end(?: date)?|due date)$/i,tat:/^(?:tat|turnaround|priority)$/i};
+const LABELS={vendorCode:/^(?:vendor|supplier)\s*(?:code|id|number|no\.?)$/i,program:/^(?:program(?:me)?(?:\s*(?:id|ref(?:erence)?|number|no\.?))?)$/i,vendor:/^(?:vendor|supplier|brand)$/i,approval:/^(?:approval(?:\s*(?:ref(?:erence)?|id|number|no\.?))?)$/i,reseller:/^(?:reseller|customer|partner)(?:\s*(?:id|code))?$/i,valid:/^(?:valid(?:ity)?|period|program dates?)$/i,validFrom:/^(?:valid ?from|start(?: date)?|from)$/i,validTo:/^(?:valid ?(?:to|until|till)|end(?: date)?|due date)$/i,tat:/^(?:tat|turnaround|priority)$/i};
 /** Turns an email into the fields and SKU lines that are actually written in it. */
 function read(subject,body){
  const fields={},lines=[];
@@ -53,10 +53,12 @@ function read(subject,body){
  if(fields.program)fields.program=fields.program.toUpperCase().replace(/[^A-Z0-9-].*$/,'');
  return {fields,lines};
 }
-const vendorOf=(fields,lines)=>Object.keys(VENDORS).find(code=>fields.vendor&&VENDORS[code].name.toLowerCase().startsWith(fields.vendor.toLowerCase().split(' ')[0]))||(fields.vendor?null:Object.keys(VENDORS).find(code=>lines[0]?.sku.startsWith(code+'-')))||null;
+const codeOf=fields=>{const k=String(fields.vendorCode||'').trim().toUpperCase().replace(/^V(?:END(?:OR)?)?-/,'');return VENDORS[k]?k:null;};
+const byName=fields=>Object.keys(VENDORS).find(code=>fields.vendor&&VENDORS[code].name.toLowerCase().startsWith(fields.vendor.toLowerCase().split(' ')[0]))||null;
+const vendorOf=(fields,lines)=>byName(fields)||(fields.vendor?null:codeOf(fields)||(fields.vendorCode?null:Object.keys(VENDORS).find(code=>lines[0]?.sku.startsWith(code+'-'))))||null;
 /** Checks in the order the steps run; the first problem names the step that failed. */
 const pdfOf=list=>(list||[]).find(a=>/pdf/i.test(a.mimeType||a.mime_type||'')&&/\.pdf$/i.test(a.filename||'')&&(a.size??a.size_bytes??0)>0);
-function check({fields,lines,doubts=[]},{attachments}={}){
+function check({fields,lines,doubts=[]},{attachments,pdfOptional=false}={}){
  const problem=(stepId,reason)=>({stepId,reason}),code=vendorOf(fields,lines),v=code&&VENDORS[code];
  const calculated=[];
  let issue=null;const flag=(stepId,reason)=>{if(!issue)issue=problem(stepId,reason);};
@@ -66,7 +68,8 @@ function check({fields,lines,doubts=[]},{attachments}={}){
  if(missing.length)flag('extract','Missing from the email: '+missing.join(', '));
  if(doubts.length)flag('extract','The AI reader was not confident about: '+doubts.join(', '));
  const asks=[...missing];
- if(!v)flag('completeness',fields.vendor?`Vendor "${fields.vendor}" is not in the vendor list`:'Vendor could not be identified');
+ if(!v)flag('completeness',fields.vendor?`Vendor "${fields.vendor}" is not in the vendor list`:fields.vendorCode?`Vendor code ${fields.vendorCode} is not in the vendor master`:'Vendor could not be identified');
+ if(v&&fields.vendorCode){const given=codeOf(fields);if(!given)flag('completeness',`Vendor code ${fields.vendorCode} is not in the vendor master`);else if(given!==code)flag('completeness',`Vendor code ${fields.vendorCode} belongs to ${VENDORS[given].name}, not ${v.name}`);}
  if(v&&fields.reseller&&!v.resellers.includes(fields.reseller.toUpperCase()))flag('completeness',`Reseller ${fields.reseller} is not registered with ${v.name}`);
  if(fields.validFrom&&fields.validTo&&fields.validFrom>fields.validTo)flag('completeness','End date is before start date');
  lines.forEach((l,i)=>{
@@ -83,12 +86,12 @@ function check({fields,lines,doubts=[]},{attachments}={}){
   const label={FIXED:'Fixed amount',PCT_COST:d.value+'% off cost',PCT_MRP:`${d.value}% off MRP (${mrp})`,NEW_COST:'New net cost'}[d.type];
   calculated.push({id:'L'+n,sku:l.sku,reseller:String(fields.reseller||'').toUpperCase(),currency:v.currency,quantity:l.quantity,base:cost,mrp,rate,discountType:d.type,discountValue:d.value,discountLabel:label,rule:l.rule});
  });
- if(!pdfOf(attachments)){flag('completeness','Supporting approval PDF is not attached');asks.push('supporting approval PDF');}
+ if(!pdfOf(attachments)&&!pdfOptional){flag('completeness','Supporting approval PDF is not attached');asks.push('supporting approval PDF');}
  return {code,vendor:v,lines:calculated,issue,asks};
 }
 /** Writes what was read back onto the case. Used on arrival, on a reply and after a manual correction. */
 function apply(c,parsed){
- const {code,vendor,lines,issue,asks}=check(parsed,{attachments:c.attachments}),f=parsed.fields,pdf=pdfOf(c.attachments);
+ const {code,vendor,lines,issue,asks}=check(parsed,{attachments:c.attachments,pdfOptional:!!c.pdfOptional}),f=parsed.fields,pdf=pdfOf(c.attachments),waived=!pdf&&!!c.pdfOptional;
  const quantity=lines.reduce((n,l)=>n+l.quantity,0),sales=lines.map(l=>({...l,quantity:Math.ceil(l.quantity*3/4)}));
  Object.assign(c,{vendor:vendor?.name||f.vendor||'Vendor not identified',vendorCode:code||'UNK',country:vendor?.country||'SG',currency:vendor?.currency||'USD',
   program:f.program||'Reference not found',approval:f.approval||'',reseller:String(f.reseller||'').toUpperCase(),sku:lines[0]?.sku||'',rate:lines[0]?.rate||0,base:lines[0]?.base||0,
@@ -96,7 +99,7 @@ function apply(c,parsed){
   tatType:f.tat||vendor?.tat||'24h',readFields:{...f},readLines:parsed.lines.map(l=>({...l}))});
  delete c.backOffice;
  c.frontOffice={version:1,previousVersion:null,requestType:'NEW',companyCode:'DEMO-'+c.country,requestedLines:lines,preparedLines:lines.map(l=>({...l})),validFrom:f.validFrom||'',validTo:f.validTo||'',loadReceipt:null,
-  approvalEvidence:{kind:pdf?.simulated?'SIMULATED_PDF':'PDF_ATTACHMENT',present:!!pdf,name:pdf?.filename||null,documents:pdf&&!pdf.simulated?[pdf]:[],source:!pdf?'No PDF attached':pdf.simulated?'Simulated approval PDF for the demo':'Attached to the email'}};
+  approvalEvidence:{kind:waived?'NOT_REQUIRED':pdf?.simulated?'SIMULATED_PDF':'PDF_ATTACHMENT',present:!!pdf,waived,name:pdf?.filename||null,documents:pdf&&!pdf.simulated?[pdf]:[],source:waived?'Not required for this demo: details are taken from the email body':!pdf?'No PDF attached':pdf.simulated?'Simulated approval PDF for the demo':'Attached to the email'}};
  c.failure=issue?{stepId:issue.stepId,stage:0,reason:issue.reason,attempts:c.failure?.attempts||1,at:new Date().toISOString()}:null;
  // Ask the requester only for things the requester can supply.
  const before=c.pendingClarification;delete c.pendingClarification;c.clarificationPending=false;
@@ -110,7 +113,7 @@ function apply(c,parsed){
 /** The data as read, in a form a person can correct and submit again. */
 function editable(c){
  const f=c.readFields||{};
- return [['Program',f.program],['Vendor',f.vendor||(c.vendorCode!=='UNK'?c.vendor:'')],['Approval',f.approval],['Reseller',f.reseller],['Valid from',f.validFrom],['Valid to',f.validTo]].map(([k,v])=>k+': '+(v||'')).join('\n')+'\n\nSKU | Qty | Discount\n'+(c.readLines||[]).map(l=>`${l.sku} | ${l.quantity} | ${l.rule}`).join('\n');
+ return [['Program',f.program],['Vendor',f.vendor||(c.vendorCode!=='UNK'?c.vendor:'')],...(f.vendorCode?[['Vendor code',f.vendorCode]]:[]),['Approval',f.approval],['Reseller',f.reseller],['Valid from',f.validFrom],['Valid to',f.validTo]].map(([k,v])=>k+': '+(v||'')).join('\n')+'\n\nSKU | Qty | Discount\n'+(c.readLines||[]).map(l=>`${l.sku} | ${l.quantity} | ${l.rule}`).join('\n');
 }
 function log(c,title,detail,actor){model.event(c,title,detail,actor,{channel:'email'});}
 function outcome(c,issue){
@@ -119,7 +122,7 @@ function outcome(c,issue){
 }
 const bare=text=>String(text||'').replace(/^\s*((re|fw|fwd)\s*:\s*)+/i,'').trim().toLowerCase();
 const terms=rule=>{const d=discount(rule);return d?d.type+':'+d.value:String(rule||'').trim().toLowerCase();};
-const NAMES={vendor:'Vendor',approval:'Approval reference',reseller:'Reseller',validFrom:'Valid from',validTo:'Valid to',tat:'TAT'};
+const NAMES={vendor:'Vendor',vendorCode:'Vendor code',approval:'Approval reference',reseller:'Reseller',validFrom:'Valid from',validTo:'Valid to',tat:'TAT'};
 /** What a later email would change. Filling a gap is not a change. */
 function changes(c,parsed){
  const list=[],old=c.readFields||{};
@@ -147,7 +150,7 @@ function receive(cases,email){
   return {case:closed,result:'flagged'};
  }
  if(open){
-  open.messages.push(message);open.attachments=[...(open.attachments||[]),...files];log(open,'Reply received and linked to this case',email.subject,'Intake agent');
+  if(email.pdfOptional)open.pdfOptional=true;open.messages.push(message);open.attachments=[...(open.attachments||[]),...files];log(open,'Reply received and linked to this case',email.subject,'Intake agent');
   const diff=changes(open,parsed);
   if(diff.length){
    open.pendingChange={messageId,at,changes:diff,parsed:{fields:parsed.fields,lines:parsed.lines,doubts:parsed.doubts||[]}};
@@ -159,7 +162,7 @@ function receive(cases,email){
  }
  let n=1;while(cases.some(c=>c.id===`VD-E${String(n).padStart(2,'0')}`))n++;
  const c={id:email.caseId||`VD-E${String(n).padStart(2,'0')}`,origin:'EMAIL',scenario:'EMAIL',name:'Program request by email',story:'Created from an incoming email.',pricingMode:'DELTA',basis:0,percent:0,version:0,
-  owner:'Aisha Shah',queue:'Front Office',stage:0,mode:'Assisted',priority:'Normal',age:0,history:[],messages:[message],attachments:files,edits:{},reviewed:false,repaired:false,receivedAt:at,threadId:email.threadId||null,sourceEmail:message,extractionRun:email.extraction||{mode:'RULE_READER'}};
+  owner:'Aisha Shah',queue:'Front Office',stage:0,mode:'Assisted',priority:'Normal',age:0,history:[],messages:[message],attachments:files,edits:{},reviewed:false,repaired:false,receivedAt:at,pdfOptional:!!email.pdfOptional,threadId:email.threadId||null,sourceEmail:message,extractionRun:email.extraction||{mode:'RULE_READER'}};
  log(c,'Email received and case opened',email.subject,'Intake agent');
  outcome(c,apply(c,parsed));if(email.simulate!==false)simulateSend(c);cases.push(c);
  return {case:c,result:'new'};
@@ -167,7 +170,7 @@ function receive(cases,email){
 /** A person can finish a step by hand, but cannot wave through data that still fails the checks. */
 function guardManual(c){
  if(c.origin!=='EMAIL'||c.stage!==0)return;
- const {issue}=check({fields:c.readFields,lines:c.readLines},{attachments:c.attachments});
+ const {issue}=check({fields:c.readFields,lines:c.readLines},{attachments:c.attachments,pdfOptional:!!c.pdfOptional});
  if(issue)throw Error(issue.stepId==='completeness'&&/PDF/.test(issue.reason)?'The approval PDF is required. Ask the requester to send it.':'Correct the details first: '+issue.reason);
 }
 /** A person decides what happens to changed terms. Approved records are never rewritten. */
