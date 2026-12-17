@@ -6,15 +6,15 @@ DECLARE
  q jsonb; ln jsonb; rec record; ref record; qty bigint; ret bigint; total bigint;
  seen text[]:=ARRAY[]::text[]; line_seen text[]; dt date; receipt jsonb;
 BEGIN
- IF src<>'fo-reset-convergence-v2' OR dst !~ '^fo-reset-ck-connected-[a-z0-9-]{1,40}$'
+ IF src IS DISTINCT FROM 'fo-reset-convergence-v2' OR dst IS NULL OR dst !~ '^fo-reset-ck-connected-[a-z0-9-]{1,40}$'
  OR jsonb_typeof(profiles) IS DISTINCT FROM 'array' OR jsonb_array_length(profiles) NOT BETWEEN 1 AND 50
  THEN RAISE EXCEPTION 'CONNECTED_REFERENCE_SCOPE'; END IF;
  IF NOT EXISTS (SELECT 1 FROM vd_ops.workspace WHERE workspace_id=src AND seed_revision='CK-CONVERGENCE-REFERENCE-v2' AND synthetic_only)
  THEN RAISE EXCEPTION 'CONNECTED_REFERENCE_SOURCE'; END IF;
  receipt:=vd_ops.clone_demo_reference(src,dst);
  FOR q IN SELECT value FROM jsonb_array_elements(profiles) LOOP
-  IF q->>'requestRef' IS NULL OR q->>'requestRef'=ANY(seen) OR q->>'id' IS NULL
-   OR q->>'kind' IS DISTINCT FROM 'SALE' OR q->>'claimOrigin' NOT IN ('BACK_OFFICE','SYSTEM')
+  IF q->>'requestRef' IS NULL OR q->>'requestRef'=ANY(seen) OR nullif(q->>'id','') IS NULL
+   OR q->>'kind' IS DISTINCT FROM 'SALE' OR COALESCE(q->>'claimOrigin','') NOT IN ('BACK_OFFICE','SYSTEM')
    OR q->>'revision' IS DISTINCT FROM '1' OR q->'enabled' IS DISTINCT FROM 'true'::jsonb
    OR jsonb_typeof(q->'reportingRequired') IS DISTINCT FROM 'boolean'
    OR jsonb_typeof(q->'lines') IS DISTINCT FROM 'array'
