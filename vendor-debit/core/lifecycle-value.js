@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-const decisions=new Set(['VALIDATE','SUBMIT','REVIEW_FO_FIELD','TAKE_OVER','RETURN_TO_AI','REJECT','RESOLVE','ADJUST','AP_ACK','RESUBMIT','RESOLVE_UNMATCHED','RECOVERY_ROUTE','EDIT','EXTRACTION_REVIEW','RETRY_STEP','MANUAL_STEP','EMAIL_CORRECT','CLOSE_EARLY','ACCEPT_CHANGE','KEEP_CURRENT','ACK_NOTICE']);
+const decisions=new Set(['VALIDATE','SUBMIT','REVIEW_FO_FIELD','TAKE_OVER','RETURN_TO_AI','REJECT','RESOLVE','ADJUST','AP_ACK','RESUBMIT','RESOLVE_UNMATCHED','MATCH_CREDIT','RECOVERY_ROUTE','EDIT','EXTRACTION_REVIEW','RETRY_STEP','MANUAL_STEP','EMAIL_CORRECT','CLOSE_EARLY','ACCEPT_CHANGE','KEEP_CURRENT','ACK_NOTICE']);
 const time=x=>typeof x==='string'?Date.parse(x):NaN;
 function record(c,{key,action,origin,stageBefore,status,at=new Date().toISOString(),fromCreation=false}){
  c.valueReceipts=c.valueReceipts||[];

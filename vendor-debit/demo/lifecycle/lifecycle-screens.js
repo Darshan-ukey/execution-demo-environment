@@ -9,13 +9,15 @@ const figures=items=>`<div class="figures">${items.map(([k,v,tone])=>`<div class
 
 function claim(c,h){
  const sent=c.stage>1||c.outputIssued,docs=h.model.boDocuments(c),bad=h.model.boChecks(c).some(x=>!x.ok);
- return tracker('Debit note · simulated',[['Sales matched',bad?'':'ok'],['Claim checked',bad?'bad':'ok'],[sent?'Approved':'Approval pending',sent?'ok':''],[sent?'Sent to vendor':'Not sent',sent?'ok':'']],
-  docs.map(d=>`${h.esc(d.id)} · ${d.quantity} units · ${h.money(c,d.amount)}`).join(' &nbsp;|&nbsp; '));
+ const system=h.model.vendorChannel?.(c)==='SYSTEM';
+ return tracker('Debit note · simulated',[['Sales pulled from SAP','ok'],['Debit note drafted by AI agent',bad?'bad':'ok'],[sent?'Approved':'Approval pending',sent?'ok':''],[sent?'Emailed to vendor by email agent':'Email not sent yet',sent?'ok':'']],
+  docs.map(d=>`${h.esc(d.id)} · ${d.quantity} units · ${h.money(c,d.amount)}`).join(' &nbsp;|&nbsp; ')+(system?' &nbsp;|&nbsp; This vendor also gets the claim from the system; the email still goes out':''))
+  +figures([['Approved units',String(c.approved)],['Sold (SAP)',String(c.sold)],['Claimable',h.money(c,h.totals(c).claim),'good']]);
 }
 function collection(c,h){
  const r=h.model.recovery(c),t=h.totals(c),repl=r.route==='REPLACEMENT',got=repl?c.delivery:t.credit>0;
  return tracker(repl?'Replacement recovery · simulated':'Recovery from vendor · simulated',
-   [['Debit sent','ok'],[r.followups.length?r.followups.length+' reminder(s) sent':'Awaiting response',r.followups.length||got?'ok':''],[repl?'Goods delivered':'Credit received',got?'ok':''],[t.residual===0||(repl&&c.delivery)?'Fully recovered':'Open balance',t.residual===0||(repl&&c.delivery)?'ok':'']],
+   [['Debit note emailed','ok'],[r.dispute?'Vendor disputed part':r.credits.some(x=>x.clubbed&&!x.matched)?'Credit note to match':r.followups.length?r.followups.length+' reminder(s) sent':'Awaiting vendor reply',r.dispute?'bad':r.followups.length||got||r.credits.length?'ok':''],[repl?'Goods delivered':'Credit received',got?'ok':''],[t.residual===0||(repl&&c.delivery)?'Fully recovered':'Open balance',t.residual===0||(repl&&c.delivery)?'ok':'']],
    r.documents.map(d=>h.esc(d.id)).join(' / '))
   +figures([['Claimed',h.money(c,t.claim)],[repl?'Replaced':'Credited',h.money(c,repl&&c.delivery?t.claim:t.credit)],['Still open',h.money(c,repl&&c.delivery?0:t.residual),t.residual&&!(repl&&c.delivery)?'warn':'good']]);
 }
