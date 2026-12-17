@@ -51,3 +51,6 @@ BO-00/01 then BO-02 scenario/field contracts; additive neutral BO-03A may procee
 
 ## Verified BO-to-Collection routing — 16 December
 Exact candidate 55123e8bada7b9b20662da8cbe449628aa4abb7c, CI 49828605859/job 153530208390: 566/566 native, zero failures/skips, standalone parity and both Chromium suites PASS. Actual disposable PostgreSQL connected case now transfers verified BO claim to stage 2 Collection; retains prior BO snapshot; payment preparation and reviewed simulated matching occur in Collection. Repeated claim/match actions and independent read-back still pass. Dedicated mocked API browser tests exercise claim handoff and Collection payment controls. No automatic dispute or AP posting, no selected normal demo recipe activation. Direct BO entry, non-sale scenarios, recovery and AP gates, agent orchestration/replay and complete acceptance remain open. EXT-01–07 unchanged.
+
+## 17 December — operational data convergence
+[Operational data convergence gates](OPERATIONAL-DATA-CONVERGENCE.md) govern remaining FO/BO seed consolidation, reference workbook, synchronized 20–25 message pack and acceptance. Existing prepared/test evidence is not consolidated dataset certification. CK-D01 in progress; CK-D02–08 open. No production or external activation.
