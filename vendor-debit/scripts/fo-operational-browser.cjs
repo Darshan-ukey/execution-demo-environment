@@ -20,7 +20,7 @@ function make(id,held=false){
   await page.goto("http://127.0.0.1:"+server.address().port);await page.waitForFunction(()=>!!window.LifecycleDemo);
   await page.route("**/api/case-ledger**",route=>{
    const req=route.request();if(!req.headers()["x-demo-operator-token"])return route.fulfill({status:401,json:{error:"DEMO_ACCESS_REQUIRED"}});
-   if(req.method()==="GET")return route.fulfill({json:req.url().includes("lifecycle-status")?{autonomyEnabled:false,schedulerCredentialConfigured:false}:{cases}});
+   if(req.method()==="GET")return route.fulfill({json:req.url().includes("lifecycle-status")?{autonomyEnabled:false,schedulerCredentialConfigured:false,operationalMode:true,boDirectEntry:true}:{cases}});
    const body=req.postDataJSON();requests.push(body);const c=cases.find(x=>x.id===body.caseId);
    if(body.type==="LIFECYCLE_FO_REPLAY"){c.operational.replayResults=[{mode:"ISOLATED_REPLAY",canAdvance:false,promptVersion:"fo-v2",candidateId:body.candidateId}];c.version++;return route.fulfill({json:c});}
    if(body.type==="LIFECYCLE_FO_CONFIRM"){
