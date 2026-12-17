@@ -51,6 +51,14 @@ body.in-case header,body.in-case footer{display:none}body.in-case main{padding:1
 
 .steps li b.by{grid-column:2;font-weight:400;font-size:10px;color:var(--muted)}.handover{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;margin:8px 0 4px;font-size:12px}.handover dt{font-weight:600}.handover dd{margin:0}.handover dd p{margin:0 0 3px}
 .agent-trail{width:100%;font-size:12px}.agent-trail td{vertical-align:top;padding:3px 6px}
+/* Autopilot: status bar, same-screen handover, compare view and pop-up notices */
+.ap-bar{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--line);border-left:5px solid #4b9cce;background:white;border-radius:10px;padding:12px 16px;margin-bottom:12px}.ap-bar.run{border-left-color:#4b9cce}.ap-bar.done{border-left-color:var(--green)}.ap-bar.failed{border-left-color:#c0392b}.ap-bar.review{border-left-color:#d49b1c}.ap-bar.off{border-left-color:#9aa9b0}.ap-bar.run strong::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#4b9cce;margin-right:8px;animation:ap-pulse 1.2s infinite}@keyframes ap-pulse{50%{opacity:.25}}
+.ap-controls{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.ap-controls label{font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:3px}.ap-controls select{padding:6px;border:1px solid var(--line);border-radius:6px;max-width:240px}
+.ap-handover{border:1px solid #f0d58c;background:#fffaf0;border-radius:10px;padding:14px 16px;margin-bottom:12px}.ap-handover.failed{border-color:#f1b4ab;background:#fff6f4}.ap-handover>strong{display:block;margin-bottom:8px}.ap-handover dl{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;margin:0}.ap-handover dt{font-weight:650;color:var(--ink)}.ap-handover dd{margin:0}.ap-handover dd p{margin:0 0 4px}.ap-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.steps.ap ol.ap-steps{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}.ap-steps li{display:grid;grid-template-columns:22px 1fr auto;gap:2px 8px;align-items:baseline;padding:6px 8px;border-radius:7px}.ap-steps li small{grid-column:2/4}.ap-steps li.done i{color:var(--green)}.ap-steps li.current{background:#eef6fb}.ap-steps li.failed{background:#fff0ed}.ap-steps li.failed i{color:#c0392b}.ap-steps li.waiting{background:#fff8e6}.ap-steps li.pending{color:var(--muted)}.ap-steps .by{font-size:11px;font-weight:600;color:#3d6475}
+.ap-compare{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0;max-height:60vh;overflow:auto}.ap-compare section{border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfdfd}.ap-compare h3{margin-bottom:8px}.ap-compare table{width:100%;border-collapse:collapse}.ap-compare td{border-bottom:1px solid var(--line);padding:4px 6px;vertical-align:top}.ap-compare mark{background:#ffe08a}.ap-mail{white-space:pre-wrap;font:12px ui-monospace,monospace;margin:0}#modal:has(.ap-compare){width:min(1100px,95vw)}
+#apNotices{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:10px;z-index:50;width:min(360px,92vw)}.ap-notice{background:white;border:1px solid var(--line);border-left:5px solid #4b9cce;border-radius:10px;padding:12px 14px;box-shadow:0 8px 24px rgba(16,43,59,.16);animation:ap-in .25s ease-out}.ap-notice.sales{border-left-color:#d49b1c}.ap-notice.closed,.ap-notice.loaded{border-left-color:var(--green)}.ap-notice.handover{border-left-color:#c0392b}.ap-notice p{font-size:13px;margin:4px 0}.ap-notice div{display:flex;gap:8px;margin-top:6px}@keyframes ap-in{from{transform:translateY(12px);opacity:0}}
+@media (max-width:760px){.ap-compare{grid-template-columns:1fr}.ap-handover dl{grid-template-columns:1fr}}
 </style></head>
 <body><div class="shell"><aside class="sidebar"><button class="menu-toggle" data-panel="menu" title="Collapse or expand menu" aria-label="Collapse or expand menu">‹</button><div class="brand"><span class="mark">▥</span><div>execution<span>lab</span><small>VENDOR DEBIT OPERATIONS</small></div></div><div class="nav-label">YOUR WORKSPACE</div><nav id="navigation"></nav><div class="sidebar-bottom"><div class="avatar">AS</div><div><strong id="personName">Aisha Shah</strong><small id="personRole">Operations processor</small></div></div><div class="environment"><span id="environmentMode">Demo data</span><br>Simulated ERP &amp; AP<br><a href="/vendor-debit/demo/communications.html">Mailbox · pull emails</a><br><a href="/vendor-debit/demo/workbench.html">Earlier workbench</a></div></aside><div class="body"><header><div><small>Execution Lab / Vendor Debit</small><h1 id="pageTitle">My work queue</h1></div><div class="header-actions"><span class="date" id="today"></span><label>Workspace role<select id="persona"><option value="processor">Processor · Aisha Shah</option><option value="supervisor">Supervisor · Morgan Lee</option></select></label><span id="mailStatus" class="mail-status"></span><a class="mail-link" href="/vendor-debit/demo/communications.html">Pull emails</a><button data-act="connect" id="connectButton">Connect backend</button><button id="refreshCases" data-act="refresh" hidden>Refresh cases</button><button id="resetButton" class="quiet">Reset demo</button></div></header><main id="app"></main><footer>Connected case lifecycle · Front Office → Back Office → Disputes / Collection → Reconciliation → AP Posting</footer></div></div><dialog id="modal"></dialog><div id="toast" role="status" aria-live="polite"></div>
 
@@ -582,6 +590,214 @@ const API={VENDORS,DESIGNATED,guardManual,read,check,discount,isoDate,receive,ap
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleMail=API;
 })(typeof window!=='undefined'?window:globalThis);
 ;
+/* Autopilot: carries one case from the programme email to a closed recovery, one step at a time.
+   A named agent or connector does each step under demo policy DEMO-AUTO-001. A person is asked only when an
+   agent fails, a value is uncertain, or a vendor reply cannot be matched with confidence. The person works on the
+   same screen, and the autopilot carries on from the next step once they finish. Everything it does is simulated
+   outside the app: no SAP, AP or vendor system is touched. */
+(function(root){
+'use strict';
+const node=typeof module!=='undefined'&&module.exports;
+const model=node?require('./lifecycle-model'):root.LifecycleModel;
+const steps=node?require('./lifecycle-steps'):root.LifecycleSteps;
+const POLICY='DEMO-AUTO-001';
+// Subject tags a demo email can carry, e.g. "[dispute]" or "[fail:sap]".
+const SCENARIO_TAGS=Object.freeze({credit:'CREDIT_NOTE',clubbed:'CLUBBED_CREDIT_NOTE',dispute:'DISPUTE',partial:'PARTIAL_CREDIT',split:'SPLIT_CREDIT',overpaid:'OVERPAYMENT',overpayment:'OVERPAYMENT',wrongref:'WRONG_REFERENCE','wrong-ref':'WRONG_REFERENCE',rejected:'REJECTED',reject:'REJECTED',noreply:'NO_RESPONSE','no-reply':'NO_RESPONSE'});
+// Server agent tasks that count for each agent move.
+const AGENT_TASKS=Object.freeze({quality:['program-validation'],claimqa:['claim-preparation'],review:['collection-review','dispute-investigation','fo-correction-review'],reconcile:['reconciliation'],postqa:['closure-quality']});
+// Steps a planned demo failure can be set on: the ones the autopilot itself runs.
+const FAILABLE=Object.freeze(['quality','sap','sales','claim','claimqa','issue','response','route','reconcile','postqa','post','close']);
+const AGENT_OF=Object.freeze({quality:'policy_analysis',claimqa:'debit_preparation',review:'vendor_response',reconcile:'exposure_analysis',postqa:'quality_control'});
+// What each step is for, shown to the person who takes over.
+const PURPOSE=Object.freeze({
+ receive:'Save the PM/GTM email and its attachments, and open one case for it.',
+ classify:'Decide whether the email is a new programme, an amendment or not a request.',
+ extract:'Read the programme, vendor, dates and every SKU line from the email.',
+ completeness:'Check that every required field and the vendor and SKUs are known.',
+ calculate:'Work out the funding for each SKU line from the approved price basis.',
+ quality:'Have the programme validation agent check the source, dates and pricing before loading.',
+ verify:'Confirm the loaded values match the email. Demo policy approves this when every check passes.',
+ sap:'Create the programme agreement in SAP (simulated) and keep the load receipt.',
+ sales:'Run the commercial simulation: pull the sales made against the programme from SAP (simulated).',
+ claim:'Build the claim from eligible sales only, and check it against the programme.',
+ claimqa:'Have the claim agent look for duplicates, returns and anything that does not match.',
+ approve:'Approve the debit. Demo policy approves it when every claim check passes.',
+ issue:'Create the debit note and email it to the vendor.',
+ send:'Send the debit note and follow up until the vendor replies.',
+ response:'Read the vendor reply: credit note, short payment, dispute or no reply.',
+ match:'Match the credit to the debit note, or settle the difference with the vendor.',
+ confirm:'Confirm the claim is fully recovered. Demo policy confirms it when the balance is zero.',
+ route:'Hand the matched credit to AP with the exact allocation.',
+ reconcile:'Have the reconciliation agent tie the balance to the documents.',
+ postqa:'Have the quality check agent review the posting instruction and the case trail.',
+ post:'Post the credit to AP (simulated) and keep the posting receipt.',
+ clear:'Confirm the debit and credit have cleared. Demo policy confirms it when the posting matches.',
+ close:'Close the case with the full trail.'
+});
+const now=()=>new Date().toISOString();
+const trailOf=c=>c.autopilot?.trail||[];
+const did=(c,id,stage=c.stage)=>trailOf(c).some(t=>t.move===id&&t.stage===stage);
+const label=s=>(model.VENDOR_REPLY_LABELS&&model.VENDOR_REPLY_LABELS[s])||s;
+function tags(text){
+ const out={};
+ for(const m of String(text||'').matchAll(/\[([a-z-]+)(?::([a-z]+))?\]/gi)){
+  const k=m[1].toLowerCase(),v=(m[2]||'').toLowerCase();
+  if(k==='fail'&&FAILABLE.includes(v))out.failAt=v;
+  else if(SCENARIO_TAGS[k])out.vendorScenario=SCENARIO_TAGS[k];
+ }
+ return out;
+}
+function subjectOf(c){return [c.sourceEmail?.subject,c.messages?.[0]?.subject].filter(Boolean).join(' ');}
+function note(c,kind,title,text){const a=c.autopilot;a.notices=(a.notices||[]).slice(-9);a.notices.push({id:c.id+'-'+(a.trail.length+1)+'-'+kind,kind,title,text,stage:c.stage,at:now()});}
+function record(c,move,{by,title,detail,taskId,stage=c.stage,stepId=move.stepId}={}){
+ c.autopilot.trail.push({move:move.id,stage,stepId,by:by||move.by,title:title||steps.find(stepId)?.name||move.id,detail:detail||'',taskId:taskId||null,at:now()});
+}
+function start(c,{actor='Workflow orchestrator',text}={}){
+ if(c.stage===4)throw Error('Closed case is read-only');
+ if(c.operational)throw Error('AUTOPILOT_NOT_SUPPORTED');
+ const t=tags(text??subjectOf(c)),a=c.autopilot=c.autopilot||{policy:POLICY,trail:[],failed:{},notices:[]};
+ a.on=true;a.vendorScenario=t.vendorScenario||a.vendorScenario||'CREDIT_NOTE';if(t.failAt)a.failAt=t.failAt;a.startedAt=a.startedAt||now();
+ // Work done before the autopilot started stays on the record as done.
+ if(c.stage===0&&!a.trail.length&&c.origin==='EMAIL'){
+  record(c,{id:'receive',stepId:'receive',by:'Email agent'},{detail:'Email saved and case '+c.id+' opened.'});
+  record(c,{id:'classify',stepId:'classify',by:'Intake agent'},{detail:'New programme request from a PM/GTM sender.'});
+  record(c,{id:'extract',stepId:'extract',by:'Intake agent'},{detail:'Read '+(c.readLines?.length||c.frontOffice?.requestedLines?.length||0)+' SKU line(s) for '+(c.program||'the programme')+'.'});
+ }
+ model.event(c,'Autopilot on','Agents run each step under demo policy '+POLICY+'. A person is asked only when an agent fails or is unsure. Vendor reply to simulate: '+label(a.vendorScenario)+(a.failAt?'. Demo failure planned at: '+steps.find(a.failAt).name:'')+'.',actor);
+ return c;
+}
+function configure(c,{vendorScenario,failAt}={},actor='Workflow orchestrator'){
+ const a=c.autopilot;if(!a)throw Error('AUTOPILOT_NOT_STARTED');
+ if(vendorScenario!==undefined){if(!model.VENDOR_REPLIES.includes(vendorScenario))throw Error('Unknown vendor reply');if(model.recovery&&c.stage>=2&&(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse))throw Error('The vendor has already replied');a.vendorScenario=vendorScenario;}
+ if(failAt!==undefined){if(failAt&&!FAILABLE.includes(failAt))throw Error('Choose a step an agent or connector does');a.failAt=failAt||null;if(failAt)delete a.failed[failAt];}
+ model.event(c,'Autopilot settings changed','Vendor reply to simulate: '+label(a.vendorScenario)+'. Demo failure: '+(a.failAt?steps.find(a.failAt).name:'none')+'.',actor);
+ return c;
+}
+function stop(c,actor){if(!c.autopilot?.on)throw Error('AUTOPILOT_NOT_STARTED');c.autopilot.on=false;model.event(c,'Autopilot off','Steps are now done by people from the workbench.',actor);return c;}
+function agentReady(c,id){
+ const ids=AGENT_TASKS[id]||[],used=new Set(trailOf(c).map(t=>t.taskId).filter(Boolean));
+ // The reply review must read the vendor reply, so it counts only work done after the reply arrived.
+ const after=id==='review'?Date.parse(trailOf(c).filter(t=>t.move==='response'&&t.stage===c.stage).at(-1)?.at||0):0;
+ return (c.agentWorkflow?.tasks||[]).filter(t=>(t.stage??c.stage)===c.stage&&ids.includes(t.stepId)&&['COMPLETED','MANUAL'].includes(t.status)&&!used.has(t.taskId)&&Date.parse(t.finishedAt||t.startedAt||0)>=after).at(-1)||null;
+}
+const halt=(stepId,reason,extra={})=>({kind:'STOP',stepId,reason,...extra});
+/** What the vendor-side settlement needs next, at Collections. */
+function settle(c){
+ const r=model.recovery(c),d=r.dispute,x=r.credits;
+ if(x.some(k=>k.wrongRef&&!k.matched))return halt('match','The vendor credit note quotes a debit note we do not have. The Collection agent is not confident enough to match it.',{lowConfidence:true,compare:'credit',actions:[['apcompare','Compare and validate'],['matchcredit','Match by amount and programme']]});
+ if(x.some(k=>k.clubbed&&!k.matched))return {kind:'ACT',id:'match-lines',stepId:'match',by:'Collection agent',title:'One credit note matched line by line'};
+ if(x.some(k=>k.overpayment&&!k.resolution))return {kind:'ACT',id:'refund-excess',stepId:'match',by:'Collection agent',title:'Excess refunded to the vendor'};
+ if(r.shortPayment?.state==='OPEN')return r.followups.length?{kind:'ACT',id:'vendor-balance',stepId:'match',by:'Vendor · simulated',title:'Vendor paid the balance'}:{kind:'ACT',id:'follow-up',stepId:'match',by:'Email agent',title:'Reminder sent for the short payment'};
+ if(r.noResponse&&!x.length)return r.followups.length?{kind:'ACT',id:'vendor-credit',stepId:'match',by:'Vendor · simulated',title:'Vendor sent the credit note'}:{kind:'ACT',id:'follow-up',stepId:'match',by:'Email agent',title:'Reminder sent to the vendor'};
+ if(d&&d.state==='OPEN')return {kind:'ACT',id:'investigate',stepId:'match',by:'Disputes agent',title:'Dispute investigated against SAP sales'};
+ if(d&&d.state==='INVESTIGATED'&&d.rejected)return halt('match','The vendor rejected the whole claim. Contesting it or writing it off is a decision for a person.',{lowConfidence:true,compare:'dispute',actions:[['apcompare','Compare and validate'],['resubmit','Contest the claim'],['writeoff','Write it off']]});
+ if(d&&d.state==='INVESTIGATED')return {kind:'ACT',id:'contest',stepId:'match',by:'Disputes agent',title:'Dispute contested with the SAP evidence'};
+ if(d&&d.state==='RESUBMITTED')return {kind:'ACT',id:'vendor-supplement',stepId:'match',by:'Vendor · simulated',title:'Vendor credited the contested balance'};
+ return null;
+}
+function sequence(c){
+ const s=c.stage;
+ if(s===0)return [{kind:'AGENT',id:'quality',stepId:'quality',by:'Program validation agent'},{kind:'ACT',id:'verify',stepId:'verify',by:'Program validation agent',policy:true},{kind:'ACT',id:'sap',stepId:'sap',by:'SAP connector'}];
+ if(s===1)return [{kind:'ACT',id:'sales',stepId:'sales',by:'SAP connector'},{kind:'ACT',id:'claim',stepId:'claim',by:'Claim agent'},{kind:'AGENT',id:'claimqa',stepId:'claimqa',by:'Claim agent'},{kind:'ACT',id:'approve',stepId:'approve',by:'Claim agent',policy:true},{kind:'ACT',id:'issue',stepId:'issue',by:'Email agent'}];
+ if(s===2)return [{kind:'ACT',id:'response',stepId:'response',by:'Vendor · simulated'},{kind:'AGENT',id:'review',stepId:'response',by:'Collection agent'},{kind:'SETTLE',id:'settle',stepId:'match'},{kind:'ACT',id:'confirm',stepId:'confirm',by:'Collection agent',policy:true},{kind:'ACT',id:'route',stepId:'route',by:'AP connector'}];
+ if(s===3)return [{kind:'AGENT',id:'reconcile',stepId:'reconcile',by:'Reconciliation agent'},{kind:'AGENT',id:'postqa',stepId:'postqa',by:'Quality check agent'},{kind:'ACT',id:'post',stepId:'post',by:'AP connector'},{kind:'ACT',id:'clear',stepId:'clear',by:'Reconciliation agent',policy:true},{kind:'ACT',id:'close',stepId:'close',by:'Quality check agent'}];
+ return [];
+}
+/** The one next thing the autopilot will do, or why it is waiting for a person. Pure: changes nothing. */
+function nextMove(c){
+ const a=c.autopilot;
+ if(c.stage===4)return {kind:'DONE'};
+ if(!a?.on)return {kind:'OFF'};
+ if(c.operational)return {kind:'OFF'};
+ const first=sequence(c).find(m=>m.kind==='SETTLE'||!did(c,m.id))||{};
+ if(c.control==='HUMAN')return halt(first.stepId,'You took over this case. The autopilot waits until you hand it back.',{paused:true,actions:[['returnai','Hand back to the autopilot']]});
+ if(c.paused)return halt(first.stepId,'The case was returned for rework. Record the correction to continue.',{actions:[['resume','Record correction']]});
+ const f=steps.failureOf(c);
+ if(f)return halt(f.stepId,f.reason,{failed:true,agent:f.agent||null,taskId:f.taskId||null,actions:f.taskId?[['agentretry','Retry the agent'],['stepmanual','Do it by hand']]:[['stepretry','Retry the step'],['stepmanual','Do it by hand']]});
+ if(c.pendingChange)return halt(first.stepId||'extract','A reply from the requester changes the terms. Accept the change or keep the current terms.',{lowConfidence:true,actions:[['acceptchange','Accept the change'],['keepcurrent','Keep current terms']]});
+ if(c.clarificationPending)return halt('completeness','Waiting for the requester to answer the clarification email. The case resumes when the reply arrives.',{waiting:true,actions:[]});
+ const reviewField=c.extraction?.reviewRequired||Object.values(c.frontOffice?.fieldReviews||{}).some(x=>x.status==='REVIEW');
+ const lastTask=(c.agentWorkflow?.tasks||[]).filter(t=>(t.stage??c.stage)===c.stage).at(-1);
+ if(c.stage===0&&(reviewField||lastTask?.status==='WAITING_HUMAN'))return halt('verify','The agents are not confident about a value read from the email. Check the highlighted field against the email.',{lowConfidence:true,compare:'source',actions:[['apcompare','Compare and validate']]});
+ for(const m of sequence(c)){
+  if(m.kind==='SETTLE'){const x=settle(c);if(x){if(x.kind==='STOP')return x;return planned(c,x);}continue;}
+  if(did(c,m.id))continue;
+  if(m.policy){const b=model.blockers(c).filter(x=>!/^Validate the applicable/.test(x));if(b.length)return halt(m.stepId,b[0],{lowConfidence:true,actions:[]});}
+  if(m.id==='claim'){const bad=model.boChecks(c).find(x=>!x.ok);if(bad)return halt('claim',bad.reason,{lowConfidence:true,actions:[]});}
+  if(['confirm','route'].includes(m.id)){const bad=model.recoveryChecks(c).find(x=>!x.ok);if(bad)return halt(m.stepId,bad.reason,{lowConfidence:true,actions:[]});}
+  return planned(c,m);
+ }
+ return {kind:'DONE'};
+}
+// A planned demo failure fires once, the first time its step comes up.
+function planned(c,m){const a=c.autopilot;if(a.failAt&&a.failAt===m.stepId&&!a.failed?.[m.stepId]&&steps.find(m.stepId).kind!=='HUMAN')return {...m,kind:'FAIL',plannedFailure:true};return m;}
+function manualBy(c,stepId){const x=c.manualSteps?.[stepId];return x&&Date.parse(x.at)>=Date.parse(trailOf(c).filter(t=>t.stepId===stepId).at(-1)?.at||0)?x:null;}
+function simulatedTask(c,m){
+ const id=AGENT_TASKS[m.id][c.stage===2&&c.recovery?.dispute?1:0];
+ const summary={quality:'Programme, dates, vendor and SKU pricing agree with the email. Ready to load.',claimqa:'Claim lines match eligible sales once each. No duplicates or returns found.',review:'Vendor reply read and compared with the debit note.',reconcile:'Credit, allocations and balance tie to the debit documents.',postqa:'Posting instruction and case trail are complete.'}[m.id];
+ const t={taskId:'sim-'+c.id+'-'+c.stage+'-'+m.id+'-'+(c.agentWorkflow?.tasks?.length||0),stepId:id,agentId:AGENT_OF[m.id],kind:'PROPOSAL',stage:c.stage,status:'COMPLETED',attempt:1,startedAt:now(),finishedAt:now(),output:{summary,findings:[],nextActions:[]},execution:{mode:'SIMULATED_AGENT'}};
+ (c.agentWorkflow=c.agentWorkflow||{version:'lifecycle-handoff-1',tasks:[]}).tasks.push(t);
+ model.event(c,'Agent completed',AGENT_OF[m.id]+': '+summary+' (simulated in this browser)','Workflow orchestrator',{taskId:t.taskId});
+ return t;
+}
+/** Do the next move. expected guards against two screens racing; simulateAgents is for the browser-only demo. */
+function step(c,{expected,actor='Workflow orchestrator',simulateAgents=false}={}){
+ const m=nextMove(c);
+ if(!['ACT','AGENT','FAIL'].includes(m.kind))throw Error('AUTOPILOT_NOTHING_TO_DO:'+(m.reason||m.kind));
+ if(expected&&expected!==m.id)throw Error('AUTOPILOT_STEP_CHANGED');
+ const a=c.autopilot,hand=manualBy(c,m.stepId),who=hand?hand.by:m.by,policy='Approved under demo policy '+POLICY+': every check passed.';
+ if(m.kind==='FAIL'){a.failed=a.failed||{};a.failed[m.stepId]=true;const r=steps.fail(c,m.stepId,steps.find(m.stepId).fault+' (planned demo failure)');model.event(c,r.title,r.detail,m.by,{stepId:m.stepId});note(c,'handover',steps.find(m.stepId).name+' failed','Handed to a person with the context and evidence.');return {move:m,case:c};}
+ if(m.kind==='AGENT'){
+  let t=agentReady(c,m.id);
+  if(!t&&hand){record(c,m,{by:hand.by,detail:'Done by hand: '+hand.reason});return {move:m,case:c};}
+  if(!t&&simulateAgents)t=simulatedTask(c,m);
+  if(!t)throw Error('AUTOPILOT_AGENT_NOT_READY');
+  const by=t.status==='MANUAL'?(c.manualSteps?.[m.stepId]?.by||'You'):steps.agentName(t.agentId);
+  if(m.id==='quality'){const checks=model.foChecks(c);record(c,{id:'completeness',stepId:'completeness',by:'Program validation agent'},{detail:'Required fields, vendor and SKUs found.'});record(c,{id:'calculate',stepId:'calculate',by:'Program validation agent'},{detail:'Funding worked out for '+(c.frontOffice?.requestedLines?.length||1)+' line(s): '+model.totals(c).authorized+' '+c.currency+'. '+checks.filter(x=>x.status==='VALID').length+' of '+checks.length+' checks pass.'});}
+  record(c,m,{by,taskId:t.taskId,detail:(t.status==='MANUAL'?'Done by hand. ':'')+(t.output?.summary||'')});
+  return {move:m,case:c};
+ }
+ switch(m.id){
+  case 'verify':c.reviewed=true;model.event(c,'Verified under demo policy',policy,hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:policy});break;
+  case 'sap':{c.reviewed=true;model.advance(c,{actor:who});if(c.stage!==1){record(c,m,{detail:'SAP rejected the load (simulated).'});break;}record(c,m,{stage:0,by:who,detail:'Agreement '+c.frontOffice.loadReceipt.id+' loaded · '+c.approved+' units · '+model.totals(c).authorized+' '+c.currency+' authorised.'});note(c,'loaded','Programme loaded','Agreement '+c.frontOffice.loadReceipt.id+' is in SAP (simulated). Running the commercial simulation next.');break;}
+  case 'sales':{const b=model.backOffice(c),lines=b.preparedLines,units=lines.reduce((n,l)=>n+l.quantity,0),value=model.totals(c).claim;model.event(c,'Commercial simulation generated · simulated',units+' units sold on '+lines.length+' line(s) against '+c.program+' (invoice '+c.invoice+'). The programme is now eligible for a claim of '+value+' '+c.currency+'.',who,{sales:lines.map(l=>({id:l.id,sku:l.sku,quantity:l.quantity,rate:l.rate}))});record(c,m,{by:who,detail:units+' units sold on '+lines.length+' line(s), invoice '+c.invoice+'.'});note(c,'sales','Commercial simulation generated',units+' units sold against '+c.program+'. The programme is now eligible for a claim of '+value+' '+c.currency+'.');break;}
+  case 'claim':{const checks=model.boChecks(c);model.event(c,'Claim built and checked',checks.length+' of '+checks.length+' claim checks pass. Claim '+model.totals(c).claim+' '+c.currency+' for '+c.sold+' sold units.',who,{checks});record(c,m,{by:who,detail:'Claim '+model.totals(c).claim+' '+c.currency+' for '+c.sold+' units; '+checks.length+' checks pass.'});break;}
+  case 'approve':c.reviewed=true;model.event(c,'Debit approved under demo policy',policy,hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:policy});break;
+  case 'issue':{c.reviewed=true;model.advance(c,{actor:who});record(c,m,{stage:1,by:who,detail:(c.debitNotes||[]).map(d=>d.id+' '+d.amount+' '+d.currency).join(', ')+' created.'});record(c,{id:'send',stepId:'send'},{stage:2,by:'Email agent',detail:'Debit note emailed to '+(c.debitNoteEmail?.to||'the vendor')+'.'});note(c,'debit','Debit note sent to the vendor',(c.debitNotes||[]).map(d=>d.id).join(', ')+' emailed to '+(c.debitNoteEmail?.to||'the vendor')+'. Waiting for the vendor reply.');break;}
+  case 'response':{if(c.issue==='rtv'&&model.recovery(c).route!=='CREDIT')model.selectRecovery(c,'CREDIT',m.by);model.vendorReply(c,a.vendorScenario,'Vendor · simulated');const h=c.history.at(-1);record(c,m,{by:hand?hand.by:'Vendor · simulated',title:'Vendor reply received',detail:(hand?'Done by hand: '+hand.reason+'. ':'')+h.title.replace(/ · simulated$/,'')+': '+h.detail});note(c,'vendor','Vendor replied: '+label(a.vendorScenario),h.detail);break;}
+  case 'match-lines':model.matchCredit(c,who);record(c,m,{by:who,title:m.title,detail:c.history.at(-1).detail});break;
+  case 'refund-excess':model.resolveUnmatched(c,who);record(c,m,{by:who,title:m.title,detail:c.history.at(-1).detail});break;
+  case 'follow-up':model.followUp(c,who);record(c,m,{by:who,title:m.title,detail:c.history.at(-1).detail});break;
+  case 'vendor-balance':model.balanceCredit(c,'Vendor · simulated');record(c,m,{title:m.title,detail:c.history.at(-1).detail});note(c,'vendor',m.title,c.history.at(-1).detail);break;
+  case 'vendor-credit':model.receiveCredit(c);model.event(c,'Vendor credit note received · simulated',c.credit+' for the full claim after the reminder.','Vendor · simulated');record(c,m,{title:m.title,detail:c.credit+': '+model.totals(c).credit+' '+c.currency+'.'});note(c,'vendor',m.title,c.credit+' received for the full claim.');break;
+  case 'investigate':model.investigateDispute(c,who);record(c,m,{by:who,title:m.title,detail:c.recovery.dispute.findings?.recommendation||c.history.at(-1).detail});break;
+  case 'contest':model.resubmitDispute(c,who,c.recovery.dispute.findings?.recommendation||'SAP sales lines support every unit claimed');record(c,m,{by:who,title:m.title,detail:'Outstanding '+model.totals(c).residual+' '+c.currency+' contested; the original debit is kept.'});break;
+  case 'vendor-supplement':model.receiveCredit(c,{supplement:true});record(c,m,{title:m.title,detail:c.credit+'-SUP: balance credited after the contest.'});note(c,'vendor',m.title,'The vendor accepted the contest and credited the balance.');break;
+  case 'confirm':c.reviewed=true;model.event(c,'Recovery confirmed under demo policy','Balance is zero and every recovery check passes.',hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:'Claim '+model.totals(c).claim+', credited '+model.totals(c).credit+', balance 0 '+c.currency+'.'});break;
+  case 'route':{c.reviewed=true;model.advance(c,{actor:who});record(c,m,{stage:2,by:who,detail:'AP instruction '+(c.recovery?.ap?.instruction?.id||'')+' prepared with the exact allocation.'});note(c,'ap','Recovery handed to AP','Credit matched and the AP instruction is ready. Posting next.');break;}
+  case 'post':model.acknowledgeAP(c,who);record(c,m,{by:who,detail:'Posted '+c.recovery.ap.ack.id+' (simulated).'});break;
+  case 'clear':{const bad=model.recoveryChecks(c,{posting:true}).find(x=>!x.ok);if(bad)throw Error(bad.reason);c.reviewed=true;model.event(c,'Clearing confirmed under demo policy','Posting matches the instruction and allocations.',hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:'Posting matches the instruction; nothing left open.'});break;}
+  case 'close':{c.reviewed=true;model.advance(c,{actor:who});record(c,m,{stage:3,by:who,detail:'Case closed with the full trail.'});note(c,'closed','Case closed',c.id+' recovered '+model.totals(c).credit+' '+c.currency+' and closed. Open Case 360 for every step.');break;}
+  default:throw Error('AUTOPILOT_UNKNOWN_STEP');
+ }
+ return {move:m,case:c};
+}
+/** Steps of one stage for the screen, with who did each and what it produced. */
+function view(c,stage){
+ const list=steps.STEPS[stage]||[],past=stage<c.stage||c.stage===4,t=trailOf(c).filter(x=>x.stage===stage),m=past?null:nextMove(c);
+ const at=m?.stepId?list.findIndex(s=>s.id===m.stepId):-1;
+ return list.map((s,i)=>{
+  const mine=t.filter(x=>x.stepId===s.id),last=mine.at(-1);
+  let status=past?'done':at<0?(mine.length?'done':'pending'):i<at?'done':i>at?(mine.length?'done':'pending'):m.kind==='STOP'?(m.failed?'failed':'waiting'):'current';
+  const by=last?.by||steps.OWNER?.[s.id]||'';
+  const noteText=i===at&&m.kind==='STOP'?m.reason:mine.map(x=>x.title!==s.name?x.title+': '+x.detail:x.detail).filter(Boolean).join(' · ');
+  return {id:s.id,name:s.name,kind:s.kind,by,status,note:noteText,entries:mine};
+ });
+}
+const API={POLICY,SCENARIO_TAGS,FAILABLE,AGENT_TASKS,PURPOSE,tags,start,configure,stop,nextMove,step,view,agentReady,settle};
+if(node)module.exports=API;root.LifecycleAutopilot=API;
+})(typeof window!=='undefined'?window:globalThis);
+;
 /* Team-specific panels: what each team needs to see before deciding. */
 (function(root){
 'use strict';
@@ -645,6 +861,8 @@ function handover(c,list,failed,h){
 }
 function stepStrip(c,stage,h,live){
  const label=labels(c);
+ // On autopilot the steps show who did each one and what it produced; the handover sits in the autopilot panel above.
+ if(c.autopilot&&root.LifecycleAutopilotUI&&root.LifecycleAutopilot){const x=root.LifecycleAutopilotUI.stepItems(c,stage,h),done=x.list.filter(s=>s.status==='done').length;return `<div class="steps ap"><div class="eyebrow">${h.esc(h.STAGES[stage])} steps · ${done} of ${x.list.length} done</div>${x.html}<small>${h.esc(label.note)}</small></div>`;}
  const list=h.steps.view(c,stage,{blocked:live&&h.blockers(c).length>0,waiting:live&&(!!c.clarificationPending||/^Awaiting/.test(h.status(c)))}),failed=list.find(s=>s.status==='failed'),done=list.filter(s=>s.status==='done').length;
  return `<div class="steps"><div class="eyebrow">Steps · ${done} of ${list.length} done</div><ol>${list.map(s=>`<li class="${s.status}" title="${h.esc(s.note||s.name)}"><i>${MARK[s.status]}</i><span>${h.esc(s.name)}</span><em class="kind ${label.kind(s)==='Rule'?'RULE':s.kind}">${label.kind(s)}</em>${s.by?`<b class="by">${h.esc(s.by)}</b>`:''}</li>`).join('')}</ol><small>${h.esc(label.note)}</small>${failed&&live?handover(c,list,failed,h):''}${list.filter(s=>s.note&&s.status!=='failed').map(s=>`<small>${h.esc(s.note)}</small>`).join('')}</div>`;
 }
@@ -674,10 +892,91 @@ function case360(c,h){
  if(r?.ap?.ack)docs.push(['AP posting',e(r.ap.ack.id),'Simulated']);
  return summary+table('Journey',['Stage','Position','Reached'],journey,'')
   +table('Emails and messages',['When','Direction','Who','Subject'],mails,c.origin==='EMAIL'?'No messages recorded.':'Sample case: see Case source for its program email.')
-  +table('Documents',['Type','Reference','Detail'],docs,'No documents yet.');
+  +table('Documents',['Type','Reference','Detail'],docs,'No documents yet.')+(root.LifecycleAutopilotUI?root.LifecycleAutopilotUI.trailTable(c,h):'');
 }
 const API={stagePanel,stepStrip,teamLoad,tracker,case360};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleScreens=API;
+})(typeof window!=='undefined'?window:globalThis);
+;
+/* Autopilot on the case screen: what runs next and who does it, and, when a person is needed, the handover on the same screen. */
+(function(root){
+'use strict';
+const AP=()=>root.LifecycleAutopilot;
+const LABEL={agentretry:'Retry the agent',stepretry:'Retry the step',stepmanual:'Do it by hand',acceptchange:'Accept the change',keepcurrent:'Keep current terms',matchcredit:'Match by amount and programme',resubmit:'Contest the claim',writeoff:'Write it off',returnai:'Hand back to the autopilot',resume:'Record correction',apcompare:'Compare and validate',extractionreview:'Confirm the fields'};
+const when=x=>x?new Date(x).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
+function options(list,value,label){return list.map(k=>`<option value="${k}"${k===value?' selected':''}>${label(k)}</option>`).join('');}
+function controls(c,h){
+ const a=c.autopilot,steps=h.steps,M=h.model;
+ return `<div class="ap-controls"><label>Vendor reply to simulate<select data-apset="vendorScenario"${c.stage>=2&&(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse)?' disabled':''}>${options(M.VENDOR_REPLIES,a.vendorScenario,k=>h.esc(M.VENDOR_REPLY_LABELS[k]))}</select></label>`
+  +`<label>Demo failure<select data-apset="failAt"><option value="">None</option>${options(AP().FAILABLE,a.failAt,k=>h.esc(steps.find(k).name+' · '+h.model.STAGES[steps.find(k).stage]))}</select></label>`
+  +(a.on?`<button class="small" data-act="apstop">Pause autopilot</button>`:`<button class="small primary" data-act="apstart">Resume autopilot</button>`)+`</div>`;
+}
+/** The handover: the step that needs a person, what it is for, what was done before it, the evidence, and what happens after. */
+function handover(c,move,h){
+ const e=h.esc,list=h.steps.STEPS[c.stage]||[],i=Math.max(0,list.findIndex(s=>s.id===move.stepId)),s=list[i]||{name:'This step'};
+ const trail=(c.autopilot?.trail||[]).filter(t=>t.stage===c.stage);
+ const task=(c.agentWorkflow?.tasks||[]).filter(t=>(t.stage??c.stage)===c.stage).at(-1);
+ const evidence=[];
+ if(move.failed&&move.agent)evidence.push(`<p><strong>${e(move.agent)}</strong> ${e(move.reason)}</p>`);
+ if(task?.output?.summary)evidence.push(`<p><strong>${e(h.steps.agentName(task.agentId))}</strong> ${e(task.output.summary)}</p>`);
+ if(move.compare)evidence.push(`<p>Open <strong>Compare and validate</strong> to see the source and our record side by side.</p>`);
+ const after=list.slice(i+1).map(x=>x.name+' ('+(x.kind==='HUMAN'?'demo policy':h.steps.OWNER[x.id]||'agent')+')');
+ const head=move.failed?'failed · handed to you':move.paused?'you have control':move.waiting?'waiting for the requester':'needs your check';
+ const acts=(move.actions||[]).map(([k,l])=>`<button class="small${k==='apcompare'?' primary':''}" data-act="${k}">${e(l||LABEL[k]||k)}</button>`).join('');
+ return `<div class="ap-handover ${move.failed?'failed':'review'}"><strong>Step ${i+1} of ${list.length} · ${e(s.name)} · ${head}</strong>`
+  +`<dl class="handover"><dt>Why it stopped</dt><dd>${e(move.reason)}</dd>`
+  +`<dt>What this step does</dt><dd>${e(AP().PURPOSE[s.id]||s.name)}</dd>`
+  +`<dt>Done so far</dt><dd>${trail.length?trail.map(t=>`<p><strong>${e(t.title)}</strong> · ${e(t.by)}${t.detail?': '+e(t.detail):''}</p>`).join(''):'Earlier workbenches are done. Nothing on this one yet.'}</dd>`
+  +(evidence.length?`<dt>Evidence</dt><dd>${evidence.join('')}</dd>`:'')
+  +`<dt>After you</dt><dd>${after.length?e(after.join(' → '))+'. The autopilot carries on by itself.':'The case moves to the next workbench by itself.'}</dd></dl>`
+  +(acts?`<div class="ap-actions">${acts}</div>`:'')+`</div>`;
+}
+function panel(c,h){
+ if(!AP()||c.operational)return '';
+ if(!c.autopilot)return c.stage<4?`<div class="ap-bar off"><div><strong>Autopilot</strong><small>Agents run every step to AP close. A person is asked only when an agent fails or is unsure.</small></div><button class="primary" data-act="apstart">Run on autopilot</button></div>`:'';
+ const move=AP().nextMove(c),e=h.esc,a=c.autopilot;
+ const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
+  :['run','Next: '+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(move.kind==='AGENT'?' (agent working)':'')];
+ const done=(a.trail||[]).length;
+ return `<div class="ap-bar ${state[0]}"><div><strong>Autopilot · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded. Simulated vendor reply: ${e(h.model.VENDOR_REPLY_LABELS[a.vendorScenario]||a.vendorScenario)}.</small></div>${c.stage<4?controls(c,h):''}</div>`
+  +(move.kind==='STOP'?handover(c,move,h):'');
+}
+/** The step list on autopilot: who did each step and what it produced. */
+function stepItems(c,stage,h){
+ const v=AP().view(c,stage),MARK={done:'✓',current:'●',waiting:'…',failed:'✕',pending:'○'};
+ return {list:v,html:`<ol class="ap-steps">${v.map((s,i)=>`<li class="${s.status}"><i>${MARK[s.status]}</i><span>${i+1}. ${h.esc(s.name)}</span><b class="by">${h.esc(s.by)}</b>${s.note?`<small>${h.esc(s.note)}</small>`:''}</li>`).join('')}</ol>`};
+}
+/** Dual screen: the source on the left, our record on the right, for a person to validate. */
+function compare(c,move,h){
+ const e=h.esc,money=v=>h.money(c,v),r=c.recovery||{},col=(title,body)=>`<section><h3>${title}</h3>${body}</section>`;
+ const rows=list=>`<table><tbody>${list.map(([k,v])=>`<tr><td>${e(k)}</td><td><strong>${v}</strong></td></tr>`).join('')}</tbody></table>`;
+ const ours=rows([['Programme',e(c.program)],['Vendor',e(c.vendor+' · '+c.vendorCode)],['Units sold (SAP)',String(c.sold)],['Claim',money(h.totals(c).claim)],...(c.debitNotes||r.documents||[]).map(d=>['Debit note '+d.id,money(d.amount)])]);
+ let left='',right=col('Our record',ours),buttons=move.actions||[];
+ if(move.compare==='credit'){const x=(r.credits||[]).find(k=>k.wrongRef&&!k.matched)||{};left=col('Vendor credit note',rows([['Credit note',e(x.id)],['Quotes debit note',`<mark>${e(x.quotedRef||'none')}</mark>`],['Programme',e(x.program||c.program)],['Units',String(x.quantity??'')],['Amount',money(x.amount||0)]])+`<p>${e(x.reason||'')}</p>`);}
+ else if(move.compare==='dispute'){const d=r.dispute||{};left=col('Vendor reply',rows([['Dispute',e(d.id)],['Units disputed',String(d.disputedUnits??'')],['Amount',money(d.amount||0)]])+`<p><mark>${e(d.reason||'')}</mark></p>`+(d.findings?.recommendation?`<p><strong>Disputes agent:</strong> ${e(d.findings.recommendation)}</p>`:''));}
+ else{const m=c.messages?.[0]||c.sourceEmail||{},review=Object.entries(c.frontOffice?.fieldReviews||{}).filter(([,f])=>f.status==='REVIEW');
+  left=col('Email from '+e(m.sender||m.from||'the requester'),`<pre class="ap-mail">${e(m.body||h.model.programEmail(c))}</pre>`);
+  right=col('Values the agents read',rows(Object.entries(h.model.foFacts(c)).map(([k,v])=>[k,review.some(([f])=>f===k)?`<mark>${e(v)}</mark>`:e(v)])));
+  buttons=review.map(([k])=>['review:'+k,'Confirm '+k]);if(c.extraction?.reviewRequired)buttons.push(['extractionreview','Confirm the fields']);}
+ const btn=([k,l])=>k.startsWith('review:')?`<button class="ap-decide primary" data-review-fo-field="${e(k.slice(7))}">${e(l)}</button>`:`<button class="ap-decide${k==='matchcredit'?' primary':''}" data-act="${k}">${e(l||LABEL[k]||k)}</button>`;
+ return `<h2>Compare and validate · ${e(c.id)}</h2><p>${e(move.reason)}</p><div class="ap-compare">${left}${right}</div><div class="modal-actions"><button id="cancelModal">Close</button>${buttons.filter(([k])=>k!=='apcompare').map(btn).join('')}</div>`;
+}
+function trailTable(c,h){
+ const t=c.autopilot?.trail||[];if(!t.length)return '';
+ return `<div class="panel"><div class="panel-head"><h3>What happened at each step</h3><small>Autopilot trail · demo policy ${h.esc(c.autopilot.policy||'')}</small></div><div class="panel-body"><div class="lines table-scroll"><table><thead><tr><th>When</th><th>Workbench</th><th>Step</th><th>Done by</th><th>Output</th></tr></thead><tbody>${t.map(x=>`<tr><td>${when(x.at)}</td><td>${h.esc(h.model.STAGES[x.stage])}</td><td>${h.esc(x.title)}</td><td>${h.esc(x.by)}</td><td>${h.esc(x.detail)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+}
+/** A short pop-up for each new notice, such as the commercial simulation after a programme load. */
+function notify(doc,n,c){
+ let box=doc.getElementById('apNotices');if(!box){box=doc.createElement('div');box.id='apNotices';box.setAttribute('aria-live','polite');doc.body.appendChild(box);}
+ const card=doc.createElement('div');card.className='ap-notice '+n.kind;
+ const esc=x=>String(x??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ card.innerHTML=`<strong>${esc(n.title)}</strong><p>${esc(n.text)}</p><small>${esc(c.id)} · ${esc(c.vendor)}</small><div><button class="small" data-open="${esc(c.id)}">Open case</button><button class="small" data-dismiss>Dismiss</button></div>`;
+ card.querySelector('[data-dismiss]').onclick=()=>card.remove();
+ box.appendChild(card);while(box.children.length>4)box.firstChild.remove();
+ root.setTimeout(()=>card.remove(),12000);
+}
+const API={panel,stepItems,compare,trailTable,notify,LABEL};
+if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleAutopilotUI=API;
 })(typeof window!=='undefined'?window:globalThis);
 ;
 /* Pulls the mailbox on a timer while the work queue is open and connected. */
@@ -965,7 +1264,7 @@ function operationalAgents(c){
 function caseScreen(c){const st=c.viewStage??c.stage,displayStage=c.closedEarly?0:Math.min(st,3),shown=st<c.stage&&c.snapshots?.[st]?{...c.snapshots[st],history:c.history,readOnly:true}:{...c,readOnly:st<c.stage},t=tat(c),current=st===c.stage;
  const notice=c.closedEarly?`<div class="notice amber">Closed early: ${esc(c.closedEarly.reason)}.<p>${esc(c.closedEarly.note||'No agreement, claim or posting was created.')}</p></div>`:c.stage===4?'<div class="notice green">✓ Recovery and simulated clearing are complete.</div>':c.clarificationPending&&c.origin!=='EMAIL'?`<div class="notice amber">Waiting for the source to confirm unresolved information.<p>${esc(c.pendingClarification?.body||'Please confirm the approved price basis. Reply to this email; the same case resumes.')}</p><small>${c.pendingClarification?.status==='SENT'?'Sent; provider receipt recorded.':c.pendingClarification?.status==='SENT_SIMULATED'?'Simulated request recorded.':'Queued; delivery not confirmed.'}</small></div>`:'';
  const fieldsHtml=shown.operational?'':shown.origin==='EMAIL'&&displayStage===0?emailChecks(shown):groupedFields(fields(shown,displayStage)),urgent=fieldsHtml.includes('Needs attention');
- const work=shown.operational?operationalPanel(shown,displayStage):`${current?keyFacts(c,c.closedEarly?0:st):''}${c.stage<4?root.LifecycleScreens.stepStrip(current?c:shown,displayStage,screenHelpers(),current):''}${mailHolds(c)}${notice}${displayStage?root.LifecycleScreens.stagePanel(current?c:shown,displayStage,workbenchName(c,st),screenHelpers()):''}${urgent?fieldsHtml:''}${displayStage===0?lineTable(shown)+(c.closedEarly?'':sapPanel(c)):''}${urgent?'':fieldsHtml}${displayStage?calculation(shown,displayStage):''}`;
+ const work=shown.operational?operationalPanel(shown,displayStage):`${current&&!viewingRun&&root.LifecycleAutopilotUI?root.LifecycleAutopilotUI.panel(c,screenHelpers()):''}${current?keyFacts(c,c.closedEarly?0:st):''}${c.stage<4?root.LifecycleScreens.stepStrip(current?c:shown,displayStage,screenHelpers(),current):''}${mailHolds(c)}${notice}${displayStage?root.LifecycleScreens.stagePanel(current?c:shown,displayStage,workbenchName(c,st),screenHelpers()):''}${urgent?fieldsHtml:''}${displayStage===0?lineTable(shown)+(c.closedEarly?'':sapPanel(c)):''}${urgent?'':fieldsHtml}${displayStage?calculation(shown,displayStage):''}`;
  return `<div class="case-bar"><button class="small" data-act="back">← Queue</button><div class="case-id"><h2>${c.id} · ${esc(c.vendor)}</h2><small>${c.scenario} · ${esc(c.name)} · ${esc(c.program)} · ${esc(c.country)} / ${esc(c.currency)} · ${esc(c.owner)}</small></div><div class="case-clock">${tatBadge(c)}<small>${TAT_LABEL[t.type]} TAT · received ${hhmm(t.received)} · ${c.stage===4?'closed':span(t.inQueue)+' in queue'}</small></div><button class="small" data-act="mode">${c.mode} ⇄</button><button class="small" data-act="assign">Reassign</button></div><div class="flow slim">${STAGES.map((n,i)=>`<button data-stage="${i}" class="${st===i?'current':''} ${i<c.stage&&!c.closedEarly?'done':''}" ${i>c.stage?'disabled':''}>${i<c.stage&&!c.closedEarly?'✓':i+1} ${n}</button>`).join('')}</div><div class="view-tabs">${[['work','Case'],['history','Case 360'],['agents','Agent work'],['output','Outputs']].map(([k,n])=>`<button data-tab="${k}" class="${tab===k?'active':''}">${n}</button>`).join('')}<span class="split-tools">${[['source','Wider source'],['even','Equal'],['work','Wider work']].map(([k,n])=>`<button data-split="${k}" class="small ${splitMode===k?'active':''}">${n}</button>`).join('')}</span></div>${tab==='history'?root.LifecycleScreens.case360(c,screenHelpers())+history(c):tab==='agents'?agents(c):tab==='output'?output(c):`<div class="split ${splitMode} ${sourceClosed?'nosource':''}">${sourceClosed?'<button class="source-rail" data-panel="source" title="Show case source">› <span>Case source</span></button>':source(shown,displayStage)}<div class="panel work-pane"><div class="panel-head"><h3>${workbenchName(c,st)}</h3>${pill('v'+(c.version+1),'grey')}</div><div class="panel-body">${work}</div></div></div>${current&&c.stage<4?handoffBrief(c):actions(c,st)}`}`;}
 
 function highlightSource(c,body){if(!focusedField)return esc(body);const key=focusedField==='mode'?'pricingMode':focusedField,found=c.extraction?.fields?.[key],facts=model.foFacts(c),term=found?.source?.quote??String(facts[key]??({invoice:c.invoice}[key])??'');let i=found?.source?body.indexOf(term):body.indexOf(key+': '+term);if(!found?.source&&i>=0)i+=key.length+2;if(i<0&&term)i=body.indexOf(term);if(!term||i<0)return '<div class="source-locator">This check uses the approval/system reference pane; no matching phrase in this email.</div>'+esc(body);const locator=found?.source?.messageId?'<div class="source-locator">Email '+esc(found.source.messageId)+' · exact cited text</div>':'';return locator+esc(body.slice(0,i))+'<mark class="source-hit">'+esc(term)+'</mark>'+esc(body.slice(i+term.length));}
@@ -1092,9 +1391,43 @@ async function admitBoUi(payload){
  try{const out=await remoteRequest({type:'LIFECYCLE_BO_ADMIT',...payload});cases=cases.filter(x=>x.id!==out.id).concat(out);selected=out.id;render();toast('Registered BO source admitted; independent evidence retained.');}catch(e){toast(e.message);}
 }
 function doAction(action){
+ if(!viewingRun&&autopilotAction(action))return;
  if(remote&&!viewingRun&&action==='boadmit'){modal('Admit registered BO source','<p>Use an existing fictional claim or credit identifier in the connected workspace. No new claim or payment will be created.</p><label>Source kind<select id="boKind"><option value="CLAIM">Existing claim</option><option value="CREDIT">Received credit</option></select></label><label>Registered identifier<input id="boSourceId" maxlength="160"></label>',()=>admitBoUi({kind:$('boKind').value,sourceId:$('boSourceId').value.trim()}));return;}
  if(remote&&!viewingRun&&action==='borefresh'){const c=cases.find(x=>x.id===selected),d=c?.operational?.directEntry;if(d)admitBoUi({kind:d.kind,sourceId:d.sourceId,expectedVersion:c.version});return;}
 if(runAction(action))return;if(viewingRun&&!READ_ONLY_OK.includes(action)){toast('This is an archived run. It is read only.');return;}if(action==='newcase'){createModal();return;}if(action==='closecase'){const open=cases.find(c=>c.id===selected);if(open)closeModal(open);return;}if(action==='newemail'){emailModal();return;}if(action==='theirreply'){const open=cases.find(c=>c.id===selected);emailModal(open?.failure?.stepId==='completeness'&&/PDF/.test(open.failure.reason)?'pdfreply':'reply');const sample=root.LifecycleMail.sample($('mailSample').value);$('mailSubject').value='Re: '+open.messages[0].subject.replace(/^\s*re\s*:\s*/i,'');$('mailPdf').value=sample.attachments.length?open.id+'-approval.pdf':'';return;}if(['acceptchange','keepcurrent','acknotice'].includes(action)){holdAction(cases.find(c=>c.id===selected),action);return;}if(action==='refresh'){refreshConnected();return;}const c=cases.find(c=>c.id===selected);if(action==='connect'){connectionModal();return;}if(c&&['stepfail','stepretry','stepmanual'].includes(action)){stepControl(c,action);return;}if(remote&&action==='initialize'){initializeRemote();return;}if(remote&&c&&!['openap','openrecon'].includes(action)&&remoteAction(c,action))return;if(action==='scenarios'){navigate('scenarios');return;}if(action==='back'){selected=null;stopRun();render();return;}if(!c)return;try{if(action==='openap'){view='ap';render();return;}else if(action==='openrecon'){view='recon';render();return;}else if(action==='current'){c.viewStage=null;}else if(action==='issues'){onlyIssues=!onlyIssues;}else if(['takeover','reject','resume','note'].includes(action)){decisionModal(c,action);return;}else if(action==='returnai'){returnToAI(c,persona==='supervisor'?'Morgan Lee':'Aisha Shah');toast('Control returned to AI. Run it when ready.');}else if(action==='validate'){if(blockers(c).length)throw Error(blockers(c)[0]);c.reviewed=true;event(c,'Human field validation',`Applicable fields reviewed against source and demo references. Revision ${c.version+1}.`,persona==='supervisor'?'Morgan Lee':'Aisha Shah');}else if(['erpfail','erpretry','amendcap','amendstale','amendreplace','amendreply'].includes(action)){const actor=persona==='supervisor'?'Morgan Lee':'Aisha Shah';if(action==='erpfail')model.setErpFailure(c,actor);else if(action==='erpretry')model.retryErp(c,{actor});else if(action==='amendreply')model.amendmentReply(c,actor);else model.amendmentVariant(c,{amendcap:'CAP_HOLD',amendstale:'STALE_VERSION',amendreplace:'REPLACEMENT'}[action],actor);c.version++;}else if(action==='submit'){if(c.stage===1)model.checkClaimRegistry(c,cases);if(c.stage===0)model.submitFo(c,{actor:persona==='supervisor'?'Morgan Lee':'Aisha Shah'});else if(c.stage===1)model.submitBo(c,{actor:persona==='supervisor'?'Morgan Lee':'Aisha Shah'});else model.submitRecovery(c,{actor:persona==='supervisor'?'Morgan Lee':'Aisha Shah'});c.viewStage=null;toast(c.erp?.state==='FAILED'?'ERP rejected the load; case retained for explicit retry.':'Work completed and routed to '+c.queue);}else if(['credit','delivery','post','netting','followup','investigate','supplement','unmatched','resolveunmatched','routecredit','routereplacement','vrclub','vrdispute','matchcredit','balance','refusebalance'].includes(action)){const actor=persona==='supervisor'?'Morgan Lee':'Aisha Shah';({balance:()=>model.balanceCredit(c,actor),refusebalance:()=>model.refuseBalance(c,actor),vrclub:()=>model.vendorReply(c,'CLUBBED_CREDIT_NOTE',actor),vrdispute:()=>model.vendorReply(c,'DISPUTE',actor),matchcredit:()=>model.matchCredit(c,actor),credit:()=>model.receiveCredit(c),delivery:()=>model.receiveDelivery(c,actor),post:()=>model.acknowledgeAP(c,actor),netting:()=>model.salesNettingVariant(c),followup:()=>model.followUp(c,actor),investigate:()=>model.investigateDispute(c,actor),supplement:()=>model.receiveCredit(c,{supplement:true}),unmatched:()=>model.receiveCredit(c,{unmatched:true}),resolveunmatched:()=>model.resolveUnmatched(c,actor),routecredit:()=>model.selectRecovery(c,'CREDIT',actor),routereplacement:()=>model.selectRecovery(c,'REPLACEMENT',actor)})[action]();c.version++;}else if(action==='vrmore'){modal('Simulate a vendor reply','<label>Vendor reply<select id="vrScenario">'+['PARTIAL_CREDIT','SPLIT_CREDIT','OVERPAYMENT','WRONG_REFERENCE','REJECTED','NO_RESPONSE'].map(k=>'<option value="'+k+'">'+esc(model.VENDOR_REPLY_LABELS[k])+'</option>').join('')+'</select></label><p>Plays the vendor side only. Your team handles the rest from the case.</p>',()=>{model.vendorReply(c,$('vrScenario').value,persona==='supervisor'?'Morgan Lee':'Aisha Shah');c.version++;});return;}else if(action==='writeoff'){modal('Write off the balance','<label>Write-off reason<textarea id="writeoffReason">Vendor upheld its position after we contested. Balance approved for write-off.</textarea></label>',()=>{model.writeOffDispute(c,'Morgan Lee',$('writeoffReason').value);c.version++;});return;}else if(action==='resubmit'){modal('Contest short credit','<label>Evidence and rationale<textarea id="resubmitReason">Vendor short credit contested against original approved claim evidence.</textarea></label>',()=>{model.resubmitDispute(c,persona==='supervisor'?'Morgan Lee':'Aisha Shah',$('resubmitReason').value);c.version++;});return;}else if(action==='clarify'){clarify(c);toast('Clarification recorded; case waiting for source.');}else if(action==='reply'){reply(c);toast('Reply linked. The same case has resumed.');}else if(action==='repair'){if(c.stage===0)model.repairFoLines(c);else c.repaired=true;event(c,'Source-to-target repair',c.issue==='repair'?'Payee verified, promotional claim type resolved, omitted 80 line restored once. Source total 300.':'Both authorized product lines restored and loaded count verified 2/2.','Validation agent');}else if(action==='dedupe'){c.duplicateResolved=true;event(c,'Duplicate line excluded','Repeated prior invoice line excluded. Valid groups A120/B80 retained separately.','Claim agent');}else if(action==='adjust'){modal('Approve the supported correction',`<p>Original claim 600. Vendor credit 550. Source program supports 11 per unit for 50 units. Approve a 50 adjustment; this is not additional recovery.</p><label>Decision rationale<textarea id="rationale">Approved program confirms 11 per unit; correct the erroneous 12 rate and adjust the residual 50.</textarea></label>`,()=>{if($('rationale').value.trim().length<12)throw Error('Provide a meaningful rationale');model.approveAdjustment(c,persona==='supervisor'?'Morgan Lee':'Aisha Shah',$('rationale').value);c.version++;});return;}else if(action==='assign'){modal('Reassign this case','<p>Assignment changes the work queue owner and is retained in case history.</p><label>Assign to<select id="newOwner"><option>Aisha Shah</option><option>Rohan Patel</option><option>Morgan Lee</option></select></label><label>Reason<textarea id="assignReason" placeholder="Explain the handoff"></textarea></label>',()=>{const reason=$('assignReason').value.trim();if(reason.length<8)throw Error('Add a reason for reassignment');c.owner=$('newOwner').value;event(c,'Case reassigned',`Owner ${c.owner}. Reason: ${reason}`,persona==='supervisor'?'Morgan Lee':'Aisha Shah');});return;}else if(action==='mode'){c.mode=c.mode==='Assisted'?'Touchless':'Assisted';event(c,'Demo processing policy changed',c.mode==='Touchless'?'DEMO-AUTO-001 permits simulated actions; no real financial writes.':'Human review required at each stage.','Demo controller');}else if(action==='output'){tab='output';}else if(action==='export'){const blob=new Blob([JSON.stringify(c,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=c.id+'-case.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}else if(action==='run'){startRun(c);return;}save();render();}catch(e){toast(e.message);}}
+/* Autopilot engine: one step at a time across cases that run on autopilot, the open case first. */
+const AUTOPILOT_RUN=['ACT','AGENT','FAIL'],apSeen=new Map(),apBackoff=new Map();let apBusy=false;
+const apActor=()=>persona==='supervisor'?'Morgan Lee':'Aisha Shah';
+function apNotices(c){const P=root.LifecycleAutopilotUI;if(!P||!c?.autopilot)return;const known=apSeen.get(c.id),list=c.autopilot.notices||[];apSeen.set(c.id,new Set(list.map(n=>n.id)));if(!known)return;for(const n of list)if(!known.has(n.id)&&(!selected||selected===c.id))P.notify(document,n,c);}
+function autopilotAction(action){
+ if(!['apstart','apstop','apcompare'].includes(action))return false;
+ const c=cases.find(x=>x.id===selected),P=root.LifecycleAutopilot;if(!c||!P)return true;
+ if(action==='apcompare'){const move=P.nextMove(c);$('modal').innerHTML=root.LifecycleAutopilotUI.compare(c,move,screenHelpers());$('modal').showModal();$('cancelModal').onclick=()=>$('modal').close();return true;}
+ const type=action==='apstart'?'AUTOPILOT_START':'AUTOPILOT_STOP';
+ if(remote){apSeen.delete(c.id);sendRemote(c,{type});return true;}
+ try{if(action==='apstart')P.start(c,{actor:apActor()});else P.stop(c,apActor());c.version++;apSeen.delete(c.id);save();render();toast(action==='apstart'?'Autopilot on. Agents take it from here.':'Autopilot paused.');}catch(e){toast(e.message);}
+ return true;
+}
+function autopilotSet(key,value){const c=cases.find(x=>x.id===selected),P=root.LifecycleAutopilot;if(!c||!P)return;const change={[key]:value||null};if(key==='vendorScenario')change.vendorScenario=value;
+ if(remote)return sendRemote(c,{type:'AUTOPILOT_SET',...change});
+ try{P.configure(c,change,apActor());c.version++;save();render();}catch(e){toast(e.message);}}
+async function autopilotTick(){
+ const P=root.LifecycleAutopilot;if(!P||apBusy||viewingRun||$('modal')?.open)return;
+ if(/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))return;
+ const now=Date.now(),ready=c=>c.autopilot?.on&&c.stage<4&&!(apBackoff.get(c.id)>now)&&AUTOPILOT_RUN.includes(P.nextMove(c).kind);
+ for(const c of cases)if(c.autopilot&&!apSeen.has(c.id))apSeen.set(c.id,new Set((c.autopilot.notices||[]).map(n=>n.id)));
+ const c=cases.find(x=>x.id===selected&&ready(x))||cases.find(ready);if(!c)return;
+ apBusy=true;
+ try{
+  if(remote){const out=await remoteRequest({type:'LIFECYCLE_AUTOPILOT',caseId:c.id});if(!remote)return;const next=out.case;cases=cases.map(x=>x.id===next.id?next:x);apNotices(next);}
+  else{const move=P.nextMove(c);P.step(c,{expected:move.id,actor:apActor(),simulateAgents:true});c.version++;apNotices(c);save();}
+  render();
+ }catch(e){apBackoff.set(c.id,Date.now()+30000);toast('Autopilot paused on '+c.id+': '+e.message);if(remote){try{const fresh=await remoteRequest(null,'?view=lifecycle');cases=fresh.cases;render();}catch{}}}
+ finally{apBusy=false;}
+}
+if(root.setInterval&&document.querySelectorAll)root.setInterval(autopilotTick,3500);
+// A decision button inside the compare view closes it first, so the decision can open its own dialog.
+document.addEventListener('click',e=>{const b=e.target.closest?.('.ap-decide');if(b&&$('modal').open)$('modal').close();},true);
 function startRun(c){if(c.control==='HUMAN')return toast('You have control. Return the case to AI before running.');if(c.paused)return toast('Resolve the rework decision before running.');if(c.mode!=='Touchless')return toast('Switch this case to Touchless to run the demo policy.');if(c.issue==='short'&&!c.adjusted){toast('The supported financial adjustment requires a reviewer decision.');}stopRun();root.__lifecycleRun=setInterval(()=>{try{if(c.stage===4){stopRun();toast('Lifecycle complete. Open history to inspect every step.');return;}const b=blockers(c);if(b.length){if(c.stage===0&&c.issue==='clarification'&&!c.clarified){if(!c.clarificationPending)clarify(c);stopRun();toast('Clarification prepared. Supply a source reply to resume.');}else if(c.stage===0&&c.issue==='completeness'){model.repairFoLines(c);event(c,'Completeness reconciled','2/2 authorized source lines represented.','Validation agent');}else if(c.stage===1&&c.issue==='repair'){c.repaired=true;event(c,'Claim source repaired','Payee/type verified; omitted 80 line restored once.','Claim agent');}else if(c.stage===1&&c.issue==='duplicate'){c.duplicateResolved=true;event(c,'Duplicate excluded','Valid A120/B80 grouped separately; repeated claim blocked.','Claim agent');}else{stopRun();toast('Waiting on dependency: '+b[0]);}}else{event(c,'Prepared checks completed','Scenario-required fields validated against fictional independent references.','Validation agent');if(c.stage===1)model.checkClaimRegistry(c,cases);advance(c,{actor:'Demo auto policy DEMO-AUTO-001',automatic:true});c.viewStage=null;}save();render();}catch(e){stopRun();toast(e.message);}},650);}
 document.addEventListener('click',e=>{const btn=e.target.closest('button,[data-open]');if(!btn)return;if(btn.dataset.nav){navigate(btn.dataset.nav);return;}if(btn.dataset.act==='opconfirm'){
  const current=cases.find(x=>x.id===selected);
@@ -1102,7 +1435,7 @@ document.addEventListener('click',e=>{const btn=e.target.closest('button,[data-o
  const sourceKind=btn.dataset.reviewSource,field=btn.dataset.reviewField;
  modal('Confirm cited source value','<p>Confirm the displayed source value without changing it. Independent commercial validation will still run.</p><label>Review reason<textarea id="opConfirmReason"></textarea></label>',()=>remoteRequest({type:'LIFECYCLE_FO_CONFIRM',caseId:current.id,expectedVersion:current.version,sourceKind,field,reason:$('opConfirmReason').value.trim()}).then(result=>{cases=cases.map(x=>x.id===current.id?result:x);render();toast('Source confirmation recorded and applicable checks rerun.');}).catch(e=>toast(e.message)));return;
  }if(btn.dataset.reviewFoField){confirmFoField(btn.dataset.reviewFoField);return;}if(btn.dataset.pdf){showPdf(btn.dataset.pdf);return;}if(btn.dataset.open){openCase(btn.dataset.open);return;}if(btn.dataset.scenario){scenarioFilter=btn.dataset.scenario;view='queue';persona='supervisor';$('persona').value=persona;$('personName').textContent='Morgan Lee';$('personRole').textContent='Operations supervisor';selected=null;render();return;}if(btn.dataset.evidence){showChecks=!!btn.closest?.('details.checked');focusedField=btn.dataset.evidence;sourceTab='email';render();return;}if(btn.dataset.panel){if(btn.dataset.panel==='menu'){menuClosed=!menuClosed;setPref('menu',menuClosed);}else{sourceClosed=!sourceClosed;setPref('source',sourceClosed);}render();return;}if(sourceClosed&&(btn.dataset.evidence||btn.dataset.source||btn.dataset.split)){sourceClosed=false;setPref('source',false);}if(btn.dataset.queue){queueTab=btn.dataset.queue;render();return;}if(btn.dataset.split){splitMode=btn.dataset.split;render();return;}if(btn.dataset.tab){tab=btn.dataset.tab;render();return;}if(btn.dataset.source){sourceTab=btn.dataset.source;render();return;}if(btn.dataset.stage!==undefined){const c=cases.find(c=>c.id===selected);if(Number(btn.dataset.stage)<=c.stage)c.viewStage=Number(btn.dataset.stage);render();return;}if(btn.dataset.act){lastVr=btn.dataset.vr||null;doAction(btn.dataset.act);}});
-document.addEventListener('change',e=>{if(e.target.id==='queueFilter'){queueFilter=e.target.value;render();}if(e.target.id==='scenarioFilter'){scenarioFilter=e.target.value;render();}if(e.target.dataset.field){if(remote){const current=cases.find(c=>c.id===selected);sendRemote(current,{type:'EDIT',field:e.target.dataset.field,value:e.target.value});return;}const c=cases.find(c=>c.id===selected);c.edits[e.target.dataset.field]=e.target.value;c.reviewed=false;c.version++;event(c,'Field correction captured',`${e.target.dataset.field}: ${e.target.value}; dependent validation must rerun.`,persona==='supervisor'?'Morgan Lee':'Aisha Shah');save();render();}});
+document.addEventListener('change',e=>{if(e.target.dataset?.apset){autopilotSet(e.target.dataset.apset,e.target.value);return;}if(e.target.id==='queueFilter'){queueFilter=e.target.value;render();}if(e.target.id==='scenarioFilter'){scenarioFilter=e.target.value;render();}if(e.target.dataset.field){if(remote){const current=cases.find(c=>c.id===selected);sendRemote(current,{type:'EDIT',field:e.target.dataset.field,value:e.target.value});return;}const c=cases.find(c=>c.id===selected);c.edits[e.target.dataset.field]=e.target.value;c.reviewed=false;c.version++;event(c,'Field correction captured',`${e.target.dataset.field}: ${e.target.value}; dependent validation must rerun.`,persona==='supervisor'?'Morgan Lee':'Aisha Shah');save();render();}});
 document.addEventListener('input',e=>{if(e.target.id==='search'){search=e.target.value;const pos=e.target.selectionStart;render();$('search').focus();$('search').setSelectionRange(pos,pos);}});
 $('persona').onchange=e=>{persona=e.target.value;$('personName').textContent=persona==='processor'?'Aisha Shah':'Morgan Lee';$('personRole').textContent=persona==='processor'?'Operations processor':'Operations supervisor';navigate(persona==='supervisor'?'supervisor':'queue');};
 $('resetButton').onclick=()=>{if(viewingRun){toast('Go back to the current run first.');return;}modal('Reset the demonstration?',(remoteReadiness?.operationalMode?'<p>A fresh reference workspace is prepared. Existing cases and transactions are preserved, and switching to it is a separate setup step. The mailbox is not touched.</p>':'<p>The current cases are archived, not deleted. You can open them again from Supervisor overview. The mailbox is not touched: send a real email again if you want to reuse it.</p>')+'<label>Start the next run with<select id="resetMode"><option value="ready">Ready scenario set</option>'+(remote?'':'<option value="empty">Empty queue</option>')+'</select></label>',()=>{const mode=$('resetMode').value;stopRun();selected=null;view='queue';queueTab='needs';queueFilter='all';scenarioFilter='all';search='';if(remote){resetRemote();return;}archiveRun();cases=mode==='empty'?[]:makeCases();for(const c of cases)model.upgradeFo(c);anchorMemo=null;try{localStorage.removeItem(KEY+'-clock');}catch{}});};

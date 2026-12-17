@@ -1,4 +1,9 @@
 'use strict';
+/** With autonomy on, every new case runs on autopilot from the moment its email is read. A failed start never undoes the intake. */
+async function autoStart(service,c,env){
+ if(env.VD_LIFECYCLE_AUTONOMY!=='true'||!c?.id||c.autopilot||c.operational||c.postCloseNotice||c.stage>=4)return c;
+ try{return await service.act({caseId:c.id,expectedVersion:c.version,key:'autopilot-start',action:{type:'AUTOPILOT_START'}},'Workflow orchestrator',{automated:true});}catch{return await service.get(c.id)||c;}
+}
 /** Opt-in adapter: the existing indexed Gmail case retains its identity and evidence. */
 const {LifecycleStore}=require('./lifecycle-store');
 const model=require('./lifecycle-model');
@@ -27,6 +32,7 @@ async function processMessage(ledger,message,env,{service=new LifecycleStore(led
   if(c.pendingClarification?.status==='PREPARED_NOT_SENT'&&env.VD_LIFECYCLE_AUTO_EMAIL==='true'&&env.GMAIL_OUTBOUND_ENABLED==='true'){c=await service.sendClarification(c.id,'Configured lifecycle clarification policy');sentNow=!!c.clarificationSentNow;}
   // With autonomy on, the next specialist agent starts as soon as the email is read. Its failure never undoes the intake.
   if(env.VD_LIFECYCLE_AUTONOMY==='true'&&env.AI_ENABLED==='true'&&!c.postCloseNotice&&!c.pendingChange&&!c.clarificationPending&&c.stage<4){try{c=await require('./lifecycle-auto-coordinator').drain(service,c.id,{maxSteps:1});}catch{c=await service.get(c.id)||c;}}
+  c=await autoStart(service,c,env);
   const status=c.postCloseNotice?'CLOSED_CASE_FLAGGED':c.pendingChange?'CHANGE_HELD_FOR_PERSON':c.clarificationPending?'WAITING_INFORMATION':c.failure?'SOURCE_REVIEW_REQUIRED':'FIELDS_VALIDATED';
   return {status,caseId:c.id,stage:c.stage,modelUsed:c.extractionRun?.mode==='AI_READER',reader:c.extractionRun?.mode||null,clarification:c.pendingClarification?.status||null,sentNow};
  }
@@ -41,6 +47,7 @@ async function processMessage(ledger,message,env,{service=new LifecycleStore(led
   result=await require('./lifecycle-auto-coordinator').drain(service,result.id,{maxSteps:1});
   result={...result,clarificationSentNow:sentNow};
  }
+ result=await autoStart(service,result,env);
  return {status:result.pendingClarification?'WAITING_INFORMATION':result.extraction.reviewRequired?'SOURCE_REVIEW_REQUIRED':result.frontOffice&&model.blockers(result).length?'PROGRAM_CHECKS_PENDING':'FIELDS_VALIDATED',caseId:result.id,stage:result.stage,modelUsed:result.extraction.execution.mode==='LIVE_MODEL',clarification:result.pendingClarification?.status||null,sentNow:!!result.clarificationSentNow};
 }
 module.exports={registeredVendor,matchFixture,processMessage};

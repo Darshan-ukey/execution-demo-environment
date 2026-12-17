@@ -61,6 +61,8 @@ function handover(c,list,failed,h){
 }
 function stepStrip(c,stage,h,live){
  const label=labels(c);
+ // On autopilot the steps show who did each one and what it produced; the handover sits in the autopilot panel above.
+ if(c.autopilot&&root.LifecycleAutopilotUI&&root.LifecycleAutopilot){const x=root.LifecycleAutopilotUI.stepItems(c,stage,h),done=x.list.filter(s=>s.status==='done').length;return `<div class="steps ap"><div class="eyebrow">${h.esc(h.STAGES[stage])} steps · ${done} of ${x.list.length} done</div>${x.html}<small>${h.esc(label.note)}</small></div>`;}
  const list=h.steps.view(c,stage,{blocked:live&&h.blockers(c).length>0,waiting:live&&(!!c.clarificationPending||/^Awaiting/.test(h.status(c)))}),failed=list.find(s=>s.status==='failed'),done=list.filter(s=>s.status==='done').length;
  return `<div class="steps"><div class="eyebrow">Steps · ${done} of ${list.length} done</div><ol>${list.map(s=>`<li class="${s.status}" title="${h.esc(s.note||s.name)}"><i>${MARK[s.status]}</i><span>${h.esc(s.name)}</span><em class="kind ${label.kind(s)==='Rule'?'RULE':s.kind}">${label.kind(s)}</em>${s.by?`<b class="by">${h.esc(s.by)}</b>`:''}</li>`).join('')}</ol><small>${h.esc(label.note)}</small>${failed&&live?handover(c,list,failed,h):''}${list.filter(s=>s.note&&s.status!=='failed').map(s=>`<small>${h.esc(s.note)}</small>`).join('')}</div>`;
 }
@@ -90,7 +92,7 @@ function case360(c,h){
  if(r?.ap?.ack)docs.push(['AP posting',e(r.ap.ack.id),'Simulated']);
  return summary+table('Journey',['Stage','Position','Reached'],journey,'')
   +table('Emails and messages',['When','Direction','Who','Subject'],mails,c.origin==='EMAIL'?'No messages recorded.':'Sample case: see Case source for its program email.')
-  +table('Documents',['Type','Reference','Detail'],docs,'No documents yet.');
+  +table('Documents',['Type','Reference','Detail'],docs,'No documents yet.')+(root.LifecycleAutopilotUI?root.LifecycleAutopilotUI.trailTable(c,h):'');
 }
 const API={stagePanel,stepStrip,teamLoad,tracker,case360};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleScreens=API;

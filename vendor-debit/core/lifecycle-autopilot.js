@@ -1,0 +1,207 @@
+/* Autopilot: carries one case from the programme email to a closed recovery, one step at a time.
+   A named agent or connector does each step under demo policy DEMO-AUTO-001. A person is asked only when an
+   agent fails, a value is uncertain, or a vendor reply cannot be matched with confidence. The person works on the
+   same screen, and the autopilot carries on from the next step once they finish. Everything it does is simulated
+   outside the app: no SAP, AP or vendor system is touched. */
+(function(root){
+'use strict';
+const node=typeof module!=='undefined'&&module.exports;
+const model=node?require('./lifecycle-model'):root.LifecycleModel;
+const steps=node?require('./lifecycle-steps'):root.LifecycleSteps;
+const POLICY='DEMO-AUTO-001';
+// Subject tags a demo email can carry, e.g. "[dispute]" or "[fail:sap]".
+const SCENARIO_TAGS=Object.freeze({credit:'CREDIT_NOTE',clubbed:'CLUBBED_CREDIT_NOTE',dispute:'DISPUTE',partial:'PARTIAL_CREDIT',split:'SPLIT_CREDIT',overpaid:'OVERPAYMENT',overpayment:'OVERPAYMENT',wrongref:'WRONG_REFERENCE','wrong-ref':'WRONG_REFERENCE',rejected:'REJECTED',reject:'REJECTED',noreply:'NO_RESPONSE','no-reply':'NO_RESPONSE'});
+// Server agent tasks that count for each agent move.
+const AGENT_TASKS=Object.freeze({quality:['program-validation'],claimqa:['claim-preparation'],review:['collection-review','dispute-investigation','fo-correction-review'],reconcile:['reconciliation'],postqa:['closure-quality']});
+// Steps a planned demo failure can be set on: the ones the autopilot itself runs.
+const FAILABLE=Object.freeze(['quality','sap','sales','claim','claimqa','issue','response','route','reconcile','postqa','post','close']);
+const AGENT_OF=Object.freeze({quality:'policy_analysis',claimqa:'debit_preparation',review:'vendor_response',reconcile:'exposure_analysis',postqa:'quality_control'});
+// What each step is for, shown to the person who takes over.
+const PURPOSE=Object.freeze({
+ receive:'Save the PM/GTM email and its attachments, and open one case for it.',
+ classify:'Decide whether the email is a new programme, an amendment or not a request.',
+ extract:'Read the programme, vendor, dates and every SKU line from the email.',
+ completeness:'Check that every required field and the vendor and SKUs are known.',
+ calculate:'Work out the funding for each SKU line from the approved price basis.',
+ quality:'Have the programme validation agent check the source, dates and pricing before loading.',
+ verify:'Confirm the loaded values match the email. Demo policy approves this when every check passes.',
+ sap:'Create the programme agreement in SAP (simulated) and keep the load receipt.',
+ sales:'Run the commercial simulation: pull the sales made against the programme from SAP (simulated).',
+ claim:'Build the claim from eligible sales only, and check it against the programme.',
+ claimqa:'Have the claim agent look for duplicates, returns and anything that does not match.',
+ approve:'Approve the debit. Demo policy approves it when every claim check passes.',
+ issue:'Create the debit note and email it to the vendor.',
+ send:'Send the debit note and follow up until the vendor replies.',
+ response:'Read the vendor reply: credit note, short payment, dispute or no reply.',
+ match:'Match the credit to the debit note, or settle the difference with the vendor.',
+ confirm:'Confirm the claim is fully recovered. Demo policy confirms it when the balance is zero.',
+ route:'Hand the matched credit to AP with the exact allocation.',
+ reconcile:'Have the reconciliation agent tie the balance to the documents.',
+ postqa:'Have the quality check agent review the posting instruction and the case trail.',
+ post:'Post the credit to AP (simulated) and keep the posting receipt.',
+ clear:'Confirm the debit and credit have cleared. Demo policy confirms it when the posting matches.',
+ close:'Close the case with the full trail.'
+});
+const now=()=>new Date().toISOString();
+const trailOf=c=>c.autopilot?.trail||[];
+const did=(c,id,stage=c.stage)=>trailOf(c).some(t=>t.move===id&&t.stage===stage);
+const label=s=>(model.VENDOR_REPLY_LABELS&&model.VENDOR_REPLY_LABELS[s])||s;
+function tags(text){
+ const out={};
+ for(const m of String(text||'').matchAll(/\[([a-z-]+)(?::([a-z]+))?\]/gi)){
+  const k=m[1].toLowerCase(),v=(m[2]||'').toLowerCase();
+  if(k==='fail'&&FAILABLE.includes(v))out.failAt=v;
+  else if(SCENARIO_TAGS[k])out.vendorScenario=SCENARIO_TAGS[k];
+ }
+ return out;
+}
+function subjectOf(c){return [c.sourceEmail?.subject,c.messages?.[0]?.subject].filter(Boolean).join(' ');}
+function note(c,kind,title,text){const a=c.autopilot;a.notices=(a.notices||[]).slice(-9);a.notices.push({id:c.id+'-'+(a.trail.length+1)+'-'+kind,kind,title,text,stage:c.stage,at:now()});}
+function record(c,move,{by,title,detail,taskId,stage=c.stage,stepId=move.stepId}={}){
+ c.autopilot.trail.push({move:move.id,stage,stepId,by:by||move.by,title:title||steps.find(stepId)?.name||move.id,detail:detail||'',taskId:taskId||null,at:now()});
+}
+function start(c,{actor='Workflow orchestrator',text}={}){
+ if(c.stage===4)throw Error('Closed case is read-only');
+ if(c.operational)throw Error('AUTOPILOT_NOT_SUPPORTED');
+ const t=tags(text??subjectOf(c)),a=c.autopilot=c.autopilot||{policy:POLICY,trail:[],failed:{},notices:[]};
+ a.on=true;a.vendorScenario=t.vendorScenario||a.vendorScenario||'CREDIT_NOTE';if(t.failAt)a.failAt=t.failAt;a.startedAt=a.startedAt||now();
+ // Work done before the autopilot started stays on the record as done.
+ if(c.stage===0&&!a.trail.length&&c.origin==='EMAIL'){
+  record(c,{id:'receive',stepId:'receive',by:'Email agent'},{detail:'Email saved and case '+c.id+' opened.'});
+  record(c,{id:'classify',stepId:'classify',by:'Intake agent'},{detail:'New programme request from a PM/GTM sender.'});
+  record(c,{id:'extract',stepId:'extract',by:'Intake agent'},{detail:'Read '+(c.readLines?.length||c.frontOffice?.requestedLines?.length||0)+' SKU line(s) for '+(c.program||'the programme')+'.'});
+ }
+ model.event(c,'Autopilot on','Agents run each step under demo policy '+POLICY+'. A person is asked only when an agent fails or is unsure. Vendor reply to simulate: '+label(a.vendorScenario)+(a.failAt?'. Demo failure planned at: '+steps.find(a.failAt).name:'')+'.',actor);
+ return c;
+}
+function configure(c,{vendorScenario,failAt}={},actor='Workflow orchestrator'){
+ const a=c.autopilot;if(!a)throw Error('AUTOPILOT_NOT_STARTED');
+ if(vendorScenario!==undefined){if(!model.VENDOR_REPLIES.includes(vendorScenario))throw Error('Unknown vendor reply');if(model.recovery&&c.stage>=2&&(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse))throw Error('The vendor has already replied');a.vendorScenario=vendorScenario;}
+ if(failAt!==undefined){if(failAt&&!FAILABLE.includes(failAt))throw Error('Choose a step an agent or connector does');a.failAt=failAt||null;if(failAt)delete a.failed[failAt];}
+ model.event(c,'Autopilot settings changed','Vendor reply to simulate: '+label(a.vendorScenario)+'. Demo failure: '+(a.failAt?steps.find(a.failAt).name:'none')+'.',actor);
+ return c;
+}
+function stop(c,actor){if(!c.autopilot?.on)throw Error('AUTOPILOT_NOT_STARTED');c.autopilot.on=false;model.event(c,'Autopilot off','Steps are now done by people from the workbench.',actor);return c;}
+function agentReady(c,id){
+ const ids=AGENT_TASKS[id]||[],used=new Set(trailOf(c).map(t=>t.taskId).filter(Boolean));
+ // The reply review must read the vendor reply, so it counts only work done after the reply arrived.
+ const after=id==='review'?Date.parse(trailOf(c).filter(t=>t.move==='response'&&t.stage===c.stage).at(-1)?.at||0):0;
+ return (c.agentWorkflow?.tasks||[]).filter(t=>(t.stage??c.stage)===c.stage&&ids.includes(t.stepId)&&['COMPLETED','MANUAL'].includes(t.status)&&!used.has(t.taskId)&&Date.parse(t.finishedAt||t.startedAt||0)>=after).at(-1)||null;
+}
+const halt=(stepId,reason,extra={})=>({kind:'STOP',stepId,reason,...extra});
+/** What the vendor-side settlement needs next, at Collections. */
+function settle(c){
+ const r=model.recovery(c),d=r.dispute,x=r.credits;
+ if(x.some(k=>k.wrongRef&&!k.matched))return halt('match','The vendor credit note quotes a debit note we do not have. The Collection agent is not confident enough to match it.',{lowConfidence:true,compare:'credit',actions:[['apcompare','Compare and validate'],['matchcredit','Match by amount and programme']]});
+ if(x.some(k=>k.clubbed&&!k.matched))return {kind:'ACT',id:'match-lines',stepId:'match',by:'Collection agent',title:'One credit note matched line by line'};
+ if(x.some(k=>k.overpayment&&!k.resolution))return {kind:'ACT',id:'refund-excess',stepId:'match',by:'Collection agent',title:'Excess refunded to the vendor'};
+ if(r.shortPayment?.state==='OPEN')return r.followups.length?{kind:'ACT',id:'vendor-balance',stepId:'match',by:'Vendor · simulated',title:'Vendor paid the balance'}:{kind:'ACT',id:'follow-up',stepId:'match',by:'Email agent',title:'Reminder sent for the short payment'};
+ if(r.noResponse&&!x.length)return r.followups.length?{kind:'ACT',id:'vendor-credit',stepId:'match',by:'Vendor · simulated',title:'Vendor sent the credit note'}:{kind:'ACT',id:'follow-up',stepId:'match',by:'Email agent',title:'Reminder sent to the vendor'};
+ if(d&&d.state==='OPEN')return {kind:'ACT',id:'investigate',stepId:'match',by:'Disputes agent',title:'Dispute investigated against SAP sales'};
+ if(d&&d.state==='INVESTIGATED'&&d.rejected)return halt('match','The vendor rejected the whole claim. Contesting it or writing it off is a decision for a person.',{lowConfidence:true,compare:'dispute',actions:[['apcompare','Compare and validate'],['resubmit','Contest the claim'],['writeoff','Write it off']]});
+ if(d&&d.state==='INVESTIGATED')return {kind:'ACT',id:'contest',stepId:'match',by:'Disputes agent',title:'Dispute contested with the SAP evidence'};
+ if(d&&d.state==='RESUBMITTED')return {kind:'ACT',id:'vendor-supplement',stepId:'match',by:'Vendor · simulated',title:'Vendor credited the contested balance'};
+ return null;
+}
+function sequence(c){
+ const s=c.stage;
+ if(s===0)return [{kind:'AGENT',id:'quality',stepId:'quality',by:'Program validation agent'},{kind:'ACT',id:'verify',stepId:'verify',by:'Program validation agent',policy:true},{kind:'ACT',id:'sap',stepId:'sap',by:'SAP connector'}];
+ if(s===1)return [{kind:'ACT',id:'sales',stepId:'sales',by:'SAP connector'},{kind:'ACT',id:'claim',stepId:'claim',by:'Claim agent'},{kind:'AGENT',id:'claimqa',stepId:'claimqa',by:'Claim agent'},{kind:'ACT',id:'approve',stepId:'approve',by:'Claim agent',policy:true},{kind:'ACT',id:'issue',stepId:'issue',by:'Email agent'}];
+ if(s===2)return [{kind:'ACT',id:'response',stepId:'response',by:'Vendor · simulated'},{kind:'AGENT',id:'review',stepId:'response',by:'Collection agent'},{kind:'SETTLE',id:'settle',stepId:'match'},{kind:'ACT',id:'confirm',stepId:'confirm',by:'Collection agent',policy:true},{kind:'ACT',id:'route',stepId:'route',by:'AP connector'}];
+ if(s===3)return [{kind:'AGENT',id:'reconcile',stepId:'reconcile',by:'Reconciliation agent'},{kind:'AGENT',id:'postqa',stepId:'postqa',by:'Quality check agent'},{kind:'ACT',id:'post',stepId:'post',by:'AP connector'},{kind:'ACT',id:'clear',stepId:'clear',by:'Reconciliation agent',policy:true},{kind:'ACT',id:'close',stepId:'close',by:'Quality check agent'}];
+ return [];
+}
+/** The one next thing the autopilot will do, or why it is waiting for a person. Pure: changes nothing. */
+function nextMove(c){
+ const a=c.autopilot;
+ if(c.stage===4)return {kind:'DONE'};
+ if(!a?.on)return {kind:'OFF'};
+ if(c.operational)return {kind:'OFF'};
+ const first=sequence(c).find(m=>m.kind==='SETTLE'||!did(c,m.id))||{};
+ if(c.control==='HUMAN')return halt(first.stepId,'You took over this case. The autopilot waits until you hand it back.',{paused:true,actions:[['returnai','Hand back to the autopilot']]});
+ if(c.paused)return halt(first.stepId,'The case was returned for rework. Record the correction to continue.',{actions:[['resume','Record correction']]});
+ const f=steps.failureOf(c);
+ if(f)return halt(f.stepId,f.reason,{failed:true,agent:f.agent||null,taskId:f.taskId||null,actions:f.taskId?[['agentretry','Retry the agent'],['stepmanual','Do it by hand']]:[['stepretry','Retry the step'],['stepmanual','Do it by hand']]});
+ if(c.pendingChange)return halt(first.stepId||'extract','A reply from the requester changes the terms. Accept the change or keep the current terms.',{lowConfidence:true,actions:[['acceptchange','Accept the change'],['keepcurrent','Keep current terms']]});
+ if(c.clarificationPending)return halt('completeness','Waiting for the requester to answer the clarification email. The case resumes when the reply arrives.',{waiting:true,actions:[]});
+ const reviewField=c.extraction?.reviewRequired||Object.values(c.frontOffice?.fieldReviews||{}).some(x=>x.status==='REVIEW');
+ const lastTask=(c.agentWorkflow?.tasks||[]).filter(t=>(t.stage??c.stage)===c.stage).at(-1);
+ if(c.stage===0&&(reviewField||lastTask?.status==='WAITING_HUMAN'))return halt('verify','The agents are not confident about a value read from the email. Check the highlighted field against the email.',{lowConfidence:true,compare:'source',actions:[['apcompare','Compare and validate']]});
+ for(const m of sequence(c)){
+  if(m.kind==='SETTLE'){const x=settle(c);if(x){if(x.kind==='STOP')return x;return planned(c,x);}continue;}
+  if(did(c,m.id))continue;
+  if(m.policy){const b=model.blockers(c).filter(x=>!/^Validate the applicable/.test(x));if(b.length)return halt(m.stepId,b[0],{lowConfidence:true,actions:[]});}
+  if(m.id==='claim'){const bad=model.boChecks(c).find(x=>!x.ok);if(bad)return halt('claim',bad.reason,{lowConfidence:true,actions:[]});}
+  if(['confirm','route'].includes(m.id)){const bad=model.recoveryChecks(c).find(x=>!x.ok);if(bad)return halt(m.stepId,bad.reason,{lowConfidence:true,actions:[]});}
+  return planned(c,m);
+ }
+ return {kind:'DONE'};
+}
+// A planned demo failure fires once, the first time its step comes up.
+function planned(c,m){const a=c.autopilot;if(a.failAt&&a.failAt===m.stepId&&!a.failed?.[m.stepId]&&steps.find(m.stepId).kind!=='HUMAN')return {...m,kind:'FAIL',plannedFailure:true};return m;}
+function manualBy(c,stepId){const x=c.manualSteps?.[stepId];return x&&Date.parse(x.at)>=Date.parse(trailOf(c).filter(t=>t.stepId===stepId).at(-1)?.at||0)?x:null;}
+function simulatedTask(c,m){
+ const id=AGENT_TASKS[m.id][c.stage===2&&c.recovery?.dispute?1:0];
+ const summary={quality:'Programme, dates, vendor and SKU pricing agree with the email. Ready to load.',claimqa:'Claim lines match eligible sales once each. No duplicates or returns found.',review:'Vendor reply read and compared with the debit note.',reconcile:'Credit, allocations and balance tie to the debit documents.',postqa:'Posting instruction and case trail are complete.'}[m.id];
+ const t={taskId:'sim-'+c.id+'-'+c.stage+'-'+m.id+'-'+(c.agentWorkflow?.tasks?.length||0),stepId:id,agentId:AGENT_OF[m.id],kind:'PROPOSAL',stage:c.stage,status:'COMPLETED',attempt:1,startedAt:now(),finishedAt:now(),output:{summary,findings:[],nextActions:[]},execution:{mode:'SIMULATED_AGENT'}};
+ (c.agentWorkflow=c.agentWorkflow||{version:'lifecycle-handoff-1',tasks:[]}).tasks.push(t);
+ model.event(c,'Agent completed',AGENT_OF[m.id]+': '+summary+' (simulated in this browser)','Workflow orchestrator',{taskId:t.taskId});
+ return t;
+}
+/** Do the next move. expected guards against two screens racing; simulateAgents is for the browser-only demo. */
+function step(c,{expected,actor='Workflow orchestrator',simulateAgents=false}={}){
+ const m=nextMove(c);
+ if(!['ACT','AGENT','FAIL'].includes(m.kind))throw Error('AUTOPILOT_NOTHING_TO_DO:'+(m.reason||m.kind));
+ if(expected&&expected!==m.id)throw Error('AUTOPILOT_STEP_CHANGED');
+ const a=c.autopilot,hand=manualBy(c,m.stepId),who=hand?hand.by:m.by,policy='Approved under demo policy '+POLICY+': every check passed.';
+ if(m.kind==='FAIL'){a.failed=a.failed||{};a.failed[m.stepId]=true;const r=steps.fail(c,m.stepId,steps.find(m.stepId).fault+' (planned demo failure)');model.event(c,r.title,r.detail,m.by,{stepId:m.stepId});note(c,'handover',steps.find(m.stepId).name+' failed','Handed to a person with the context and evidence.');return {move:m,case:c};}
+ if(m.kind==='AGENT'){
+  let t=agentReady(c,m.id);
+  if(!t&&hand){record(c,m,{by:hand.by,detail:'Done by hand: '+hand.reason});return {move:m,case:c};}
+  if(!t&&simulateAgents)t=simulatedTask(c,m);
+  if(!t)throw Error('AUTOPILOT_AGENT_NOT_READY');
+  const by=t.status==='MANUAL'?(c.manualSteps?.[m.stepId]?.by||'You'):steps.agentName(t.agentId);
+  if(m.id==='quality'){const checks=model.foChecks(c);record(c,{id:'completeness',stepId:'completeness',by:'Program validation agent'},{detail:'Required fields, vendor and SKUs found.'});record(c,{id:'calculate',stepId:'calculate',by:'Program validation agent'},{detail:'Funding worked out for '+(c.frontOffice?.requestedLines?.length||1)+' line(s): '+model.totals(c).authorized+' '+c.currency+'. '+checks.filter(x=>x.status==='VALID').length+' of '+checks.length+' checks pass.'});}
+  record(c,m,{by,taskId:t.taskId,detail:(t.status==='MANUAL'?'Done by hand. ':'')+(t.output?.summary||'')});
+  return {move:m,case:c};
+ }
+ switch(m.id){
+  case 'verify':c.reviewed=true;model.event(c,'Verified under demo policy',policy,hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:policy});break;
+  case 'sap':{c.reviewed=true;model.advance(c,{actor:who});if(c.stage!==1){record(c,m,{detail:'SAP rejected the load (simulated).'});break;}record(c,m,{stage:0,by:who,detail:'Agreement '+c.frontOffice.loadReceipt.id+' loaded · '+c.approved+' units · '+model.totals(c).authorized+' '+c.currency+' authorised.'});note(c,'loaded','Programme loaded','Agreement '+c.frontOffice.loadReceipt.id+' is in SAP (simulated). Running the commercial simulation next.');break;}
+  case 'sales':{const b=model.backOffice(c),lines=b.preparedLines,units=lines.reduce((n,l)=>n+l.quantity,0),value=model.totals(c).claim;model.event(c,'Commercial simulation generated · simulated',units+' units sold on '+lines.length+' line(s) against '+c.program+' (invoice '+c.invoice+'). The programme is now eligible for a claim of '+value+' '+c.currency+'.',who,{sales:lines.map(l=>({id:l.id,sku:l.sku,quantity:l.quantity,rate:l.rate}))});record(c,m,{by:who,detail:units+' units sold on '+lines.length+' line(s), invoice '+c.invoice+'.'});note(c,'sales','Commercial simulation generated',units+' units sold against '+c.program+'. The programme is now eligible for a claim of '+value+' '+c.currency+'.');break;}
+  case 'claim':{const checks=model.boChecks(c);model.event(c,'Claim built and checked',checks.length+' of '+checks.length+' claim checks pass. Claim '+model.totals(c).claim+' '+c.currency+' for '+c.sold+' sold units.',who,{checks});record(c,m,{by:who,detail:'Claim '+model.totals(c).claim+' '+c.currency+' for '+c.sold+' units; '+checks.length+' checks pass.'});break;}
+  case 'approve':c.reviewed=true;model.event(c,'Debit approved under demo policy',policy,hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:policy});break;
+  case 'issue':{c.reviewed=true;model.advance(c,{actor:who});record(c,m,{stage:1,by:who,detail:(c.debitNotes||[]).map(d=>d.id+' '+d.amount+' '+d.currency).join(', ')+' created.'});record(c,{id:'send',stepId:'send'},{stage:2,by:'Email agent',detail:'Debit note emailed to '+(c.debitNoteEmail?.to||'the vendor')+'.'});note(c,'debit','Debit note sent to the vendor',(c.debitNotes||[]).map(d=>d.id).join(', ')+' emailed to '+(c.debitNoteEmail?.to||'the vendor')+'. Waiting for the vendor reply.');break;}
+  case 'response':{if(c.issue==='rtv'&&model.recovery(c).route!=='CREDIT')model.selectRecovery(c,'CREDIT',m.by);model.vendorReply(c,a.vendorScenario,'Vendor · simulated');const h=c.history.at(-1);record(c,m,{by:hand?hand.by:'Vendor · simulated',title:'Vendor reply received',detail:(hand?'Done by hand: '+hand.reason+'. ':'')+h.title.replace(/ · simulated$/,'')+': '+h.detail});note(c,'vendor','Vendor replied: '+label(a.vendorScenario),h.detail);break;}
+  case 'match-lines':model.matchCredit(c,who);record(c,m,{by:who,title:m.title,detail:c.history.at(-1).detail});break;
+  case 'refund-excess':model.resolveUnmatched(c,who);record(c,m,{by:who,title:m.title,detail:c.history.at(-1).detail});break;
+  case 'follow-up':model.followUp(c,who);record(c,m,{by:who,title:m.title,detail:c.history.at(-1).detail});break;
+  case 'vendor-balance':model.balanceCredit(c,'Vendor · simulated');record(c,m,{title:m.title,detail:c.history.at(-1).detail});note(c,'vendor',m.title,c.history.at(-1).detail);break;
+  case 'vendor-credit':model.receiveCredit(c);model.event(c,'Vendor credit note received · simulated',c.credit+' for the full claim after the reminder.','Vendor · simulated');record(c,m,{title:m.title,detail:c.credit+': '+model.totals(c).credit+' '+c.currency+'.'});note(c,'vendor',m.title,c.credit+' received for the full claim.');break;
+  case 'investigate':model.investigateDispute(c,who);record(c,m,{by:who,title:m.title,detail:c.recovery.dispute.findings?.recommendation||c.history.at(-1).detail});break;
+  case 'contest':model.resubmitDispute(c,who,c.recovery.dispute.findings?.recommendation||'SAP sales lines support every unit claimed');record(c,m,{by:who,title:m.title,detail:'Outstanding '+model.totals(c).residual+' '+c.currency+' contested; the original debit is kept.'});break;
+  case 'vendor-supplement':model.receiveCredit(c,{supplement:true});record(c,m,{title:m.title,detail:c.credit+'-SUP: balance credited after the contest.'});note(c,'vendor',m.title,'The vendor accepted the contest and credited the balance.');break;
+  case 'confirm':c.reviewed=true;model.event(c,'Recovery confirmed under demo policy','Balance is zero and every recovery check passes.',hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:'Claim '+model.totals(c).claim+', credited '+model.totals(c).credit+', balance 0 '+c.currency+'.'});break;
+  case 'route':{c.reviewed=true;model.advance(c,{actor:who});record(c,m,{stage:2,by:who,detail:'AP instruction '+(c.recovery?.ap?.instruction?.id||'')+' prepared with the exact allocation.'});note(c,'ap','Recovery handed to AP','Credit matched and the AP instruction is ready. Posting next.');break;}
+  case 'post':model.acknowledgeAP(c,who);record(c,m,{by:who,detail:'Posted '+c.recovery.ap.ack.id+' (simulated).'});break;
+  case 'clear':{const bad=model.recoveryChecks(c,{posting:true}).find(x=>!x.ok);if(bad)throw Error(bad.reason);c.reviewed=true;model.event(c,'Clearing confirmed under demo policy','Posting matches the instruction and allocations.',hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:'Posting matches the instruction; nothing left open.'});break;}
+  case 'close':{c.reviewed=true;model.advance(c,{actor:who});record(c,m,{stage:3,by:who,detail:'Case closed with the full trail.'});note(c,'closed','Case closed',c.id+' recovered '+model.totals(c).credit+' '+c.currency+' and closed. Open Case 360 for every step.');break;}
+  default:throw Error('AUTOPILOT_UNKNOWN_STEP');
+ }
+ return {move:m,case:c};
+}
+/** Steps of one stage for the screen, with who did each and what it produced. */
+function view(c,stage){
+ const list=steps.STEPS[stage]||[],past=stage<c.stage||c.stage===4,t=trailOf(c).filter(x=>x.stage===stage),m=past?null:nextMove(c);
+ const at=m?.stepId?list.findIndex(s=>s.id===m.stepId):-1;
+ return list.map((s,i)=>{
+  const mine=t.filter(x=>x.stepId===s.id),last=mine.at(-1);
+  let status=past?'done':at<0?(mine.length?'done':'pending'):i<at?'done':i>at?(mine.length?'done':'pending'):m.kind==='STOP'?(m.failed?'failed':'waiting'):'current';
+  const by=last?.by||steps.OWNER?.[s.id]||'';
+  const noteText=i===at&&m.kind==='STOP'?m.reason:mine.map(x=>x.title!==s.name?x.title+': '+x.detail:x.detail).filter(Boolean).join(' · ');
+  return {id:s.id,name:s.name,kind:s.kind,by,status,note:noteText,entries:mine};
+ });
+}
+const API={POLICY,SCENARIO_TAGS,FAILABLE,AGENT_TASKS,PURPOSE,tags,start,configure,stop,nextMove,step,view,agentReady,settle};
+if(node)module.exports=API;root.LifecycleAutopilot=API;
+})(typeof window!=='undefined'?window:globalThis);
