@@ -51,6 +51,51 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   async function deliver(ledger,id,attach=true){
    return ledger.ingestMessage({source:"GMAIL",messageId:id,vendor:"Example Vendor",subject:"Fictional commercial request",body:"Independent fictional input",threadId:"thread-"+ledger.workspace,senderAddress:"requester@example.test",attachments:attach?[{id:"ATT",name:"approval.pdf",mime:"application/pdf",size:100,hash:sha,status:"HASHED"}]:[]});
   }
+  // Connected reference preparation is tested against a generic pristine source, not private fixtures.
+  for(const file of ["ops_reference_clone_v1.sql","ck_connected_reference_v3.sql"])await pool.query(fs.readFileSync(path.join(__dirname,"../db",file),"utf8"));
+  const refLedger=new PostgresCaseLedger(pool,{workspaceId:"fo-reset-convergence-v2"});
+  await seed(refLedger);
+  await refLedger._tx(async db=>{
+   await db.query("UPDATE vd_ops.workspace SET seed_revision='CK-CONVERGENCE-REFERENCE-v2' WHERE workspace_id=$1",[refLedger.workspace]);
+   await db.query("UPDATE vd_ops.programme_policy SET status='DRAFT',config=config-'activation_scope' WHERE workspace_id=$1",[refLedger.workspace]);
+   await db.query("INSERT INTO vd_ops.business_entity(workspace_id,entity_id,country_code,branch_code,label) VALUES($1,'E','GB','001','Reference entity')",[refLedger.workspace]);
+  });
+  const connectedRecipe={id:"CK-GENERIC-1",revision:1,enabled:true,kind:"SALE",claimOrigin:"BACK_OFFICE",reportingRequired:true,requestRef:"RQ",programmeId:"P",entityId:"E",resellerId:"R",endUserId:null,currency:"GBP",date:"2026-12-18",lines:[{lineId:"L1",vpn:"VPN",quantity:2,returnQuantity:1,returnDate:"2026-12-19",reported:true,ediRef:"EDI-CK"}]};
+  const register=(dst,recipes)=>pool.query("SELECT vd_ops.prepare_connected_reference($1,$2,$3::jsonb) AS receipt",[refLedger.workspace,dst,JSON.stringify(recipes)]);
+  await assert.rejects(register("fo-reset-ck-connected-invalid",[{...connectedRecipe,lines:[{...connectedRecipe.lines[0],quantity:3}]}]),/CONNECTED_RECIPE_LINE_SCOPE/);
+  await assert.rejects(register("fo-reset-ck-connected-duplicate",[connectedRecipe,connectedRecipe]),/CONNECTED_RECIPE_INVALID/);
+  await assert.rejects(register("fo-reset-ck-connected-null-origin",[{...connectedRecipe,claimOrigin:null}]),/CONNECTED_RECIPE_INVALID/);
+  await assert.rejects(register("fo-reset-ck-connected-scope",[{...connectedRecipe,currency:"EUR"}]),/CONNECTED_RECIPE_SCOPE/);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.workspace WHERE workspace_id LIKE 'fo-reset-ck-connected-%'")).rows[0].n,0);
+  const ck="fo-reset-ck-connected-ci",receipt=(await register(ck,[connectedRecipe])).rows[0].receipt;
+  assert.equal(receipt.profiles,1);assert.equal(receipt.activation,false);
+  await assert.rejects(register(ck,[connectedRecipe]),/RESET_TARGET_ALREADY_EXISTS/);
+  const ckPolicy=(await pool.query("SELECT status,config FROM vd_ops.programme_policy WHERE workspace_id=$1",[ck])).rows[0];
+  assert.equal(ckPolicy.status,"DRAFT");assert.deepEqual(ckPolicy.config.commercial_activity_recipes.RQ,connectedRecipe);
+  assert.equal((await pool.query("SELECT config FROM vd_ops.programme_policy WHERE workspace_id=$1",[refLedger.workspace])).rows[0].config.commercial_activity_recipes,undefined);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.eligible_sale WHERE workspace_id=$1",[ck])).rows[0].n,0);
+  // Isolated test authorization, never a runtime approval or mutation of the source.
+  await pool.query("UPDATE vd_ops.programme_policy SET status='APPROVED_DEMO',config=config||$2::jsonb WHERE workspace_id=$1",[ck,JSON.stringify({activation_scope:"ISOLATED_ADAPTER_TEST_ONLY",not_approved_for_demo_runtime:true,bo_claim_policy:{enabled:true,origin:"BACK_OFFICE",claimType:"DEBIT",reportingRequired:true}})]);
+  const ckLedger=new PostgresCaseLedger(pool,{workspaceId:ck}),ckService=makeService(ckLedger);
+  const ckMail=await deliver(ckLedger,"ck-mail");
+  const ckReady=await ckService.intakeOperational({caseId:ckMail.caseId,messageId:ckMail.messageId},"CI processor");
+  assert.equal(ckReady.operational.status,"READY_FOR_EXISTING_EXECUTION_GATE");
+  const ckDone=await ckService.act({caseId:ckReady.id,expectedVersion:ckReady.version,key:"ck-submit",action:{type:"SUBMIT"}},"CI processor");
+  assert.equal(ckDone.stage,1);assert.equal(ckDone.operational.verification.verificationStatus,"PASS");
+  const ckBO=new LifecycleStore(ckLedger,{env:{...env,VD_BO_COMMERCIAL_ACTIVITY_ENABLED:"true",VD_BO_CLAIM_ENABLED:"true"}});
+  const ckActivity=await ckBO.act({caseId:ckDone.id,expectedVersion:ckDone.version,key:"ck-activity",action:{type:"SIMULATE_COMMERCIAL_ACTIVITY"}},"CI operator");
+  assert.equal(ckActivity.operational.commercialActivity.verification.status,"EVIDENCE_READY_FOR_BO");
+  assert.equal(ckActivity.operational.commercialActivity.verification.observed.netQuantity,1);
+  const ckAdmission=await ckBO.act({caseId:ckDone.id,expectedVersion:ckActivity.version,key:"ck-claim-check",action:{type:"BO_VALIDATE_CLAIM"}},"CI operator");
+  assert.equal(ckAdmission.operational.boAdmission.status,"READY_FOR_BO_SUBMIT");
+  assert.equal(ckAdmission.operational.boAdmission.amountMinor,1000);
+  const ckClaim=await ckBO.act({caseId:ckDone.id,expectedVersion:ckAdmission.version,key:"ck-claim-submit",action:{type:"SUBMIT"}},"CI reviewer");
+  assert.equal(ckClaim.stage,2);
+  const ckRestarted=await new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:ck}),{env}).get(ckDone.id);
+  assert.equal(ckRestarted.stage,2);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id=$1",[ck])).rows[0].n,1);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id=$1",[refLedger.workspace])).rows[0].n,0);
+  console.log("PASS connected reference registration, atomic rejection, pristine source, FO execution, independent activity and BO claim persistence");
   const ledger=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_ok"});await seed(ledger);
   const service=makeService(ledger,{missing:true}),first=await deliver(ledger,"mail-missing",false);
   assert.equal(first.caseStatus,"INTAKE_HOLD");
