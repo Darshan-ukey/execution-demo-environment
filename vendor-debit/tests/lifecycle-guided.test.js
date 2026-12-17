@@ -21,7 +21,7 @@ test('scenarios with a person stop once with evidence, then a person step and th
   const b=g.build(s.id),h=b.frames.filter(f=>f.handover),p=b.frames.filter(f=>f.person);
   if(!s.decide){assert.equal(h.length,0,s.id);assert.equal(p.length,0,s.id);continue;}
   assert.equal(h.length,1,s.id);assert.equal(p.length,1,s.id);
-  const i=b.frames.indexOf(h[0]);assert.equal(b.frames[i+1],p[0],s.id+' person step follows the handover');assert.equal(p[0].agent,'You');
+  const i=b.frames.indexOf(h[0]);assert.equal(b.frames[i+1],p[0],s.id+' person step follows the handover');assert.ok(s.decide.who?.name,s.id+' names the reviewer');assert.equal(p[0].agent,s.decide.who.name);assert.equal(h[0].handover.reviewer.name,s.decide.who.name);assert.ok(!/by you/.test(p[0].title),s.id);
   assert.ok(h[0].checks.some(c=>c.result==='flag'),s.id+' handover shows what failed');assert.ok(b.frames.slice(i+2).length>3,s.id+' agents carry on after the person');
  }
 });
@@ -32,8 +32,8 @@ test('the commercial simulation and claim follow the sold units',()=>{
  const portal=g.build('G12').frames.find(f=>/emailed/.test(f.title));assert.ok(portal.checks.some(c=>c.field==='Vendor portal'));assert.ok(portal.checks.some(c=>c.field==='Email to vendor'));
 });
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-function page(){const nodes=new Map(),listeners={};const node=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:'',style:{},focus(){},setSelectionRange(){},showModal(){},close(){}});return nodes.get(id);};
- const ctx={document:{getElementById:node,addEventListener:(k,fn)=>listeners[k]=fn},localStorage:{getItem:()=>null,setItem(){}},window:null,console,Intl,Date,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){},Blob,URL,location:{hash:''}};ctx.window=ctx;ctx.scrollTo=()=>{};vm.createContext(ctx);
+function page(timers){const nodes=new Map(),listeners={};const node=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:'',style:{},focus(){},setSelectionRange(){},showModal(){},close(){}});return nodes.get(id);};
+ const ctx={document:{getElementById:node,addEventListener:(k,fn)=>listeners[k]=fn},localStorage:{getItem:()=>null,setItem(){}},window:null,console,Intl,Date,setTimeout:(fn,ms)=>{if(timers){timers.push({fn,ms});return timers.length;}return 1;},clearTimeout(id){if(timers&&timers[id-1])timers[id-1].fn=null;},setInterval:()=>1,clearInterval(){},Blob,URL,location:{hash:''}};ctx.window=ctx;ctx.scrollTo=()=>{};vm.createContext(ctx);
  for(const f of ['../core/lifecycle-steps.js','../core/lifecycle-model.js','../core/lifecycle-mail.js','../core/lifecycle-autopilot.js','../core/lifecycle-guided.js','../demo/lifecycle/lifecycle-screens.js','../demo/lifecycle/autopilot-ui.js','../demo/lifecycle/guided-ui.js','../demo/lifecycle/lifecycle.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),ctx);
  return {app:()=>node('app').innerHTML,click:d=>listeners.click({target:{closest:()=>({dataset:d})}})};}
 test('the guided page lists the scenarios and plays one on the real workbench with a person step',()=>{
@@ -80,4 +80,23 @@ test('a special scenario plays on the claim sheet with a person step',()=>{
  p.click({guided:'decide'});n=0;while(!/Scenario complete/.test(p.app())&&n++<600)p.click({guided:'step'});
  assert.match(p.app(),/one step validated by a person/);assert.match(p.app(),/Closed/);
  p.click({guided:'run',gid:'G10'});assert.match(p.app(),/case-bar/);assert.doesNotMatch(p.app(),/gd-sheet/,'the original scenarios still use the real workbench');
+});
+
+test('person steps play hands-free: the reviewer is shown, the button is pressed by name and the run carries on',()=>{
+ for(const id of ['G10','G17']){
+  const t=[],p=page(t);p.click({nav:'guided'});p.click({guided:'run',gid:id});
+  const seen=[];let n=0;
+  while(!/Scenario complete/.test(p.app())&&n++<3000){const next=t.find(x=>x.fn);if(!next)break;const fn=next.fn;next.fn=null;fn();const h=p.app();if(/gd-reviewer/.test(h))seen.push(/gd-pressed/.test(h)?'pressed':'reviewing');}
+  assert.match(p.app(),/Scenario complete/,id+' finishes with no click');
+  assert.ok(seen.includes('reviewing')&&seen.includes('pressed'),id+' shows the review, then the press');
+  assert.ok(seen.indexOf('pressed')>seen.indexOf('reviewing'),id);
+  const who=g.SCENARIOS.find(s=>s.id===id).decide.who.name;assert.match(p.app(),new RegExp('done by '+who));
+ }
+});
+test('pause holds the run at the person step and the button still works by hand',()=>{
+ const t=[],p=page(t);p.click({nav:'guided'});p.click({guided:'run',gid:'G08'});
+ let n=0;while(!/gd-reviewer/.test(p.app())&&n++<3000){const next=t.find(x=>x.fn);if(!next)break;const fn=next.fn;next.fn=null;fn();}
+ assert.match(p.app(),/Aisha Shah reviewing/);
+ p.click({guided:'toggle'});assert.ok(!t.some(x=>x.fn),'nothing scheduled while paused');assert.match(p.app(),/reviewing the evidence/);
+ p.click({guided:'decide'});assert.ok(!/gd-hand/.test(p.app()),'pressing by hand moves on');
 });

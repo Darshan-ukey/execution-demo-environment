@@ -74,3 +74,5 @@ body.in-case header,body.in-case footer{display:none}body.in-case main{padding:1
 .gd-sheet .field strong{display:block;font-size:13px;word-break:break-word}
 .gd-sheet table{width:100%;border-collapse:collapse;font-size:12px}.gd-sheet th,.gd-sheet td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}.gd-sheet th{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
 .gd-sheet pre{white-space:pre-wrap;font-size:12px;margin:8px 0 0}
+.gd-reviewer{display:flex;align-items:center;gap:10px;margin:10px 0;padding:8px 10px;border:1px solid #d9e2ec;border-radius:8px;background:#fff;font-size:13px}.gd-reviewer .avatar{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#e8f1f8;color:#245b82;font-weight:600;font-size:12px}.gd-reviewer small{display:block;color:#5b6b7b}.gd-reviewer.approved{border-color:#bfe3cc;background:#f1fbf5}.gd-reviewer.approved .avatar{background:#d9f2e3;color:#1f7a44}
+.gd-hand button.gd-pressed{background:#1f7a44;border-color:#1f7a44;transform:translateY(1px);box-shadow:inset 0 2px 4px rgba(0,0,0,.25)}
