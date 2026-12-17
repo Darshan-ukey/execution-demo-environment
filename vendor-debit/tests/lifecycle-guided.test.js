@@ -1,0 +1,46 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const g=require('../core/lifecycle-guided');
+const play=b=>b.frames.length*1.3+b.checks*1.5;
+test('every guided scenario plays from email to close, the same way each time',()=>{
+ assert.equal(g.SCENARIOS.length,12);
+ for(const s of g.SCENARIOS){
+  const a=g.build(s.id),b=g.build(s.id),strip=x=>x.frames.map(f=>[f.title,f.agent,f.workbench,f.checks]);
+  assert.deepEqual(strip(a),strip(b),s.id+' is deterministic');
+  assert.deepEqual(a.frames.slice(0,3).map(f=>f.stepId),['receive','classify','extract'],s.id+' starts with the email');
+  assert.equal(a.frames.at(-1).after.stage,4,s.id+' closes');
+  for(const w of ['Front Office','Back Office','Collections','AP & reconciliation'])assert.ok(a.frames.some(f=>f.workbench===w),s.id+' visits '+w);
+  assert.ok(a.frames.some(f=>/Commercial simulation/.test(f.title)),s.id+' runs the commercial simulation');
+  for(const f of a.frames){assert.ok(f.agent,s.id+' names who did '+f.title);assert.ok(f.checks.length,s.id+' shows checks for '+f.title);for(const c of f.checks)for(const k of ['field','value','source','rule','result'])assert.ok(c[k]!==undefined&&c[k]!=='',s.id+' '+f.title+' check has '+k);}
+  const secs=play(a);assert.ok(secs>=100&&secs<=190,s.id+' plays in about 2 to 3 minutes at 1x, got '+secs);
+ }
+});
+test('scenarios with a person stop once with evidence, then a person step and the agents carry on',()=>{
+ for(const s of g.SCENARIOS){
+  const b=g.build(s.id),h=b.frames.filter(f=>f.handover),p=b.frames.filter(f=>f.person);
+  if(!s.decide){assert.equal(h.length,0,s.id);assert.equal(p.length,0,s.id);continue;}
+  assert.equal(h.length,1,s.id);assert.equal(p.length,1,s.id);
+  const i=b.frames.indexOf(h[0]);assert.equal(b.frames[i+1],p[0],s.id+' person step follows the handover');assert.equal(p[0].agent,'You');
+  assert.ok(h[0].checks.some(c=>c.result==='flag'),s.id+' handover shows what failed');assert.ok(b.frames.slice(i+2).length>3,s.id+' agents carry on after the person');
+ }
+});
+test('the commercial simulation and claim follow the sold units',()=>{
+ const full=g.build('G01'),capped=g.build('G02'),v=(b,f)=>b.frames.find(x=>/Commercial simulation/.test(x.title)).checks.find(c=>c.field===f).value;
+ assert.equal(v(full,'Eligible quantity'),'100 of 100 units');assert.equal(v(capped,'Eligible quantity'),'75 of 100 units');
+ assert.equal(v(capped,'Claim eligible'),'750.00 USD');
+ const portal=g.build('G12').frames.find(f=>/emailed/.test(f.title));assert.ok(portal.checks.some(c=>c.field==='Vendor portal'));assert.ok(portal.checks.some(c=>c.field==='Email to vendor'));
+});
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+function page(){const nodes=new Map(),listeners={};const node=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:'',style:{},focus(){},setSelectionRange(){},showModal(){},close(){}});return nodes.get(id);};
+ const ctx={document:{getElementById:node,addEventListener:(k,fn)=>listeners[k]=fn},localStorage:{getItem:()=>null,setItem(){}},window:null,console,Intl,Date,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){},Blob,URL,location:{hash:''}};ctx.window=ctx;ctx.scrollTo=()=>{};vm.createContext(ctx);
+ for(const f of ['../core/lifecycle-steps.js','../core/lifecycle-model.js','../core/lifecycle-mail.js','../core/lifecycle-autopilot.js','../core/lifecycle-guided.js','../demo/lifecycle/lifecycle-screens.js','../demo/lifecycle/autopilot-ui.js','../demo/lifecycle/guided-ui.js','../demo/lifecycle/lifecycle.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),ctx);
+ return {app:()=>node('app').innerHTML,click:d=>listeners.click({target:{closest:()=>({dataset:d})}})};}
+test('the guided page lists the scenarios and plays one on the real workbench with a person step',()=>{
+ const p=page();p.click({nav:'guided'});assert.match(p.app(),/Guided scenario 12/);assert.equal((p.app().match(/data-guided="run"/g)||[]).length,12);
+ p.click({guided:'run',gid:'G10'});assert.match(p.app(),/gd-screen" inert/);assert.match(p.app(),/Email received/);assert.match(p.app(),/Checking now/);assert.match(p.app(),/case-bar/,'the real workbench screen is drawn');
+ let n=0;while(!/data-guided="decide"/.test(p.app())&&n++<400)p.click({guided:'step'});
+ assert.match(p.app(),/Validate and push to SAP/);assert.match(p.app(),/Done so far/);
+ p.click({guided:'decide'});n=0;while(!/Scenario complete/.test(p.app())&&n++<600)p.click({guided:'step'});
+ assert.match(p.app(),/Scenario complete/);assert.match(p.app(),/one step validated by a person/);
+ p.click({guided:'restart'});assert.match(p.app(),/Email received/);p.click({guided:'exit'});assert.match(p.app(),/Guided scenario 1</);
+});

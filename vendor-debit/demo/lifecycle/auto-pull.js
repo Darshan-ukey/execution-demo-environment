@@ -1,7 +1,7 @@
 /* Pulls the mailbox on a timer while the work queue is open and connected. */
 (function(root){
 'use strict';
-const EVERY=2*60*1000;
+const EVERY=60*1000;
 /** ctx: fetch, headers() , connected(), refresh(), show(text) */
 function create(ctx){
  let timer=null,busy=false,mailbox='';
@@ -17,7 +17,7 @@ function create(ctx){
    const data=await call('sync',{mailbox,max:20});
    const held=(data.results||[]).filter(x=>x.status==='INGEST_FAILED'||x.lifecycle?.status==='PROCESSING_HELD').length;
    await ctx.refresh();
-   ctx.show('Mail checked '+clock()+(held?' · '+held+' not added, see Pull emails':' · every 2 min'));
+   ctx.show('Mail checked '+clock()+(held?' · '+held+' not added, see Pull emails':' · every minute'));
   }catch(e){ctx.show(e.status===401?'Mail pull stopped: sign in with Gmail again':'Mail pull failed at '+clock()+' · will retry');}
   finally{busy=false;}
  }
