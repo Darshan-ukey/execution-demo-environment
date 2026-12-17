@@ -21,6 +21,17 @@ function plan(c){
  if(c.stage===2&&c.recovery?.dispute&&!c.recovery.dispute.state.startsWith('RESOLVED'))return [{id:'dispute-investigation',agent:'vendor_response',stage:2,kind:'PROPOSAL',objective:'Compare original debit, vendor credit and approved FO source; prepare discrepancy and escalation evidence. Never create credit receipts or approve an adjustment.'},{id:'fo-correction-review',agent:'policy_analysis',stage:2,kind:'PROPOSAL',objective:'Prepare a version-preserving FO source correction or contest brief. Human or configured demo policy controls the financial decision.'}];
  return WORKFLOW.filter(s=>s.stage===c.stage).map(s=>({...s,kind:'PROPOSAL'}));
 }
+// The agent gateway refuses inputs over 12,000 characters, so keep the handoff under that:
+// first shorten what earlier agents said, then drop the oldest of them. The case facts are never cut.
+const HANDOFF_LIMIT=11500;
+function fitHandoff(objective,input){
+ const size=x=>JSON.stringify({objective:objective||'',handoff:x}).length;if(size(input)<=HANDOFF_LIMIT)return input;
+ const cut=(v,n)=>typeof v==='string'&&v.length>n?v.slice(0,n)+'…':v;
+ let upstream=(input.upstream||[]).map(u=>({...u,output:u.output&&{summary:cut(u.output.summary,300),findings:(u.output.findings||[]).slice(0,4).map(x=>cut(x,160)),nextActions:(u.output.nextActions||[]).slice(0,2).map(x=>cut(x,160))}}));
+ let out={...input,upstream,upstreamTrimmed:true};
+ while(size(out)>HANDOFF_LIMIT&&upstream.length){upstream=upstream.slice(1);out={...input,upstream,upstreamTrimmed:true};}
+ return out;
+}
 function validateResult(result){
  if(result?.mode!=='AI_PROPOSAL')throw Error('AGENT_'+(String(result?.reason||'PROVIDER_UNAVAILABLE').replace(/[^A-Z0-9_]/g,'').slice(0,80)));
  const p=result.proposal;if(!p||typeof p.summary!=='string'||p.summary.length>2000||!['findings','nextActions'].every(k=>Array.isArray(p[k])&&p[k].length<=12&&p[k].every(s=>typeof s==='string'&&s.length<=1000)))throw Error('AGENT_HANDOFF_SCHEMA_INVALID');
@@ -45,7 +56,7 @@ class LifecycleOrchestrator{
  const prior=tasks.filter(t=>t.stepId===step.id&&t.inputHash===inputHash);
  if(prior.length&&!retry)throw Error('LIFECYCLE_AGENT_EXPLICIT_RETRY_REQUIRED');
  if(prior.length>=3)throw Error('LIFECYCLE_AGENT_RETRY_LIMIT');
- const task={taskId:crypto.randomUUID(),stepId:step.id,agentId:step.agent,kind:step.kind,stage:c.stage,inputHash,inputVersion:c.version,ruleVersion:'DEMO-v1',contractVersion:'lifecycle-handoff-1',status:'RUNNING',attempt:prior.length+1,startedAt:new Date(this.clock()).toISOString(),input:{...input,upstream:tasks.filter(t=>t.status==='COMPLETED').slice(-5).map(t=>({taskId:t.taskId,agentId:t.agentId,output:t.output}))},predecessorTaskId:tasks.filter(t=>t.status==='COMPLETED').at(-1)?.taskId||null};
+ const task={taskId:crypto.randomUUID(),stepId:step.id,agentId:step.agent,kind:step.kind,stage:c.stage,inputHash,inputVersion:c.version,ruleVersion:'DEMO-v1',contractVersion:'lifecycle-handoff-1',status:'RUNNING',attempt:prior.length+1,startedAt:new Date(this.clock()).toISOString(),input:fitHandoff(step.objective,{...input,upstream:tasks.filter(t=>t.status==='COMPLETED').slice(-5).map(t=>({taskId:t.taskId,agentId:t.agentId,output:t.output}))}),predecessorTaskId:tasks.filter(t=>t.status==='COMPLETED').at(-1)?.taskId||null};
  tasks.push(task);await this.ledger._event(db,caseId,'LIFECYCLE_AGENT_STARTED',actor,caseId+':AGENT:'+task.taskId+':START',{taskId:task.taskId,agent:step.agent,inputHash});return {task,step};
  });
  if(claimed.done){const c=claimed.case;if(allowAutoAdvance&&(!autoStageZeroOnly||c.stage===0)&&c.stage<4&&c.mode==='Touchless'&&this.env.VD_LIFECYCLE_AUTO_POLICY==='DEMO-AUTO-001'&&!model.blockers(c).length&&!c.extraction?.reviewRequired)return this.service.act({caseId,expectedVersion:c.version,key:'agent-route-'+c.stage+'-'+digest(inputFor(c)).slice(0,40),action:{type:'RUN_NEXT'}},actor,{automated});return c;}
@@ -61,4 +72,4 @@ class LifecycleOrchestrator{
  });return this.service.get(caseId);
  }
 }
-module.exports={LifecycleOrchestrator,WORKFLOW,plan,inputFor,validateResult};
+module.exports={LifecycleOrchestrator,WORKFLOW,plan,inputFor,validateResult,fitHandoff,HANDOFF_LIMIT};

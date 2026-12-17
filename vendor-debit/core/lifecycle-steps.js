@@ -28,6 +28,16 @@ const STEPS=Object.freeze([
   step('clear','Confirm clearing','HUMAN'),
   step('close','Close case','SYSTEM','Case could not be closed')]
 ]);
+// Who does each step, in the words the case screens use. Agent ids are the server's specialist agents.
+const AGENT_NAMES=Object.freeze({intake:'Intake agent',policy_analysis:'Program validation agent',hitl_briefing:'Review brief agent',communication:'Email agent',debit_preparation:'Claim agent',vendor_response:'Collection agent',exposure_analysis:'Reconciliation agent',quality_control:'Quality check agent'});
+const OWNER=Object.freeze({receive:'Email agent',classify:'Intake agent',extract:'Intake agent',completeness:'Program validation agent',calculate:'Program validation agent',quality:'Program validation agent',verify:'You',sap:'SAP connector',
+ sales:'SAP connector',claim:'Claim agent',claimqa:'Claim agent',approve:'You',issue:'Email agent',
+ send:'Email agent',response:'Collection agent',match:'Collection agent',confirm:'You',route:'AP connector',
+ reconcile:'Reconciliation agent',postqa:'Reconciliation agent',post:'AP connector',clear:'You',close:'Quality check agent'});
+const agentName=id=>AGENT_NAMES[id]||String(id||'Agent').replace(/_/g,' ');
+// Agent gateway reasons in plain words, for the person who takes over.
+const REASONS=Object.freeze({PROVIDER_NOT_CONFIGURED:'No AI key is set for this agent',PROVIDER_HTTP_ERROR:'The AI service returned an error (often no credit or a bad key)',PROVIDER_OR_SCHEMA_ERROR:'The AI service did not answer in time, or its answer could not be read',INVALID_INPUT:'The case was too large to hand to the agent',MODEL_NOT_ALLOWLISTED:'The chosen model is not on the allowed list',AGENT_DISABLED:'This agent is switched off in model settings',AI_DISABLED:'AI is switched off for this app',CONFIG_STORE_UNAVAILABLE:'Model settings could not be read',HANDOFF_SCHEMA_INVALID:'The agent answered in the wrong format',INTERRUPTED_NO_RESULT:'The agent stopped before it answered',EXECUTION_FAILED:'The agent run failed',INPUT_CHANGED_DURING_INFERENCE:'The case changed while the agent was working'});
+function reasonText(code){const k=String(code||'').replace(/^AGENT_/,'');return REASONS[k]?REASONS[k]+' ('+code+')':String(code||'no result');}
 const find=id=>{for(let stage=0;stage<STEPS.length;stage++){const s=STEPS[stage].find(x=>x.id===id);if(s)return {...s,stage};}return null;};
 // Server agent task ids mapped onto the step the user sees.
 const TASK_STEP=Object.freeze({'source-extraction':'extract','clarification':'completeness','human-review-brief':'quality','program-validation':'quality','claim-preparation':'claimqa','collection-review':'response','dispute-investigation':'response','fo-correction-review':'response','reconciliation':'postqa','closure-quality':'postqa'});
@@ -38,7 +48,7 @@ function failureOf(c){
  const last=c.agentWorkflow?.tasks?.at(-1);
  if(last&&['FAILED','STALE'].includes(last.status)&&(last.stage??c.stage)===c.stage){
   const s=find(TASK_STEP[last.stepId]||'quality');
-  return {stepId:s.id,stage:c.stage,reason:last.status==='STALE'?'The case changed while the agent was working':'Agent run failed: '+(last.error||'no result'),attempts:last.attempt||1,at:last.finishedAt,taskId:last.taskId};
+  return {stepId:s.id,stage:c.stage,reason:last.status==='STALE'?'The case changed while the agent was working':agentName(last.agentId)+' failed: '+reasonText(last.error),attempts:last.attempt||1,at:last.finishedAt,taskId:last.taskId,agent:agentName(last.agentId)};
  }
  return null;
 }
@@ -74,9 +84,9 @@ function view(c,stage,{blocked=false,waiting=false}={}){
  return list.map((s,i)=>{
   const by=c.manualSteps?.[s.id];
   const status=past?'done':i===failedAt?'failed':i<currentAt?'done':i===currentAt?(waiting?'waiting':'current'):'pending';
-  return {id:s.id,name:s.name,kind:s.kind,status,note:i===failedAt?f.reason:by?'Done by '+by.by+': '+by.reason:''};
+  return {id:s.id,name:s.name,kind:s.kind,by:OWNER[s.id]||'',status,note:i===failedAt?f.reason:by?'Done by '+by.by+': '+by.reason:''};
  });
 }
-const API={STEPS,find,failureOf,fail,retry,manual,view};
+const API={STEPS,find,failureOf,fail,retry,manual,view,AGENT_NAMES,OWNER,TASK_STEP,agentName,reasonText};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleSteps=API;
 })(typeof window!=='undefined'?window:globalThis);

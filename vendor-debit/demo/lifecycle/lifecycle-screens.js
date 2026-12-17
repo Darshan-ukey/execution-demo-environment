@@ -49,10 +49,20 @@ function labels(c){
  const run=c.extractionRun||{},ai=run.mode==='AI_READER';
  return {kind:s=>s.kind==='AI'?(ai&&s.id==='extract'?'AI':'Rule'):KIND[s.kind],note:ai?`Email read by AI (${run.model}); checks and amounts by rules.`:`Email read by rules, AI not used${run.fallbackReason?': '+run.fallbackReason.replaceAll('_',' ').toLowerCase():''}.`};
 }
+// What a person taking over a failed step needs: what the agents did, what failed and where, and what is left.
+function handover(c,list,failed,h){
+ const e=h.esc,f=h.steps.failureOf(c)||{},done=(c.agentWorkflow?.tasks||[]).filter(t=>t.status==='COMPLETED').slice(-3);
+ const left=list.slice(list.indexOf(failed)+1).filter(s=>s.status!=='done').map(s=>s.name+(s.by?' ('+s.by+')':''));
+ return `<div class="step-failed"><strong>${e(failed.name)} failed · handed to you</strong><p>${e(failed.note)}</p>`
+  +`<dl class="handover"><dt>Failed at</dt><dd>${e(failed.name)}${failed.by?' · '+e(failed.by):''} · attempt ${f.attempts||1} of 3${f.at?' · '+e(new Date(f.at).toLocaleTimeString('en-GB')):''}</dd>`
+  +`<dt>Done so far</dt><dd>${done.length?done.map(t=>`<p><strong>${e(h.steps.agentName(t.agentId))}</strong> ${e(t.output?.summary||'')}</p>`).join(''):'Steps above marked done. No AI agent result yet on this case.'}</dd>`
+  +`<dt>Still to do</dt><dd>${left.length?e(left.join(' → ')):'Nothing else on this stage.'}</dd></dl>`
+  +`<small>Retry the step, or do it by hand and say what you did. Full inputs and outputs are under Agent work.</small></div>`;
+}
 function stepStrip(c,stage,h,live){
  const label=labels(c);
  const list=h.steps.view(c,stage,{blocked:live&&h.blockers(c).length>0,waiting:live&&(!!c.clarificationPending||/^Awaiting/.test(h.status(c)))}),failed=list.find(s=>s.status==='failed'),done=list.filter(s=>s.status==='done').length;
- return `<div class="steps"><div class="eyebrow">Steps · ${done} of ${list.length} done</div><ol>${list.map(s=>`<li class="${s.status}" title="${h.esc(s.note||s.name)}"><i>${MARK[s.status]}</i><span>${h.esc(s.name)}</span><em class="kind ${label.kind(s)==='Rule'?'RULE':s.kind}">${label.kind(s)}</em></li>`).join('')}</ol><small>${h.esc(label.note)}</small>${failed&&live?`<div class="step-failed"><strong>${h.esc(failed.name)} failed</strong><p>${h.esc(failed.note)}</p></div>`:''}${list.filter(s=>s.note&&s.status!=='failed').map(s=>`<small>${h.esc(s.note)}</small>`).join('')}</div>`;
+ return `<div class="steps"><div class="eyebrow">Steps · ${done} of ${list.length} done</div><ol>${list.map(s=>`<li class="${s.status}" title="${h.esc(s.note||s.name)}"><i>${MARK[s.status]}</i><span>${h.esc(s.name)}</span><em class="kind ${label.kind(s)==='Rule'?'RULE':s.kind}">${label.kind(s)}</em>${s.by?`<b class="by">${h.esc(s.by)}</b>`:''}</li>`).join('')}</ol><small>${h.esc(label.note)}</small>${failed&&live?handover(c,list,failed,h):''}${list.filter(s=>s.note&&s.status!=='failed').map(s=>`<small>${h.esc(s.note)}</small>`).join('')}</div>`;
 }
 function teamLoad(cases,h){
  const open=cases.filter(c=>c.stage<4),row=(name,list)=>{const late=list.filter(c=>h.tat(c).state==='breached').length,oldest=Math.max(0,...list.map(c=>h.tat(c).inQueue));return `<tr><td>${name}</td><td>${list.length}</td><td>${list.filter(c=>h.bucket(c)==='needs').length}</td><td>${list.filter(c=>h.bucket(c)==='waiting').length}</td><td class="${late?'late':''}">${late}</td><td>${list.length?h.span(oldest):'—'}</td></tr>`;};

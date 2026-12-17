@@ -27,6 +27,8 @@ function fallback(reason){return {mode:"DETERMINISTIC_FALLBACK",reason,proposal:
 async function invoke(agent,input,{env=process.env,fetchImpl=fetch,syntheticTest=false}={}){
  let assignment=null,revision=0;try{if(env.DATABASE_URL){const current=await admin.readPg(env);assignment=current.agents?.[agent]||null;revision=current.revision;}else if(admin.configured(env)){const current=await admin.read(env,fetchImpl);assignment=current.agents?.[agent]||null;}}catch{return fallback("CONFIG_STORE_UNAVAILABLE");}
  if(assignment?.enabled===false)return fallback("AGENT_DISABLED");
+ const forced=env.LIFECYCLE_AI_PROVIDER?String(env.LIFECYCLE_AI_PROVIDER).trim().toLowerCase():null;
+ if(forced){const key="AGENT_"+agent.toUpperCase();const model=forced==="gemini"?(env.GEMINI_MODEL||"gemini-2.5-flash"):(env.OPENROUTER_MODEL||DEFAULT_OPENROUTER_MODEL);return measured(agent,input,{env:{...env,[key+"_PROVIDER"]:forced,[key+"_MODEL"]:model},fetchImpl,assignment,revision,syntheticTest});}
  if(assignment){const primary=assignment.primary;const override={...env,["AGENT_"+agent.toUpperCase()+"_PROVIDER"]:primary.provider,["AGENT_"+agent.toUpperCase()+"_MODEL"]:primary.model};const first=await measured(agent,input,{env:override,fetchImpl,assignment,revision,syntheticTest});if(first.mode==="AI_PROPOSAL"||!assignment.fallback)return first;const secondary=assignment.fallback;const fallbackEnv={...env,["AGENT_"+agent.toUpperCase()+"_PROVIDER"]:secondary.provider,["AGENT_"+agent.toUpperCase()+"_MODEL"]:secondary.model};const second=await measured(agent,input,{env:fallbackEnv,fetchImpl,assignment,revision,syntheticTest});return {...second,fallbackAttempted:true};}
  return measured(agent,input,{env,fetchImpl,assignment,revision,syntheticTest});
 }
