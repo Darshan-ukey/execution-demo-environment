@@ -96,6 +96,7 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id=$1",[ck])).rows[0].n,1);
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id=$1",[refLedger.workspace])).rows[0].n,0);
   console.log("PASS connected reference registration, atomic rejection, pristine source, FO execution, independent activity and BO claim persistence");
+  {
   // A genuinely new activity run has no registered request-specific sales recipe.
   const dyn="fo-reset-ck-dynamic-ci";
   await pool.query("SELECT vd_ops.clone_demo_reference($1,$2)",[refLedger.workspace,dyn]);
@@ -123,6 +124,7 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   assert.equal(dc.stage,2);assert.equal(dc.operational.boClaim.verification.observed.amountMinor,expected);
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id=$1",[dyn])).rows[0].n,1);
   console.log("PASS dynamic programme activity without recipe, concurrent retry, persisted independent calculation and claim");
+  }
 
   const ledger=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_ok"});await seed(ledger);
   const service=makeService(ledger,{missing:true}),first=await deliver(ledger,"mail-missing",false);
