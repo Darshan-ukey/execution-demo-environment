@@ -4,8 +4,18 @@
 // The workbench screen itself is drawn by lifecycle.js, so it is the real screen.
 const esc=x=>String(x??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const MARK={pass:'✓',flag:'!',info:'i'};
+function card(s,i){return `<article class="gd-card"><small>Guided scenario ${i+1}${s.special?' · '+esc(s.kind):''}</small><h3>${esc(s.title)}</h3><p>${esc(s.story)}</p>${s.decide?'<span class="pill amber">A person validates one step</span>':'<span class="pill green">Fully automatic</span>'}<button class="primary" data-guided="run" data-gid="${s.id}">Run</button></article>`;}
 function picker(G){
- return `<div class="intro gd-intro"><div><div class="eyebrow">Guided scenario</div><h2>Watch the agents work a case from email to close</h2><p>Each run is a fixed script built from the demo master data and the DTP flows. Nothing calls an AI model or a mailbox, so it plays the same way every time. Live cases from email run separately.</p></div></div><div class="gd-cards">${G.SCENARIOS.map((s,i)=>`<article class="gd-card"><small>Guided scenario ${i+1}</small><h3>${esc(s.title)}</h3><p>${esc(s.story)}</p>${s.decide?'<span class="pill amber">A person validates one step</span>':'<span class="pill green">Fully automatic</span>'}<button class="primary" data-guided="run" data-gid="${s.id}">Run</button></article>`).join('')}</div>`;
+ const all=G.SCENARIOS.map((s,i)=>[s,i]),core=all.filter(([s])=>!s.special),sp=all.filter(([s])=>s.special);
+ return `<div class="intro gd-intro"><div><div class="eyebrow">Guided scenario</div><h2>Watch the agents work a case from email to close</h2><p>Each run is a fixed script built from the demo master data and the DTP flows. Nothing calls an AI model or a mailbox, so it plays the same way every time. Live cases from email run separately.</p></div></div><div class="gd-cards">${core.map(([s,i])=>card(s,i)).join('')}</div>${sp.length?`<div class="gd-group"><div class="eyebrow">Special claims and settlements</div><p>Back Office routes from the claiming and collections DTP, shown on a claim sheet.</p></div><div class="gd-cards">${sp.map(([s,i])=>card(s,i)).join('')}</div>`:''}`;
+}
+/** Claim sheet for the special-claim scenarios: the claim, its lines, credits and approvals as they stand after each step. */
+function sheet(s,WB){
+ const stages=(WB||[]).slice(1);
+ const fields=s.fields.map(([k,v])=>`<div class="field"><label>${esc(k)}</label><strong>${esc(v)}</strong></div>`).join('');
+ const tables=s.tables.map(t=>`<section class="panel"><div class="panel-head"><strong>${esc(t.title)}</strong></div><div class="panel-body"><table><thead><tr>${t.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`).join('');
+ const mail=s.email?`<section class="panel"><div class="panel-head"><strong>Latest email</strong><small>${esc(s.email.from)}</small></div><div class="panel-body"><p><b>${esc(s.email.subject)}</b></p><pre>${esc(s.email.body)}</pre></div></section>`:'';
+ return `<div class="gd-sheet"><div class="case-bar gd-sheet-bar"><div class="case-id"><h2>${esc(s.id)} · ${esc(s.vendor)}</h2><small>${esc(s.type)} · ${esc(s.vendorCode)} · ${esc(s.country)} / ${esc(s.currency)}</small></div><span class="pill ${s.status==='Closed'?'green':'amber'}">${esc(s.status)}</span></div><div class="gd-stages">${stages.map((w,i)=>`<span class="${i+1===s.stage?'on':i+1<s.stage?'done':''}">${esc(w)}</span>`).join('')}</div><section class="panel"><div class="panel-head"><strong>${esc(s.title)}</strong></div><div class="panel-body"><div class="field-grid">${fields}</div></div></section>${tables}${mail}</div>`;
 }
 function bar(st){
  const d=st.data,f=d.frames[st.f],wb=d.frames.reduce((a,x)=>(a.includes(x.workbench)?a:[...a,x.workbench]),[]);
@@ -32,5 +42,5 @@ function highlight(container,st){
 }
 /** Keep the newest check, the handover box or the end card in view inside the agent pane. */
 function follow(paneEl){if(!paneEl)return;const el=paneEl.querySelector('.gd-hand,.gd-end,.gd-now')||paneEl.querySelector('.gd-checks li:last-child');if(!el)return;const want=el.offsetTop+el.offsetHeight+16-paneEl.clientHeight;if(want>paneEl.scrollTop)paneEl.scrollTop=want;}
-root.LifecycleGuidedUI={picker,player,shot,highlight,follow};
+root.LifecycleGuidedUI={picker,player,shot,highlight,follow,sheet};
 })(typeof window!=='undefined'?window:globalThis);
