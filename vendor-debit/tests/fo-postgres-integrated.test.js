@@ -124,6 +124,31 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   assert.equal(dc.stage,2);assert.equal(dc.operational.boClaim.verification.observed.amountMinor,expected);
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id=$1",[dyn])).rows[0].n,1);
   console.log("PASS dynamic programme activity without recipe, concurrent retry, persisted independent calculation and claim");
+  // VR simulator through the lifecycle: vendor evidence only, reviewed actions do the rest.
+  const vrBase={...env,VD_BO_COMMERCIAL_ACTIVITY_ENABLED:"true",VD_BO_CLAIM_ENABLED:"true",VD_BO_PAYMENT_MATCH_ENABLED:"true",VD_BO_SETTLEMENT_ENABLED:"true"};
+  const vrOff=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:dyn}),{env:vrBase});
+  const vrs=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:dyn}),{env:{...vrBase,VD_BO_VENDOR_RESPONSE_ENABLED:"true"}});
+  const vreq=(c,key,scenario)=>({caseId:c.id,expectedVersion:c.version,key,action:{type:"SIMULATE_VENDOR_RESPONSE",scenario}});
+  await assert.rejects(vrOff.act(vreq(dc,"vr-off","FULL_CREDIT"),"CI vendor desk"),/VENDOR_RESPONSE_SIMULATOR_DISABLED/);
+  await assert.rejects(vrs.act(vreq(dc,"vr-nopolicy","FULL_CREDIT"),"CI vendor desk"),/BO_PAYMENT_POLICY_NOT_REGISTERED/);
+  await pool.query("UPDATE vd_ops.programme_policy SET config=config||$2::jsonb WHERE workspace_id=$1",[dyn,JSON.stringify({bo_payment_policy:{enabled:true},bo_settlement_policy:{enabled:true,allowSimulatedAP:true,allowDispute:true}})]);
+  await assert.rejects(vrs.act(vreq(dc,"vr-auto","FULL_CREDIT"),"CI vendor desk",{automated:true}),/VENDOR_RESPONSE_EXPLICIT_OPERATOR_REQUIRED/);
+  await assert.rejects(vrs.act({...vreq(dc,"vr-extra","FULL_CREDIT"),action:{type:"SIMULATE_VENDOR_RESPONSE",scenario:"FULL_CREDIT",amountMinor:1}},"CI vendor desk"),/VENDOR_RESPONSE_EXPLICIT_OPERATOR_REQUIRED/);
+  await assert.rejects(vrs.act(vreq(dc,"vr-early","RECOVERY_ACCEPT"),"CI vendor desk"),/VENDOR_RESPONSE_RECOVERY_REQUIRES_VERIFIED_DISPUTE/);
+  const [v1,v2]=await Promise.all([vrs.act(vreq(dc,"vr-delayed","DELAYED_CREDIT"),"CI vendor desk"),vrs.act(vreq(dc,"vr-delayed","DELAYED_CREDIT"),"CI vendor desk")]);
+  assert.equal(v1.operational.vendorResponses.length,1);assert.equal(v2.operational.vendorResponses.length,1);
+  const vd=v1.operational.vendorResponses[0];assert.equal(vd.verification.status,"VERIFIED_VENDOR_RESPONSE");assert.equal(vd.receipt.responseMinor,expected);assert.equal(vd.receipt.credits[0].state,"EXPECTED");
+  const vm1=await vrs.act({caseId:dc.id,expectedVersion:v1.version,key:"vr-match-1",action:{type:"BO_MATCH_PREPARE"}},"CI operator");assert.equal(vm1.operational.boPayment.status,"REVIEW");
+  const vrel=await vrs.act(vreq(vm1,"vr-release","RELEASE_DELAYED"),"CI vendor desk");assert.equal(vrel.operational.vendorResponses.length,2);
+  const vm2=await vrs.act({caseId:dc.id,expectedVersion:vrel.version,key:"vr-match-2",action:{type:"BO_MATCH_PREPARE"}},"CI operator");assert.equal(vm2.operational.boPayment.status,"READY_FOR_MATCH_REVIEW");assert.equal(vm2.operational.boPayment.allocationMinor,expected);
+  const vm3=await vrs.act({caseId:dc.id,expectedVersion:vm2.version,key:"vr-match-3",action:{type:"BO_MATCH_SUBMIT"}},"CI finance reviewer");assert.equal(vm3.operational.boMatch.verification.residualMinor,0);
+  await assert.rejects(vrs.act(vreq(vm3,"vr-late-full","FULL_CREDIT"),"CI vendor desk"),/VENDOR_RESPONSE_AFTER_MATCH_NOT_ALLOWED/);
+  const vs1=await vrs.act({caseId:dc.id,expectedVersion:vm3.version,key:"vr-settle",action:{type:"BO_SETTLEMENT_PREPARE"}},"CI operator");assert.equal(vs1.stage,3);
+  const vs2=await vrs.act({caseId:dc.id,expectedVersion:vs1.version,key:"vr-post",action:{type:"BO_SETTLEMENT_SUBMIT"}},"CI reviewer");assert.equal(vs2.operational.boSettlement.verification.status,"VERIFIED_SIMULATED_AP");
+  const vs3=await vrs.act({caseId:dc.id,expectedVersion:vs2.version,key:"vr-close",action:{type:"BO_CLOSE_SIMULATED"}},"CI reviewer");assert.equal(vs3.stage,4);
+  const vbal=(await pool.query("SELECT sum(amount_minor)::bigint a,sum(allocated_minor)::bigint u,sum(unallocated_minor)::bigint r FROM vd_ops.bo_fund_balance WHERE workspace_id=$1 AND credit_id LIKE 'VR-%'",[dyn])).rows[0];
+  assert.deepEqual([Number(vbal.a),Number(vbal.u),Number(vbal.r)],[expected,expected,0]);
+  console.log("PASS lifecycle vendor response simulator: gated, explicit, idempotent, delayed then released, reviewed match and closure conserve funds");
   }
 
   const ledger=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_ok"});await seed(ledger);

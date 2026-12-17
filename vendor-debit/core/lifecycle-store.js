@@ -501,10 +501,57 @@ class LifecycleStore{
    await save(db,state,c);await this.ledger._event(db,caseId,'LIFECYCLE_BO_RECOVERY_VERIFIED',actor,caseId+':BO:RECOVERY:VERIFY:'+v.id,{receiptId:v.id,status:v.status,version:c.version,simulation:true});return c;
   });
  }
+ async simulateVendorResponse({caseId,expectedVersion,key,action},actor,{automated=false}={}){
+  // Fictional vendor side only. Records vendor evidence; never allocates, approves, resolves or closes.
+  if(!operationalCase.enabled(this.env)||this.env.VD_BO_CLAIM_ENABLED!=='true'||this.env.VD_BO_VENDOR_RESPONSE_ENABLED!=='true')throw Error('VENDOR_RESPONSE_SIMULATOR_DISABLED');
+  const adapter=require('./bo-vendor-response'),fo=require('./fo-operational-actions');
+  if(automated||Object.keys(action).some(k=>!['type','scenario','seed'].includes(k))||!adapter.SCENARIOS.includes(action.scenario)||action.seed!==undefined&&!text(action.seed,120))throw Error('VENDOR_RESPONSE_EXPLICIT_OPERATOR_REQUIRED');
+  const lock=async db=>{await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:CLAIM_REGISTRY:'+this.workspace]);await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['VD:LIFECYCLE:'+this.workspace+':'+caseId]);};
+  const save=async(db,state)=>db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,caseId,JSON.stringify(state)]);
+  return this.ledger._tx(async db=>{
+   await lock(db);
+   const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,caseId]);const state=r.rows[0]?.state,c=state?.lifecycle,o=c?.operational;
+   if(!o)throw Error('LIFECYCLE_OPERATIONAL_CASE_REQUIRED');
+   const done=(o.vendorResponses||[]).find(x=>x.key===key);
+   if(done){if(done.scenario!==action.scenario)throw Error('VENDOR_RESPONSE_KEY_REUSED');return c;}
+   if(c.version!==expectedVersion)throw Error('STALE_LIFECYCLE_VERSION');
+   if(c.stage!==2||c.paused||c.pendingChange)throw Error('VENDOR_RESPONSE_CASE_NOT_IN_COLLECTION');
+   const recovery=adapter.RECOVERY.includes(action.scenario);
+   if(recovery&&(c.queue!=='Disputes'||!o.boSettlement?.verification?.verified))throw Error('VENDOR_RESPONSE_RECOVERY_REQUIRES_VERIFIED_DISPUTE');
+   const final=action.scenario==='FINAL_REMITTANCE';
+   if(final&&(c.queue!=='Collection'||!o.boMatch?.verification?.verified||!(o.boMatch.verification.residualMinor>0)||o.boSettlement))throw Error('VENDOR_RESPONSE_FINAL_REMITTANCE_REQUIRES_MATCHED_RESIDUAL');
+   if(!recovery&&!final&&o.boMatch)throw Error('VENDOR_RESPONSE_AFTER_MATCH_NOT_ALLOWED');
+   const connected=o.boClaim?.verification?.verified?{claimId:o.boClaim.receipt.claimId,reportingRequired:o.boClaim.receipt.reportingRequired}:['EXISTING_SYSTEM_CLAIM_VERIFIED','EXISTING_REGISTERED_CLAIM_VERIFIED'].includes(o.boAdmission?.status)?{claimId:o.boAdmission.claim.claim.claim_id,reportingRequired:o.directEntry?.reportingRequired??o.commercialActivity?.receipt.reportingRequired}:null;
+   if(!connected)throw Error('BO_VERIFIED_CLAIM_REQUIRED');
+   const p=o.directEntry?await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.programme_policy p USING(workspace_id,programme_id) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND p.revision=$3 AND p.status='APPROVED_DEMO'",[this.workspace,connected.claimId,o.directEntry.policyRevision]):await db.query("SELECT p.config,p.status FROM vd_ops.bo_claim c JOIN vd_ops.operational_request r ON (r.workspace_id,r.request_id)=(c.workspace_id,$3) JOIN vd_ops.programme_policy p ON (p.workspace_id,p.programme_id,p.revision)=(r.workspace_id,r.programme_id,r.policy_revision) WHERE c.workspace_id=$1 AND c.claim_id=$2 AND c.programme_id=r.programme_id",[this.workspace,connected.claimId,o.commercialActivity.receipt.requestId]);
+   if(p.rows.length!==1||p.rows[0].status!=='APPROVED_DEMO'||p.rows[0].config.bo_payment_policy?.enabled!==true)throw Error('BO_PAYMENT_POLICY_NOT_REGISTERED');
+   fo.permitMode(p.rows[0].config,this.env.VD_FO_OPERATIONAL_MODE);
+   let completion=null;
+   if(final){
+    // Read the reviewed settlement scope the vendor statement must match; nothing is committed here.
+    const sp=p.rows[0].config.bo_settlement_policy;if(sp?.enabled!==true)throw Error('BO_SETTLEMENT_POLICY_NOT_REGISTERED');
+    const s=await require('./bo-settlement').prepare(db,{workspace:this.workspace,caseId,actor,claimId:o.boMatch.receipt.claimId,reportingRequired:o.boMatch.receipt.reportingRequired,match:o.boMatch,policy:sp,routePolicy:p.rows[0].config.bo_special_claim_policy||null});
+    if(s.status!=='WAIT_PAYMENT_COMPLETION_CONFIRMATION')throw Error('VENDOR_RESPONSE_FINAL_REMITTANCE_NOT_AWAITED');
+    completion={scopeDigest:s.scopeDigest,residualMinor:s.residualMinor};
+   }
+   const receipt=await adapter.simulate(db,{workspace:this.workspace,...connected,routePolicy:p.rows[0].config.bo_special_claim_policy||null,scenario:action.scenario,seed:action.seed,key:caseId+':'+key,actor,completion});
+   if(receipt.replay)throw Error('VENDOR_RESPONSE_ALREADY_RECORDED');
+   const verification=await adapter.verify(db,{workspace:this.workspace,receipt});
+   if(!verification.verified)throw Error('VENDOR_RESPONSE_READBACK_FAILED');
+   o.vendorResponses=[...(o.vendorResponses||[]),{key,scenario:receipt.scenario,kind:receipt.kind,receipt,verification}];c.version++;
+   const label={NORMAL:'Fictional vendor response recorded',FOLLOW_UP:'Fictional delayed vendor response released',RECOVERY_RESPONSE:'Fictional vendor answer to the dispute recorded',EXCEPTION_INPUT:'Fictional vendor exception input recorded'}[receipt.kind];
+   c.handoffReason=label+' ('+receipt.scenario+'); reviewed matching, acknowledgement and closure remain separate actions.';
+   model.event(c,label,receipt.scenario,actor,{execution:'FICTIONAL_OPERATIONAL_DATABASE',operationalTask:{task:'bo_vendor_response',status:verification.status,at:verification.at,details:receipt}});
+   await save(db,state);
+   await this.ledger._event(db,caseId,'LIFECYCLE_VENDOR_RESPONSE_SIMULATED',actor,caseId+':BO:VENDOR_RESPONSE:'+receipt.id,{receiptId:receipt.id,scenario:receipt.scenario,kind:receipt.kind,responseMinor:receipt.responseMinor??null,version:c.version,simulation:true});
+   return c;
+  });
+ }
  async act({caseId,expectedVersion,key,action},actor,{automated=false}={}){if(!text(caseId)||!text(key,100)||!Number.isSafeInteger(expectedVersion)||!action||JSON.stringify(action).length>6000)throw Error('INVALID_LIFECYCLE_REQUEST');
   if(['BO_RECOVERY_REFRESH','BO_RECOVERY_ACK','BO_RECOVERY_FUNDS','BO_RECOVERY_MATCH_SUBMIT'].includes(action.type))return this.actBoRecovery({caseId,expectedVersion,key,action},actor,{automated});
   if(['BO_SETTLEMENT_PREPARE','BO_SETTLEMENT_SUBMIT','BO_CLOSE_SIMULATED'].includes(action.type))return this.actBoSettlement({caseId,expectedVersion,key,action},actor,{automated});
   if(action.type==='SIMULATE_COMMERCIAL_ACTIVITY')return this.simulateCommercialActivity({caseId,expectedVersion,key,action},actor,{automated});
+  if(action.type==='SIMULATE_VENDOR_RESPONSE')return this.simulateVendorResponse({caseId,expectedVersion,key,action},actor,{automated});
   if(['BO_MATCH_PREPARE','BO_MATCH_SUBMIT'].includes(action.type))return this.actBoMatch({caseId,expectedVersion,key,action},actor,{automated});
   if(action.type==='BO_VALIDATE_CLAIM')return this.actBoClaim({caseId,expectedVersion,key,action},actor,{automated});
   if(action.type==='SUBMIT'){const current=await this.get(caseId);if(current?.operational&&((current.stage===1&&current.operational.boAdmission?.status==='READY_FOR_BO_SUBMIT')||([1,2].includes(current.stage)&&current.operational.boClaim)))return this.actBoClaim({caseId,expectedVersion,key,action},actor,{automated});}
