@@ -54,3 +54,6 @@ Exact candidate 55123e8bada7b9b20662da8cbe449628aa4abb7c, CI 49828605859/job 153
 
 ## 17 December — operational data convergence
 [Operational data convergence gates](OPERATIONAL-DATA-CONVERGENCE.md) govern remaining FO/BO seed consolidation, reference workbook, synchronized 20–25 message pack and acceptance. Existing prepared/test evidence is not consolidated dataset certification. CK-D01 in progress; CK-D02–08 open. No production or external activation.
+
+## Vendor response simulator — 17 December
+Dynamic regression certified (run 50027777944, 571/571 plus Chromium). Governed vendor response simulator on the existing Collection and Disputes stages at 2c95dcf1, CI 50030177387: 575/575 native, parity and both Chromium suites PASS. Scenario coverage, open items (VR04 multi-claim credit, VR09 retry, CA09/CA10/CA12/CA13) and gates are in [Operational data convergence](OPERATIONAL-DATA-CONVERGENCE.md). Not merged to main, not deployed, no Neon or env change.

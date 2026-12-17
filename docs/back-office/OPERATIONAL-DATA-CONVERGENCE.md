@@ -87,3 +87,27 @@ The nine fixed quantity/return profiles are regression fixtures, not the demo op
 
 ### Dynamic regression follow-up
 Run 50006815615 ended FAIL: 570 passing tests, one integration test file failed to parse because a newly declared `loaded` variable duplicated an existing binding in the same function. The new pure dynamic constraint tests passed. Corrective commit fe34b5cb80c79ca514055319d1de9e511362d950 wraps the new assertions in their own lexical scope; not yet certified. Workflow trigger update was blocked by the connector safety check, and the corrective commit has no workflow run. Do not claim dynamic integration PASS or promote. Existing verified build remains available. Next: authorized CI rerun on the corrective revision, all-profile exercise, and remaining scope stated above.
+
+### Dynamic regression certified — 17 December
+Run 50027777944 at 667173b1f20dd95b5f945bb319ddf90fe324e634 (contains corrective fe34b5cb) completed SUCCESS: 571/571 native tests, zero fail/skip, standalone parity and both Chromium suites PASS. The duplicate-binding failure in run 50006815615 is closed. Dynamic commercial activity (one verified batch per case action, nine dynamic isolated profiles, no fixture IDs) is certified at that revision. Still open from CA08–CA13: programme-level selector independent of a case (CA08 partial: programme comes from the verified case), multiple incremental batches within one case (CA09), inventory constraint (CA10: no stock source in the generic schema; no availability fabricated), and execution of all nine profiles against isolated Neon (CA12/CA13: needs Neon access in the working session).
+
+### Vendor response simulator — 17 December
+Commit 2c95dcf1cecbe20e59c927dc06205b3ee0111633 adds `vendor-debit/core/bo-vendor-response.js` and a `SIMULATE_VENDOR_RESPONSE` lifecycle action on the existing Collection and Disputes stages. It reads the actual submitted claim (vendor reference, currency, invoice/VPN lines, unit price) and the outstanding balance from existing non-failed payment lines, then writes only vendor-side inputs: CREDIT_NOTE and PAYMENT_REPORT evidence, bo_credit_note, bo_payment_report and lines, or a vendor decision record. It never allocates, approves, settles, resolves a dispute or closes a case; the existing matcher, settlement and recovery services do that, and the receipt states canAllocate/canApprove/canClose false. Seeded and reproducible; replay by key returns the first result; advisory lock per claim.
+Gates: VD_BO_VENDOR_RESPONSE_ENABLED=true plus VD_BO_CLAIM_ENABLED and operational mode, programme bo_payment_policy enabled (bo_settlement_policy for remittance and dispute paths), explicit operator only, stage 2 only, no new normal response after a verified match.
+
+| Ref | Scenario | State |
+|---|---|---|
+| VR01 | Full credit | Built and tested: match READY, settlement READY_FOR_SIMULATED_AP, credit fully allocated |
+| VR02 | Partial credit with residual | Built and tested: residual carried to completion confirmation |
+| VR03 | Multiple credits for one claim | Built and tested (split credit, seed-reproducible) |
+| VR04 | One credit covering several claims | Not built: existing matcher rejects a credit whose vendor reference differs from the claim; would need matcher change |
+| VR05 | Rejection and dispute initiation | Built and tested: vendor rejection record; FINAL_REMITTANCE then dispute route |
+| VR06 | Delayed or missing response | Built and tested: delayed credit holds match in REVIEW until release; no-response records nothing financial |
+| VR07 | Unmatched or incorrect reference | Built and tested as labelled exception input: wrong invoice reference → REVIEW, overpayment → OVERPAYMENT_REVIEW, zero allocations |
+| VR08 | Subsequent recovery credit | Built and tested: RECOVERY_ACCEPT pays residual per line; RECOVERY_REJECT → RECOVERY_REJECTED_REVIEW |
+| VR09 | AP acknowledgement / retry | Acknowledgement uses existing simulated AP; separate retry path not built |
+| VR10 | Remittance confirmed final | Built: vendor statement recorded as PAYMENT_COMPLETION approval bound to the settlement scope digest |
+| VR11 | End-to-end conservation | Tested: every simulator credit fully allocated after full, partial→recovery and split paths; claimed = paid + residual |
+
+Evidence: `bo-vendor-response.test.js` (64 seeds, bounds, unit alignment, exception labelling), `bo-vendor-response-postgres.test.js` (disposable PostgreSQL, full lifecycles to CLOSED_SIMULATED), lifecycle flow in `fo-postgres-integrated.test.js`. Local full suite 575/575. CI run 50030177387 at 2c95dcf1 (job 154225628405): 575/575 native, zero fail/skip, standalone parity and both Chromium suites PASS.
+Not done and needing owner approval: deployment env flag, Neon programme policy for the demo workspace, merge to main. No production writes, deployment or external sends made.
