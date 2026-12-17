@@ -117,7 +117,7 @@ async function loadCreditFirst(db,{workspace:w,creditId}){
  return {...r,candidates,status,canAllocate:false};
 }
 async function prepareConnected(db,{workspace:w,caseId,actionId,mode,receipt}){
- const {ctx,recipe}=await activity.context(db,{workspace:w,caseId,actionId,mode});
+ const {ctx,recipe}=await activity.context(db,{workspace:w,caseId,actionId,mode,receipt});
  need(ctx.transaction.action_id===receipt.foActionId&&ctx.verification.verification_id===receipt.foVerificationId&&ctx.verification.status==="PASS"&&ctx.transaction.status==="SUCCESS"&&ctx.commercial.current_revision===receipt.commercialRevision&&ctx.request.current_revision===ctx.transaction.result.requestRevision&&ctx.target.state===ctx.verification.observed.terminalState&&ctx.request.state===ctx.target.state&&ctx.programme.active&&ctx.authorization.status==="APPROVED"&&Number(ctx.authorization.revision)===Number(ctx.latestApproval)&&ctx.reseller.active&&(!ctx.request.end_user_id||ctx.customer?.active)&&within(receipt.date,ctx.authorization.valid_from,ctx.authorization.valid_to)&&(!ctx.targetRevision.end_date||receipt.date<=ctx.targetRevision.end_date)&&(!ctx.policy.effective_from||receipt.date>=ctx.policy.effective_from)&&(!ctx.policy.effective_to||receipt.date<=ctx.policy.effective_to)&&fingerprint(recipe)===receipt.recipeDigest,"BO_ACTIVITY_REFERENCE_CHANGED");
  const verified=await activity.verify(db,{workspace:w,receipt});
  need(verified.verified,"BO_ACTIVITY_READBACK_FAILED");
