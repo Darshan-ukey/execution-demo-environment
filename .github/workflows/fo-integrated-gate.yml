@@ -1,4 +1,4 @@
-name: BO closure regression after standalone parity repair
+name: Connected reference and lifecycle regression
 on:
   push:
     branches: [front-office-governed-build]
