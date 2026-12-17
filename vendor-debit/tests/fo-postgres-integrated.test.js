@@ -96,6 +96,34 @@ test("FO real PostgreSQL indexed intake, independent operational commit, retry a
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id=$1",[ck])).rows[0].n,1);
   assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id=$1",[refLedger.workspace])).rows[0].n,0);
   console.log("PASS connected reference registration, atomic rejection, pristine source, FO execution, independent activity and BO claim persistence");
+  // A genuinely new activity run has no registered request-specific sales recipe.
+  const dyn="fo-reset-ck-dynamic-ci";
+  await pool.query("SELECT vd_ops.clone_demo_reference($1,$2)",[refLedger.workspace,dyn]);
+  await pool.query("UPDATE vd_ops.programme_policy SET status='APPROVED_DEMO',config=config||$2::jsonb WHERE workspace_id=$1",[dyn,JSON.stringify({activation_scope:"ISOLATED_ADAPTER_TEST_ONLY",not_approved_for_demo_runtime:true,commercial_activity_dynamic:{enabled:true,revision:1},bo_claim_policy:{enabled:true,origin:"BACK_OFFICE",claimType:"DEBIT",reportingRequired:true}})]);
+  const dynLedger=new PostgresCaseLedger(pool,{workspaceId:dyn}),dynService=makeService(dynLedger);
+  const dynMail=await deliver(dynLedger,"dynamic-mail");
+  const dynReady=await dynService.intakeOperational({caseId:dynMail.caseId,messageId:dynMail.messageId},"CI processor");
+  assert.equal(dynReady.operational.status,"READY_FOR_EXISTING_EXECUTION_GATE");
+  const dynDone=await dynService.act({caseId:dynReady.id,expectedVersion:dynReady.version,key:"dynamic-submit",action:{type:"SUBMIT"}},"CI processor");
+  const dynBO=new LifecycleStore(dynLedger,{env:{...env,VD_BO_COMMERCIAL_ACTIVITY_ENABLED:"true",VD_BO_CLAIM_ENABLED:"true"}});
+  const sim={caseId:dynDone.id,expectedVersion:dynDone.version,key:"dynamic-activity",action:{type:"SIMULATE_COMMERCIAL_ACTIVITY"}};
+  const [d1,d2]=await Promise.all([dynBO.act(sim,"CI operator"),dynBO.act({...sim,key:"dynamic-double-click"},"CI operator")]);
+  const dr=d1.operational.commercialActivity.receipt;
+  assert.equal(dr.generationMode,"DYNAMIC_V1");assert.match(dr.simulationSeed,/^[a-f0-9]{32}$/);assert.equal(dr.id,d2.operational.commercialActivity.receipt.id);
+  assert.equal(dr.recipeDigest,require("../core/fo-operational-actions").fingerprint(dr.generatedRecipe));
+  const dynRows=(await pool.query("SELECT s.quantity::int gross,COALESCE((SELECT sum(r.quantity) FROM vd_ops.business_event r WHERE r.workspace_id=e.workspace_id AND r.original_event_id=e.event_id AND r.event_type='RETURN'),0)::int returned,l.funding_minor::int rate FROM vd_ops.eligible_sale s JOIN vd_ops.commercial_line l ON (l.workspace_id,l.commercial_id,l.commercial_revision,l.line_id)=(s.workspace_id,s.commercial_id,s.commercial_revision,s.commercial_line_id) JOIN vd_ops.business_event e ON e.workspace_id=s.workspace_id AND e.eligible_invoice_id=s.invoice_id AND e.eligible_invoice_line_id=s.invoice_line_id AND e.event_type='SALE' WHERE s.workspace_id=$1",[dyn])).rows;
+  assert.equal(dynRows.length,1);assert.ok(dynRows[0].gross>=1&&dynRows[0].gross<=2);
+  const expected=(dynRows[0].gross-dynRows[0].returned)*dynRows[0].rate;
+  assert.equal(d1.operational.commercialActivity.verification.observed.fundingMinor,expected);
+  const ds=new LifecycleStore(new PostgresCaseLedger(pool,{workspaceId:dyn}),{env:{...env,VD_BO_COMMERCIAL_ACTIVITY_ENABLED:"true",VD_BO_CLAIM_ENABLED:"true"}});
+  const loaded=await ds.get(dynDone.id);assert.equal(loaded.operational.commercialActivity.receipt.simulationSeed,dr.simulationSeed);
+  const da=await ds.act({caseId:loaded.id,expectedVersion:loaded.version,key:"dynamic-claim-check",action:{type:"BO_VALIDATE_CLAIM"}},"CI operator");
+  assert.equal(da.operational.boAdmission.status,"READY_FOR_BO_SUBMIT");assert.equal(da.operational.boAdmission.amountMinor,expected);
+  const dc=await ds.act({caseId:loaded.id,expectedVersion:da.version,key:"dynamic-claim-submit",action:{type:"SUBMIT"}},"CI reviewer");
+  assert.equal(dc.stage,2);assert.equal(dc.operational.boClaim.verification.observed.amountMinor,expected);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM vd_ops.bo_claim WHERE workspace_id=$1",[dyn])).rows[0].n,1);
+  console.log("PASS dynamic programme activity without recipe, concurrent retry, persisted independent calculation and claim");
+
   const ledger=new PostgresCaseLedger(pool,{workspaceId:"qa_fo_ok"});await seed(ledger);
   const service=makeService(ledger,{missing:true}),first=await deliver(ledger,"mail-missing",false);
   assert.equal(first.caseStatus,"INTAKE_HOLD");
