@@ -41,8 +41,11 @@ async function callModel({prompt,body},{env=process.env,fetchImpl=fetch}={}){
  if(env.AI_ENABLED!=='true')throw Error('LIFECYCLE_AI_DISABLED');
  let assignment=null,configRevision=0;
  if(env.DATABASE_URL){const config=await require('../../api/model-admin').readPg(env);assignment=config.agents?.intake;configRevision=config.revision;if(assignment?.enabled===false)throw Error('LIFECYCLE_INTAKE_AGENT_DISABLED');}
- const provider=assignment?.primary?.provider||env.AGENT_INTAKE_PROVIDER||env.LIFECYCLE_AI_PROVIDER||(env.OPENROUTER_API_KEY?'openrouter':'gemini');
- const model=assignment?.primary?.model||env.AGENT_INTAKE_MODEL||(provider==='openrouter'?(env.OPENROUTER_MODEL||'openai/gpt-4o-mini'):env.GEMINI_MODEL);
+ // LIFECYCLE_AI_PROVIDER, when set, overrides the stored assignment so a provider key can be swapped with env vars alone.
+ const forced=env.LIFECYCLE_AI_PROVIDER?String(env.LIFECYCLE_AI_PROVIDER).trim().toLowerCase():null;
+ const provider=forced||assignment?.primary?.provider||env.AGENT_INTAKE_PROVIDER||(env.OPENROUTER_API_KEY?'openrouter':'gemini');
+ const fallbackModel=provider==='openrouter'?(env.OPENROUTER_MODEL||'openai/gpt-4o-mini'):(env.GEMINI_MODEL||'gemini-2.5-flash');
+ const model=forced?fallbackModel:(assignment?.primary?.provider===provider&&assignment.primary.model)||env.AGENT_INTAKE_MODEL||fallbackModel;
  const key=provider==='openrouter'?env.OPENROUTER_API_KEY:env.GEMINI_API_KEY;
  if(!key||!model)throw Error('LIFECYCLE_PROVIDER_NOT_CONFIGURED');
  if(!['openrouter','gemini'].includes(provider))throw Error('INVALID_PROVIDER');

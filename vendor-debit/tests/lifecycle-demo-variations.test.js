@@ -79,3 +79,12 @@ test('a waived PDF case opens with the evidence marked not required and asks not
  const {case:d}=mail.receive([],{from:'pm@wns.com',subject:'Price support PRG-AST-778',body:body().replace(/777/g,'778'),attachments:[],simulate:false});
  assert.match(d.failure.reason,/PDF/);assert.equal(d.pendingClarification.recipient,'pm@wns.com');
 });
+
+// Swapping the AI provider with env vars alone.
+test('LIFECYCLE_AI_PROVIDER=gemini sends the intake read to Gemini with the default model',async()=>{
+ const {callModel}=require('../core/lifecycle-extraction');let url,headers;
+ const fetchImpl=async(u,o)=>{url=u;headers=o.headers;return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"fields":{},"lines":[]}'}]}}]})};};
+ const r=await callModel({prompt:'p',body:'b'},{env:{AI_ENABLED:'true',LIFECYCLE_AI_PROVIDER:'gemini',GEMINI_API_KEY:'test',OPENROUTER_API_KEY:'old',OPENROUTER_MODEL:'openai/gpt-4o-mini'},fetchImpl});
+ assert.equal(r.provider,'gemini');assert.equal(r.requestedModel,'gemini-2.5-flash');assert.match(url,/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-2\.5-flash:generateContent/);assert.equal(headers['x-goog-api-key'],'test');
+ await assert.rejects(callModel({prompt:'p',body:'b'},{env:{AI_ENABLED:'true',LIFECYCLE_AI_PROVIDER:'gemini'},fetchImpl}),/PROVIDER_NOT_CONFIGURED/);
+});
