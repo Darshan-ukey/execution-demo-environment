@@ -1,4 +1,4 @@
-name: BO direct entry special evidence and agent review regression
+name: BO full candidate closure regression
 on:
   push:
     branches: [front-office-governed-build]
