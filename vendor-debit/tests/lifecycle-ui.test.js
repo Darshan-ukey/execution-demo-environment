@@ -34,3 +34,18 @@ test('a failed step is handed to a person, blocks submission, and can be retried
  const failedRun={...m.makeCases()[0],agentWorkflow:{tasks:[{taskId:'t1',stepId:'program-validation',status:'FAILED',error:'AGENT_TIMEOUT',stage:0,attempt:1}]}};assert.equal(s.failureOf(failedRun).stepId,'quality');
  const h=browserHarness();h.context.LifecycleDemo.openCase('VD-011');assert.match(h.nodes.get('app').innerHTML,/Steps ·/);h.click({act:'stepfail'});assert.match(h.nodes.get('app').innerHTML,/failed\. Retry, or do it by hand/);h.click({act:'stepretry'});assert.doesNotMatch(h.nodes.get('app').innerHTML,/step-failed/);});
 test('a supervisor reset archives the run, which can be viewed but not changed',()=>{const h=browserHarness();assert.equal(h.nodes.get('resetButton').hidden,true);h.click({act:'newcase'});assert.match(h.nodes.get('modal').innerHTML,/Create a case/);});
+
+test('the running banner clears once the step is done, a stale run stops blocking, and a hung request times out',()=>{
+ const {context}=browserHarness(),src=fs.readFileSync(file,'utf8'),G=context.LifecycleRunGuard,S=context.LifecycleSteps;
+ const c={id:'X',stage:0,version:1},id=S.STEPS[0][1].id,r={caseId:'X',stepId:id,name:'Classify',at:Date.now()};
+ assert.equal(G.runLiveFor(c,r,2),false,'a finished step shows no banner');
+ assert.equal(G.runLiveFor(c,r,1),true,'an open step keeps its banner');
+ assert.equal(G.runLiveFor(c,{...r,at:Date.now()-95000},1),false,'a run over 90 s shows no banner');
+ assert.equal(G.runLiveFor({...c,stage:1},r,null),false,'a step of another workbench shows no banner');
+ assert.equal(G.runLiveFor({...c,stage:1},{...r,stepId:'claim'},x=>x==='claim'),false,'a Back Office step already run shows no banner');
+ assert.equal(G.runLiveFor({...c,stage:1},{...r,stepId:'claim'},()=>false),true);
+ assert.match(src,/ctl\.abort\(\),75000/);
+ assert.match(src,/setInterval\(apPoll,2000\)/);
+ assert.match(src,/finally\{if\(myRun===apRun\)/);
+ assert.match(src,/const apStale=\(\)=>apBusy&&Date\.now\(\)-apBusyAt>90000/);
+});
