@@ -19,7 +19,7 @@ function authorized(req,secret){
  return a.length===b.length&&crypto.timingSafeEqual(a,b);
 }
 const LIFECYCLE_VIEWS=["lifecycle","lifecycle-status","lifecycle-pdf","lifecycle-archive"];
-const LIFECYCLE_TYPES=["LIFECYCLE_CREATE","LIFECYCLE_BO_ADMIT","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_AUTOPILOT","LIFECYCLE_FO_REPLAY","LIFECYCLE_FO_CONFIRM","LIFECYCLE_RESET"];
+const LIFECYCLE_TYPES=["LIFECYCLE_CREATE","LIFECYCLE_BO_ADMIT","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_AUTOPILOT","LIFECYCLE_FO_REPLAY","LIFECYCLE_FO_CONFIRM","LIFECYCLE_RESET","LIFECYCLE_DEMO_EMAIL"];
 /** Gmail sign-in opens the lifecycle work queue and nothing else in this API. An access code, if sent, must be right. */
 function mailboxPrincipal(req,env){
  if(env.VD_ACCESS_MODE==="role_tokens"||req.headers?.["x-demo-operator-token"])return null;
@@ -105,8 +105,8 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
    }
    if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
    if(JSON.stringify(body).length>260000)return res.status(413).json({error:"REQUEST_TOO_LARGE",hint:"Send subsequent messages in separate batches"});
-   if(["LIFECYCLE_CREATE","LIFECYCLE_BO_ADMIT","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_AUTOPILOT","LIFECYCLE_FO_REPLAY","LIFECYCLE_FO_CONFIRM","LIFECYCLE_RESET"].includes(body.type)){
-    const needed=["LIFECYCLE_CREATE","LIFECYCLE_BO_ADMIT"].includes(body.type)?"ingest":(body.type==="LIFECYCLE_EXTRACT"||body.type==="LIFECYCLE_CLARIFY_SEND"||body.type==="LIFECYCLE_AGENT_NEXT"||body.type==="LIFECYCLE_AUTOPILOT"||body.type==="LIFECYCLE_FO_REPLAY")?"agent":"task";
+   if(["LIFECYCLE_CREATE","LIFECYCLE_BO_ADMIT","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_AUTOPILOT","LIFECYCLE_FO_REPLAY","LIFECYCLE_FO_CONFIRM","LIFECYCLE_RESET","LIFECYCLE_DEMO_EMAIL"].includes(body.type)){
+    const needed=["LIFECYCLE_CREATE","LIFECYCLE_BO_ADMIT","LIFECYCLE_DEMO_EMAIL"].includes(body.type)?"ingest":(body.type==="LIFECYCLE_EXTRACT"||body.type==="LIFECYCLE_CLARIFY_SEND"||body.type==="LIFECYCLE_AGENT_NEXT"||body.type==="LIFECYCLE_AUTOPILOT"||body.type==="LIFECYCLE_FO_REPLAY")?"agent":"task";
     if(!allowed(needed))return denied();
     const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
     const continueEligible=async result=>{
@@ -114,6 +114,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
      try{return await require("../vendor-debit/core/lifecycle-auto-coordinator").drain(service,result.id,{maxSteps:1});}
      catch{return result;} // committed business event remains authoritative; recovery can resume
     };
+    if(body.type==="LIFECYCLE_DEMO_EMAIL")return res.status(200).json(await require("../vendor-debit/core/lifecycle-demo-inbox").receive(store,{from:body.from,subject:body.subject,body:body.body,replyTo:body.replyTo},env));
     if(body.type==="LIFECYCLE_RESET"){if(!["supervisor","demo_legacy","mailbox_owner"].includes(principal.role))return denied();return res.status(200).json(await service.reset(principal.actor));}
     if(body.type==="LIFECYCLE_AGENT_NEXT")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-orchestrator").LifecycleOrchestrator)(service).next({caseId:body.caseId,expectedVersion:body.expectedVersion,retry:body.retry===true,autoStageZeroOnly:true},principal.actor));
     if(body.type==="LIFECYCLE_AUTOPILOT")return res.status(200).json(await require("../vendor-debit/core/lifecycle-autopilot-runner").tick(service,String(body.caseId||""),{env}));
@@ -207,7 +208,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
   }catch(e){
    const error=String(e.message||"ERROR");
    if(/^(STALE_|REVISION_CONFLICT|REPLAY_HISTORY_CONFLICT|REPLAY_SCENARIO_CONFLICT)/.test(error))return res.status(409).json({error});
-   if(/^(LIFECYCLE_|INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_|POSTING_|FINANCE_|SOURCE_|INTAKE_|CASE_EXECUTION_|EMAIL_)/.test(error))return res.status(422).json({error});
+   if(/^(LIFECYCLE_|INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_|POSTING_|FINANCE_|SOURCE_|INTAKE_|CASE_EXECUTION_|EMAIL_|DEMO_INBOX_)/.test(error))return res.status(422).json({error});
    return res.status(503).json({error:"CASE_LEDGER_UNAVAILABLE"});
   }
  };

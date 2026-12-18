@@ -64,7 +64,8 @@ class PostgresCaseLedger{
      relatedCases:[recommendation.candidate.id]};
    }
    const caseId=recommendation.candidate?.id||"VD-"+crypto.randomUUID();
-   const gmailIntake=m.source==="GMAIL";
+   // The demo inbox takes the same intake hold as Gmail; it is stored under its own source.
+   const gmailIntake=m.source==="GMAIL"||m.source==="DEMO_INBOX";
    if(!recommendation.candidate){
     await c.query("INSERT INTO vd_cases(workspace_id,case_id,vendor,vendor_key,status,first_subject) VALUES($1,$2,$3,$4,$5,$6)",
      [workspace,caseId,m.vendor,m.vendorKey,recommendation.decision==="HUMAN_REVIEW"?"HITL_CORRELATION":gmailIntake?"INTAKE_HOLD":"OPEN",m.subject]);
