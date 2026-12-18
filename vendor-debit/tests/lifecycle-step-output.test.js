@@ -30,7 +30,7 @@ test('each step tile is a button that opens its output, on every workbench of a 
  let c=h.ctx.LifecycleDemo.getCases().find(x=>x.id==='VD-011');const first=c.autopilot.trail.at(-1).stepId;
  assert.match(panelOf(h.app()),new RegExp('data-step-output="'+first+'"'));assert.match(h.app(),/Following the latest step/);
  c=await walk(h,'VD-011');assert.equal(c.stage,4);
- const expect={0:{calculate:/Discount calculated per line/,quality:/Program validation agent · result|policy_analysis|result/,sap:/SAP agreement/},1:{sales:/Sales pulled from SAP/,claim:/Claim lines/,issue:/Debit notes/},2:{send:/Email to the vendor/,response:/Vendor credit notes|Vendor dispute/,match:/Credit matched to debit|Vendor credit notes/,route:/AP instruction/},3:{reconcile:/· result/,post:/AP posting/,close:/Case closed/}};
+ const expect={0:{calculate:/Discount maths per line/,quality:/Commercial validation|policy_analysis|result/,sap:/SAP agreement/,readback:/Read back from SAP/},1:{sales:/Sales pulled from SAP/,claim:/Claim lines/,issue:/Debit notes/},2:{send:/Email to the vendor/,response:/Vendor credit notes|Vendor dispute/,match:/Credit matched to debit|Vendor credit notes/,route:/AP instruction/},3:{reconcile:/· result/,post:/AP posting/,close:/Case closed/}};
  for(const [stage,steps] of Object.entries(expect)){
   h.click({stage:String(stage)});
   for(const [id,re] of Object.entries(steps)){h.click({stepout:id});const p=panelOf(h.app());assert.match(p,new RegExp('data-step-output="'+id+'"'),'stage '+stage+' '+id);assert.match(p,re,'stage '+stage+' '+id);assert.doesNotMatch(p,/has not run yet/,'stage '+stage+' '+id);assert.match(h.app(),new RegExp('class="[^"]*picked[^"]*"[^>]*>\\s*<button class="step-tile" data-stepout="'+id+'"'),'the picked tile is marked');}
@@ -49,8 +49,8 @@ test('an emailed case shows what arrived, how it was classified, what was read a
  for(let i=0;i<4;i++){const mv=P.nextMove(c);P.step(c,{expected:mv.id,simulateAgents:true});}
  p=O.panel(c,0,helpers,'classify');assert.match(p,/How the request was classified/);
  p=O.panel(c,0,helpers,'extract');assert.match(p,/SKU lines read/);assert.match(p,/AST-TAB-10/);
- p=O.panel(c,0,helpers,'completeness');assert.match(p,/Required details/);assert.match(p,/checks pass/);
- p=O.panel(c,0,helpers,'calculate');assert.match(p,/Discount calculated per line/);
+ p=O.panel(c,0,helpers,'completeness');assert.match(p,/Completeness checks/);assert.match(p,/checks pass/);
+ p=O.panel(c,0,helpers,'calculate');assert.match(p,/Discount maths per line/);
  p=O.panel(c,0,helpers,'');assert.match(p,/data-step-output="calculate"/,'with no pick the panel follows the latest finished step');
 });
 test('pace and new-case run mode are kept in this browser and shown on screen',()=>{

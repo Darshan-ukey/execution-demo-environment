@@ -9,8 +9,9 @@ const when=at=>{if(!at)return '';const d=new Date(at);return isNaN(d)?String(at)
 const TASK_FOR={quality:'program-validation',claimqa:'claim-preparation',response:'collection-review',reconcile:'reconciliation',postqa:'closure-quality'};
 // History entries that belong to each step, for cases run by hand as well as on autopilot.
 const HISTORY={
- receive:/^Email received|^Reply received/,classify:/^Source authority/,extract:/^Fields prepared|^Email read/,completeness:/^Completeness checked|^Fields prepared|^Email read/,
- calculate:/^Funding calculated|^Email read|^Fields prepared/,quality:/policy_analysis/,verify:/^Verified/,sap:/^ERP adapter|^Execution acknowledgement|^Program loaded/,
+ receive:/^Email received|^Reply received/,classify:/^Source authority|^Request classified/,extract:/^Fields prepared|^Email read/,completeness:/^Completeness checked/,
+ calculate:/^Funding calculated/,quality:/policy_analysis|^Commercial validation/,verify:/^Verified/,sap:/^ERP adapter|^ERP load rejected|^Create SAP agreement/,
+ readback:/^Read back from SAP|^Execution acknowledgement|^Program loaded|^Return source context/,
  sales:/^Commercial simulation|^Sales and claim/,claim:/^Claim built|^Sales and claim/,claimqa:/debit_preparation/,approve:/^Debit approved/,
  issue:/^Debit documents|^Debit issued/,send:/emailed to vendor|^Follow-up/,response:/^Vendor (credit|reply|dispute)|vendor_response|^No vendor reply/,
  match:/^Recovery matched/,confirm:/^Recovery confirmed/,route:/^AP instruction|^AP action/,reconcile:/exposure_analysis|^Recovery matched/,
@@ -42,32 +43,42 @@ function facts(c,stepId,h){
  const checks=list=>({list:arr(list).map(x=>({ok:x.status?x.status==='VALID':!!x.ok,na:x.status==='NOT_APPLICABLE'||x.status==='NA',text:x.reason||x.label||x.text||x.key||x.id}))});
  switch(stepId){
   case 'receive':
-   S.push({title:'Case',rows:[['Case number',c.id],['Opened',when(c.receivedAt||c.history?.[0]?.at)],['Queue',c.queue],['Owner',c.owner],['Turnaround',c.tatType||'']]});
+   S.push({title:'Case opened',rows:[['Case number',c.id],['Opened',when(c.receivedAt||c.history?.[0]?.at)],['Came in through',/^DEMO-INBOX-/.test(msg?.messageId||'')?'Demo inbox':msg?'Intake mailbox':'Scenario library']]});
    if(msg)S.push({title:'Email received',rows:[['From',msg.sender||msg.from],['Subject',msg.subject],['Received',when(msg.at||msg.receivedAt)],['Message',msg.messageId||msg.id],['Attachments',arr(c.attachments).map(a=>a.filename||a.name).join(', ')||'None']],pre:msg.body?String(msg.body).slice(0,1500):''});
    else S.push({text:'This case was loaded from the scenario library, so there is no email. The programme request came with the case: '+e(c.program)+' for '+e(c.vendor)+'.'});
    break;
   case 'classify':
-   S.push({title:'How the request was classified',rows:[['Request type',fo.requestType||(c.version>1?'AMENDMENT':'NEW')],['Change type',fo.amendmentIntent],['Pricing mode',fo.pricingMode||c.pricingMode],['Sender',msg?(msg.sender||msg.from):'Scenario library'],['Vendor',c.vendor+(c.vendorCode?' · '+c.vendorCode:'')],['Country and currency',e(c.country)+' / '+e(c.currency)]]});
+   {const ex=c.extraction?.fields||{},conf=k=>ex[k]?.confidence!=null?' ('+Math.round(ex[k].confidence*100)+'% sure)':'',plain=v=>v==null||v===''?'—':String(v).replace(/_/g,' ').toLowerCase().replace(/^./,x=>x.toUpperCase());
+   S.push({title:'How the request was classified',table:{head:['Field','Classified as'],rows:[['Request type',plain(fo.requestType||(c.version>1?'AMENDMENT':'NEW_PROGRAM'))+conf('requestType')],['Change type',fo.amendmentIntent?plain(fo.amendmentIntent):'Not an amendment'],['Pricing mode',plain(fo.pricingMode||c.pricingMode)+conf('pricingMode')],['Claim family',plain(c.issue||'standard')],['Vendor',e(c.vendor)+(c.vendorCode?' · '+c.vendorCode:'')],['Country and currency',e(c.country)+' / '+e(c.currency)],['Turnaround',e(c.tatType||'24h')],['Sender accepted as PM/GTM',msg?'Yes · '+e(msg.sender||msg.from):'Scenario library case']]}});}
    break;
   case 'extract':{
    const read=c.readFields||{};
    S.push({title:'Programme details read',rows:[['Programme',c.program],['Vendor',read.vendor||c.vendor],['Approval',read.approval||c.approval],['Valid from',read.validFrom||fo.validFrom],['Valid to',read.validTo||fo.validTo],['Pricing mode',fo.pricingMode||c.pricingMode],['Company code',fo.companyCode],['Read by',c.extractionRun?.mode==='LIVE_MODEL'?'AI model '+e(c.extractionRun.model):c.extractionRun?.mode==='RULE_READER'?'Rules reader':c.extractionRun?.mode||'Prepared with the case']]});
-   if(lines.length)S.push({title:'SKU lines read · '+lines.length,table:lineTable(lines,false)});
+   if(lines.length)S.push({title:'SKU lines read · '+lines.length,table:{head:['SKU','Reseller','Qty','Cost','Discount','Quote in the email','Confidence'],rows:lines.map(l=>[e(l.sku),e(l.reseller),e(l.quantity),l.base==null?'—':money(l.base),l.discountLabel||l.rule||(l.rate!=null?money(l.rate)+' / unit':'—'),e(l.source?.quote||l.quote),l.confidence!=null?Math.round(l.confidence*100)+'%':'—'])}});
    const ex=c.extraction?.fields;if(ex&&typeof ex==='object')S.push({title:'Where each value came from',table:{head:['Field','Value','Quote in the email','Confidence'],rows:Object.entries(ex).map(([k,v])=>[k,e(v?.value),e(v?.source?.quote||v?.quote),v?.confidence!=null?Math.round(v.confidence*100)+'%':'—'])}});
    break;}
   case 'completeness':{
-   const all=m.foChecks?m.foChecks(c):[],need=['program','approval','currency','dates','vendor','sku','lines'];
-   const pick=all.filter(x=>need.some(k=>String(x.key).toLowerCase().includes(k)));
-   S.push({title:'Required details',...checks(pick.length?pick:all.slice(0,6))});
+   const all=(m.foChecks?m.foChecks(c):[]).filter(x=>x.key!=='pricing'),res=x=>x.status==='VALID'?'Pass':x.status==='NA'||x.status==='NOT_APPLICABLE'?'Not needed':x.status==='REVIEW'?'Check':'Fail',show=v=>v==null||v===''?'—':Array.isArray(v)?v.join(' to '):String(v);
+   S.push({title:'Completeness checks · '+all.filter(x=>x.status==='VALID').length+' of '+all.length+' pass',table:{head:['Check','Result','Found on the case'],rows:all.map(x=>[x.reason||x.key,res(x),show(x.actual)])}});
    if(c.failure)S.push({text:'Still missing: '+e(c.failure.reason||c.failure.code)});
    break;}
   case 'calculate':{
    const t=h.totals(c);
-   if(lines.length)S.push({title:'Discount calculated per line',table:lineTable(lines,true)});
+   const calc=arr(fo.preparedLines).length?arr(fo.preparedLines):lines,pct=l=>l.base&&l.rate!=null?' ('+Math.round(l.rate/l.base*1000)/10+'% of cost)':'';
+   if(calc.length)S.push({title:'Discount maths per line',table:{head:['SKU','Qty','Cost','Funding per unit','How','Line funding'],rows:calc.map(l=>[e(l.sku),e(l.quantity),l.base==null?'—':money(l.base),l.rate==null?'—':money(l.rate)+pct(l),l.discountLabel||l.rule||(fo.pricingMode?String(fo.pricingMode).replace(/_/g,' ').toLowerCase():'—'),l.rate!=null&&l.quantity!=null?e(l.quantity)+' × '+money(l.rate)+' = '+money(l.quantity*l.rate):'—'])}});
    S.push({rows:[['Units approved',e(c.approved)],['Total funding',money(t.authorized)]]});
-   const all=m.foChecks?m.foChecks(c):[];if(all.length)S.push({title:'Checks · '+all.filter(x=>x.status==='VALID').length+' of '+all.length+' pass',...checks(all)});
+   const p=(m.foChecks?m.foChecks(c):[]).find(x=>x.key==='pricing');if(p)S.push({...checks([p])});
    break;}
   case 'verify':S.push({rows:[['Programme',c.program],['Total funding',money(h.totals(c).authorized)],['Requested by',msg?(msg.sender||msg.from):'Scenario library'],['Approval evidence',fo.approvalEvidence?.name||arr(c.attachments)[0]?.filename||'—']]});break;
+  case 'quality':{
+   const all=m.foChecks?m.foChecks(c):[];
+   if(all.length)S.push({title:'Rule check results the agent explained · '+all.filter(x=>x.status==='VALID').length+' of '+all.length+' pass',...checks(all)});
+   break;}
+  case 'readback':{
+   const rb=fo.readBack||(c.stage===0&&c.erp?.receipt&&m.readBack?m.readBack(c):null);
+   if(rb)S.push({title:'Agreement read back from SAP'+(rb.id?' · '+rb.id:''),table:{head:['Field','Approved','In SAP','Match'],rows:arr(rb.checks).map(x=>[x.label,e(x.expected),e(x.found),x.ok?'Yes':'No'])}});
+   else S.push({text:'Nothing read back yet. The verification agent reads the agreement back after it is created in SAP.'});
+   break;}
   case 'sap':{
    const rec=c.erp?.receipt||fo.loadReceipt;
    if(rec)S.push({title:'SAP agreement',rows:[['Receipt',rec.id],['Agreement',rec.agreement+(rec.version?' · v'+rec.version:'')],['Status',rec.status],['Lines',e(rec.lineCount)],['Units',e(rec.quantity)],['Authorised',money(rec.authorizedValue)],['Mode',rec.mode==='SIMULATED_ERP'?'Simulated SAP':rec.mode]]});
@@ -141,7 +152,7 @@ function panel(c,stage,h,focus){
  if(picked.status==='pending')body=`<p class="so-empty">This step has not run yet. ${e(h.steps.OWNER?.[picked.id]||'The team')} does it after ${e(list[i-1]?.name||'the case opens')}.</p>`;
  else{
   const top=[];if(last?.detail)top.push(`<p class="so-said">${e(last.detail)}</p>`);
-  if(task?.output){const o=task.output;top.push(`<section class="so-sec so-agent"><h4>${e(h.steps.agentName?h.steps.agentName(task.agentId):task.agentId)} · result</h4><p>${e(o.summary||'')}</p>${arr(o.findings).length?`<h5>Findings</h5><ul>${o.findings.map(f=>`<li>${e(f)}</li>`).join('')}</ul>`:''}${arr(o.nextActions).length?`<h5>Suggested next</h5><ul>${o.nextActions.map(f=>`<li>${e(f)}</li>`).join('')}</ul>`:''}<small>${e(task.execution?.mode==='SIMULATED_AGENT'?'Simulated agent in this demo':task.execution?.mode==='RULES_FALLBACK'?'Checked by rules: the AI service was unavailable'+(task.diagnostic?.httpStatus?' (HTTP '+task.diagnostic.httpStatus+')':task.diagnostic?.failure==='TIMEOUT'?' (no answer in time)':''):[task.execution?.provider,task.execution?.model].filter(Boolean).join(' · ')||task.execution?.mode||'')}${task.finishedAt?' · '+e(when(task.finishedAt)):''}${task.attempt>1?' · try '+task.attempt:''}</small></section>`);}
+  if(task?.output){const o=task.output;top.push(`<section class="so-sec so-agent"><h4>${e(h.steps.agentName?h.steps.agentName(task.agentId):task.agentId)} · result</h4><p>${e(o.summary||'')}</p>${arr(o.findings).length?`<h5>Findings</h5><ul>${o.findings.map(f=>`<li>${e(f)}</li>`).join('')}</ul>`:''}${arr(o.nextActions).length?`<h5>Suggested next</h5><ul>${o.nextActions.map(f=>`<li>${e(f)}</li>`).join('')}</ul>`:''}<small>${e(task.execution?.mode==='SIMULATED_AGENT'?'Simulated agent in this demo':task.execution?.mode==='RULES_FALLBACK'?(task.stepId==='program-validation'?'AI explanation unavailable, passed on rule checks':'Checked by rules: the AI service was unavailable')+(task.diagnostic?.httpStatus?' (HTTP '+task.diagnostic.httpStatus+')':task.diagnostic?.failure==='TIMEOUT'?' (no answer in time)':''):[task.execution?.provider,task.execution?.model].filter(Boolean).join(' · ')||task.execution?.mode||'')}${task.finishedAt?' · '+e(when(task.finishedAt)):''}${task.attempt>1?' · try '+task.attempt:''}</small></section>`);}
   body=top.join('')+render(facts(c,picked.id,h),h);
   if(hist.length)body+=`<details class="so-hist"><summary>Recorded on the case · ${hist.length}</summary><ul>${hist.map(x=>`<li><strong>${e(x.title)}</strong> ${e(x.detail||'')} <small>${e(x.actor||'')} · ${e(when(x.at))}</small></li>`).join('')}</ul></details>`;
  }

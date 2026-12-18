@@ -7,7 +7,7 @@ test('email intake starts the next agent and records a plain failure for the per
  try{
   for(const name of fs.readdirSync(path.join(__dirname,'../db')).filter(n=>/^\d{3}_.*\.sql$/.test(n)).sort())await db.exec(fs.readFileSync(path.join(__dirname,'../db',name),'utf8'));
   const {PostgresCaseLedger}=require('../core/postgres-case-ledger'),{LifecycleStore}=require('../core/lifecycle-store'),{processMessage}=require('../core/lifecycle-gmail'),steps=require('../core/lifecycle-steps');
-  const env={VD_LIFECYCLE_ENABLED:'true',VD_LIFECYCLE_INTAKE_MODE:'PM_GTM_MAIL',VD_LIFECYCLE_PM_GTM_DOMAINS:'wns.com',VD_LIFECYCLE_PDF_OPTIONAL:'true',GMAIL_ALLOWED_MAILBOX:'inbox@example.test',AI_ENABLED:'true',VD_LIFECYCLE_AUTONOMY:'true'};
+  const env={VD_LIFECYCLE_ENABLED:'true',VD_LIFECYCLE_INTAKE_MODE:'PM_GTM_MAIL',VD_LIFECYCLE_PM_GTM_DOMAINS:'wns.com',VD_LIFECYCLE_PDF_OPTIONAL:'true',GMAIL_ALLOWED_MAILBOX:'inbox@example.test',AI_ENABLED:'true',VD_LIFECYCLE_AUTONOMY:'true',VD_AGENT_RULES_FALLBACK:'false'};
   const ledger=new PostgresCaseLedger(pool,{workspaceId:'autonomy'}),service=new LifecycleStore(ledger,{env});
   const body='Hello Vendor Debit team,\n\nPlease load the programme below.\n\nProgram: PRG-AST-301\nVendor: Aster Technologies\nVendor code: AST\nApproval: APP-AST-301\nReseller: R-AST-01\nValid from: 2026-12-01\nValid to: 2026-12-31\n\nSKU | Qty | Discount\nAST-TAB-10 | 100 | USD 10 off per unit\nAST-PH-128 | 40 | 5% off cost\n\nThanks,\nPM / GTM\n';
   const indexed=await ledger.ingestMessage({source:'GMAIL',messageId:'auto-1',threadId:'auto-thread',vendor:'Aster Technologies',subject:'Load PRG-AST-301',body,senderAddress:'pm@wns.com',attachments:[]});

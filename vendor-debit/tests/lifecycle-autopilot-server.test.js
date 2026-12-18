@@ -30,7 +30,7 @@ test('an email runs to AP close on autopilot with agents simulated when AI is of
  }finally{await db.close();}
 });
 test('with AI on and no key the agent step fails, a person does it by hand, and the autopilot carries on',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
- const env={...BASE,AI_ENABLED:'true'},{db,ledger,service}=await setup(env),{tick}=require('../core/lifecycle-autopilot-runner'),ap=require('../core/lifecycle-autopilot');
+ const env={...BASE,AI_ENABLED:'true',VD_AGENT_RULES_FALLBACK:'false'},{db,ledger,service}=await setup(env),{tick}=require('../core/lifecycle-autopilot-runner'),ap=require('../core/lifecycle-autopilot');
  try{
   const out=await email(ledger,service,env,'Load PRG-AST-301','ap-2');let c=await service.get(out.caseId);
   // Completeness and funding are steps of their own now; the agent step comes after them.

@@ -52,7 +52,8 @@ test('a failed agent keeps its real reason and the step explains it in plain wor
  // A small in-memory ledger is enough to drive one orchestrator step.
  const c0=m.makeCases().find(x=>x.scenario==='LC-S01');let state={lifecycle:JSON.parse(JSON.stringify(c0))};
  const ledger={_tx:async fn=>fn({query:async(sql,params)=>{if(/^SELECT/.test(sql))return {rows:[{state}]};state=JSON.parse(params[2]);return {rows:[]};}}),_event:async()=>{}};
- const service={workspace:'w',ledger,env:{AI_ENABLED:'true'},get:async()=>JSON.parse(JSON.stringify(state.lifecycle))};
+ // Step 6 passes on its rule checks when the AI fails; with that switched off the failure reaches a person.
+ const service={workspace:'w',ledger,env:{AI_ENABLED:'true',VD_AGENT_RULES_FALLBACK:'false'},get:async()=>JSON.parse(JSON.stringify(state.lifecycle))};
  const invoke=async()=>({mode:'DETERMINISTIC_FALLBACK',reason:'PROVIDER_HTTP_ERROR',runId:'run-9',diagnostic:{httpStatus:400,providerCode:400,provider:'gemini',model:'gemini-2.5-flash'}});
  const after=await new LifecycleOrchestrator(service,{invoke}).next({caseId:c0.id,expectedVersion:c0.version},'QA');
  const t=after.agentWorkflow.tasks.at(-1);
@@ -78,7 +79,7 @@ test('step by step: the client does not run steps by itself, and each press show
  const before=JSON.parse(JSON.stringify(c)),after=JSON.parse(JSON.stringify(c));
  after.agentWorkflow={tasks:[{taskId:'t1',stepId:'program-validation',agentId:'policy_analysis',status:'COMPLETED',output:{summary:'Programme is valid',findings:['Dates are inside the quarter'],nextActions:['Load to SAP']},execution:{provider:'gemini',model:'gemini-2.5-flash'}}]};
  const r=ui.describe(before,after,{kind:'AGENT_RUN',id:'quality',stepId:'quality'},steps);
- assert.equal(r.ok,true);assert.equal(r.by,'Program validation agent');assert.equal(r.ran,'Gemini · gemini-2.5-flash');assert.equal(r.summary,'Programme is valid');
+ assert.equal(r.ok,true);assert.equal(r.by,'Commercial validation agent');assert.equal(r.ran,'Gemini · gemini-2.5-flash');assert.equal(r.summary,'Programme is valid');
  const shown=ui.lastRun(r,h);assert.match(shown,/What just happened/);assert.match(shown,/Dates are inside the quarter/);assert.match(shown,/Load to SAP/);
  const failed=JSON.parse(JSON.stringify(after));failed.agentWorkflow.tasks[0]={...failed.agentWorkflow.tasks[0],status:'FAILED',error:'AGENT_UNSUPPORTED_PROVIDER_SETTING',output:undefined};
  const rf=ui.describe(before,failed,null,steps);assert.equal(rf.ok,false);assert.match(rf.summary,/LIFECYCLE_AI_PROVIDER/);assert.match(ui.lastRun(rf,h),/How to fix it/);

@@ -14,7 +14,8 @@ const SCENARIO_TAGS=Object.freeze({credit:'CREDIT_NOTE',clubbed:'CLUBBED_CREDIT_
 // Server agent tasks that count for each agent move.
 const AGENT_TASKS=Object.freeze({quality:['program-validation'],claimqa:['claim-preparation'],review:['collection-review','dispute-investigation','fo-correction-review'],reconcile:['reconciliation'],postqa:['closure-quality']});
 // Steps a planned demo failure can be set on: the ones the autopilot itself runs.
-const FAILABLE=Object.freeze(['quality','sap','sales','claim','claimqa','issue','response','route','reconcile','postqa','post','close']);
+// Commercial validation is left out: it never stops a case on its own.
+const FAILABLE=Object.freeze(['sap','sales','claim','claimqa','issue','response','route','reconcile','postqa','post','close']);
 const AGENT_OF=Object.freeze({quality:'policy_analysis',claimqa:'debit_preparation',review:'vendor_response',reconcile:'exposure_analysis',postqa:'quality_control'});
 // What each step is for, shown to the person who takes over.
 const PURPOSE=Object.freeze({
@@ -23,9 +24,10 @@ const PURPOSE=Object.freeze({
  extract:'Read the programme, vendor, dates and every SKU line from the email.',
  completeness:'Check that every required field and the vendor and SKUs are known.',
  calculate:'Work out the funding for each SKU line from the approved price basis.',
- quality:'Have the programme validation agent check the source, dates and pricing before loading.',
+ quality:'Commercial validation: the AI explains the rule check results and flags a real blocker. If the AI is unavailable, the step passes on the rule checks with a note.',
  verify:'Confirm the loaded values match the email. Demo policy approves this when every check passes.',
  sap:'Create the programme agreement in SAP (simulated) and keep the load receipt.',
+ readback:'The verification agent reads the agreement back from SAP and confirms it matches the approved programme.',
  sales:'Commercial activity, between Front Office and Back Office: Ingram sells against the loaded programme (simulated), and only the sold units become eligible for the claim.',
  claim:'Build the claim from eligible sales only, and check it against the programme.',
  claimqa:'Have the claim agent look for duplicates, returns and anything that does not match.',
@@ -67,7 +69,7 @@ const INTAKE=Object.freeze({classify:{id:'classify',stepId:'classify',by:'Intake
 const REQUEST_LABEL={NEW_PROGRAM:'New programme',NEW:'New programme',AMENDMENT:'Amendment',EXTENSION:'Extension'};
 function classifyText(c){const f=model.fo(c)||{},t=REQUEST_LABEL[f.requestType]||String(f.requestType||'New programme').replace(/_/g,' ').toLowerCase();return t.charAt(0).toUpperCase()+t.slice(1)+' request from a PM/GTM sender'+(f.amendmentIntent?' ('+String(f.amendmentIntent).replace(/_/g,' ').toLowerCase()+')':'')+'.';}
 function extractText(c){return 'Read '+(c.readLines?.length||c.frontOffice?.requestedLines?.length||0)+' SKU line(s) for '+(c.program||'the programme')+(c.vendor?' from '+c.vendor:'')+'.';}
-function completenessText(c){const req=model.foChecks(c),ok=req.filter(x=>x.status==='VALID').length,bad=req.filter(x=>x.status!=='VALID'&&x.status!=='NA');return bad.length?ok+' of '+req.length+' checks pass. Open: '+bad[0].reason:'Required fields, vendor and SKUs found. '+ok+' of '+req.length+' checks pass.';}
+function completenessText(c){const req=model.foChecks(c).filter(x=>x.key!=='pricing'),ok=req.filter(x=>x.status==='VALID').length,bad=req.filter(x=>x.status!=='VALID'&&x.status!=='NA');return bad.length?ok+' of '+req.length+' checks pass. Open: '+bad[0].reason:'Required fields, vendor and SKUs found. '+ok+' of '+req.length+' checks pass.';}
 function calculateText(c){return 'Funding worked out for '+(c.frontOffice?.requestedLines?.length||1)+' line(s): '+model.totals(c).authorized+' '+c.currency+'.';}
 function start(c,{actor='Workflow orchestrator',text,stepMode}={}){
  if(c.stage===4)throw Error('Closed case is read-only');
@@ -117,7 +119,7 @@ function settle(c){
 }
 function sequence(c){
  const s=c.stage;
- if(s===0)return [...(mailed(c)?[{kind:'ACT',...INTAKE.classify},{kind:'ACT',...INTAKE.extract}]:[]),{kind:'ACT',id:'completeness',stepId:'completeness',by:'Program validation agent'},{kind:'ACT',id:'calculate',stepId:'calculate',by:'Program validation agent'},{kind:'AGENT',id:'quality',stepId:'quality',by:'Program validation agent'},{kind:'ACT',id:'verify',stepId:'verify',by:'Program validation agent',policy:true},{kind:'ACT',id:'sap',stepId:'sap',by:'SAP connector'}];
+ if(s===0)return [...(mailed(c)?[{kind:'ACT',...INTAKE.classify},{kind:'ACT',...INTAKE.extract}]:[]),{kind:'ACT',id:'completeness',stepId:'completeness',by:'Program validation agent'},{kind:'ACT',id:'calculate',stepId:'calculate',by:'Program validation agent'},{kind:'AGENT',id:'quality',stepId:'quality',by:'Commercial validation agent'},{kind:'ACT',id:'verify',stepId:'verify',by:'Commercial validation agent',policy:true},{kind:'ACT',id:'sap',stepId:'sap',by:'SAP connector'},{kind:'ACT',id:'readback',stepId:'readback',by:'Verification agent'}];
  if(s===1)return [{kind:'ACT',id:'sales',stepId:'sales',by:'SAP connector'},{kind:'ACT',id:'claim',stepId:'claim',by:'Claim agent'},{kind:'AGENT',id:'claimqa',stepId:'claimqa',by:'Claim agent'},{kind:'ACT',id:'approve',stepId:'approve',by:'Claim agent',policy:true},{kind:'ACT',id:'issue',stepId:'issue',by:'Email agent'}];
  if(s===2)return [{kind:'ACT',id:'response',stepId:'response',by:'Vendor · simulated'},{kind:'AGENT',id:'review',stepId:'response',by:'Collection agent'},{kind:'SETTLE',id:'settle',stepId:'match'},{kind:'ACT',id:'confirm',stepId:'confirm',by:'Collection agent',policy:true},{kind:'ACT',id:'route',stepId:'route',by:'AP connector'}];
  if(s===3)return [{kind:'AGENT',id:'reconcile',stepId:'reconcile',by:'Reconciliation agent'},{kind:'AGENT',id:'postqa',stepId:'postqa',by:'Quality check agent'},{kind:'ACT',id:'post',stepId:'post',by:'AP connector'},{kind:'ACT',id:'clear',stepId:'clear',by:'Reconciliation agent',policy:true},{kind:'ACT',id:'close',stepId:'close',by:'Quality check agent'}];
@@ -156,7 +158,7 @@ function planned(c,m){const a=c.autopilot;if(a.failAt&&a.failAt===m.stepId&&!a.f
 function manualBy(c,stepId){const x=c.manualSteps?.[stepId];return x&&Date.parse(x.at)>=Date.parse(trailOf(c).filter(t=>t.stepId===stepId).at(-1)?.at||0)?x:null;}
 function simulatedTask(c,m){
  const id=AGENT_TASKS[m.id][c.stage===2&&c.recovery?.dispute?1:0];
- const summary={quality:'Programme, dates, vendor and SKU pricing agree with the email. Ready to load.',claimqa:'Claim lines match eligible sales once each. No duplicates or returns found.',review:'Vendor reply read and compared with the debit note.',reconcile:'Credit, allocations and balance tie to the debit documents.',postqa:'Posting instruction and case trail are complete.'}[m.id];
+ const summary={quality:'Commercial validation: every rule check passes (completeness, dates, SKUs and the discount on each line). Nothing stops the load to SAP.',claimqa:'Claim lines match eligible sales once each. No duplicates or returns found.',review:'Vendor reply read and compared with the debit note.',reconcile:'Credit, allocations and balance tie to the debit documents.',postqa:'Posting instruction and case trail are complete.'}[m.id];
  const t={taskId:'sim-'+c.id+'-'+c.stage+'-'+m.id+'-'+(c.agentWorkflow?.tasks?.length||0),stepId:id,agentId:AGENT_OF[m.id],kind:'PROPOSAL',stage:c.stage,status:'COMPLETED',attempt:1,startedAt:now(),finishedAt:now(),output:{summary,findings:[],nextActions:[]},execution:{mode:'SIMULATED_AGENT'}};
  (c.agentWorkflow=c.agentWorkflow||{version:'lifecycle-handoff-1',tasks:[]}).tasks.push(t);
  model.event(c,'Agent completed',AGENT_OF[m.id]+': '+summary+' (simulated in this browser)','Workflow orchestrator',{taskId:t.taskId});
@@ -186,7 +188,15 @@ function step(c,{expected,actor='Workflow orchestrator',simulateAgents=false}={}
   case 'completeness':{const checks=model.foChecks(c);model.event(c,'Completeness checked',completenessText(c),who,{checks});record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:completenessText(c)});break;}
   case 'calculate':model.event(c,'Funding calculated',calculateText(c),who);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:calculateText(c)});break;
   case 'verify':c.reviewed=true;model.event(c,'Verified under demo policy',policy,hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:policy});break;
-  case 'sap':{c.reviewed=true;model.advance(c,{actor:who});if(c.stage!==1){record(c,m,{detail:'SAP rejected the load (simulated).'});break;}record(c,m,{stage:0,by:who,detail:'Agreement '+c.frontOffice.loadReceipt.id+' loaded · '+c.approved+' units · '+model.totals(c).authorized+' '+c.currency+' authorised.'});note(c,'loaded','Programme loaded','Agreement '+c.frontOffice.loadReceipt.id+' is in SAP (simulated). Running the commercial simulation next.');break;}
+  case 'sap':{
+   const e=model.loadToSap(c,who);
+   if(e&&e.state==='FAILED'){const r=steps.fail(c,'sap','SAP rejected the agreement (simulated)');model.event(c,r.title,r.detail,m.by,{stepId:'sap'});note(c,'handover','Create SAP agreement failed','Handed to a person with the context and evidence.');break;}
+   record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:e?'Agreement '+e.receipt.id+' created · '+c.approved+' units · '+model.totals(c).authorized+' '+c.currency+' authorised.':'Return context: no promotional agreement is created in SAP.'});break;}
+  case 'readback':{
+   const rb=model.readBack(c);if(!rb.ok){const r=steps.fail(c,'readback','SAP read-back does not match: '+rb.checks.filter(x=>!x.ok).map(x=>x.label).join(', '));model.event(c,r.title,r.detail,m.by,{stepId:'readback'});break;}
+   c.reviewed=true;model.advance(c,{actor:who});
+   record(c,m,{stage:0,by:who,detail:(hand?'Done by hand: '+hand.reason+'. ':'')+(rb.id||c.program)+' read back from SAP: '+rb.checks.length+' of '+rb.checks.length+' fields match.'});
+   note(c,'loaded','Programme loaded and verified','Agreement '+c.frontOffice.loadReceipt.id+' is in SAP (simulated) and matches the approved programme. Running the commercial simulation next.');break;}
   case 'sales':{const b=model.backOffice(c),lines=b.preparedLines,units=lines.reduce((n,l)=>n+l.quantity,0),value=model.totals(c).claim;model.event(c,'Commercial simulation generated · simulated',units+' units sold on '+lines.length+' line(s) against '+c.program+' (invoice '+c.invoice+'). The programme is now eligible for a claim of '+value+' '+c.currency+'.',who,{sales:lines.map(l=>({id:l.id,sku:l.sku,quantity:l.quantity,rate:l.rate}))});record(c,m,{by:who,detail:units+' units sold on '+lines.length+' line(s), invoice '+c.invoice+'.'});note(c,'sales','Commercial simulation generated',units+' units sold against '+c.program+'. The programme is now eligible for a claim of '+value+' '+c.currency+'.');break;}
   case 'claim':{const checks=model.boChecks(c);model.event(c,'Claim built and checked',checks.length+' of '+checks.length+' claim checks pass. Claim '+model.totals(c).claim+' '+c.currency+' for '+c.sold+' sold units.',who,{checks});record(c,m,{by:who,detail:'Claim '+model.totals(c).claim+' '+c.currency+' for '+c.sold+' units; '+checks.length+' checks pass.'});break;}
   case 'approve':c.reviewed=true;model.event(c,'Debit approved under demo policy',policy,hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:policy});break;

@@ -67,45 +67,78 @@ async function demoCase(ledger,service,env){
 }
 const results={ok:{mode:'AI_PROPOSAL',provider:'gemini',model:'g',proposal:{summary:'fine',findings:['x'],nextActions:['y']}},busy:{mode:'DETERMINISTIC_FALLBACK',reason:'PROVIDER_HTTP_ERROR',diagnostic:{httpStatus:503,provider:'gemini',model:'g',attempts:3}},slow:{mode:'DETERMINISTIC_FALLBACK',reason:'PROVIDER_OR_SCHEMA_ERROR',diagnostic:{failure:'TIMEOUT',provider:'gemini',model:'g',timeoutMs:45000,finishReason:null}},badkey:{mode:'DETERMINISTIC_FALLBACK',reason:'PROVIDER_HTTP_ERROR',diagnostic:{httpStatus:400,provider:'gemini'}}};
 function orchestrator(plan){const {LifecycleOrchestrator}=require('../core/lifecycle-orchestrator');let n=0;const invoke=async()=>results[plan[Math.min(n++,plan.length-1)]];return class extends LifecycleOrchestrator{constructor(s){super(s,{invoke});}};}
-async function untilQuality(service,id,env,O){const {tick}=require('../core/lifecycle-autopilot-runner');let r;for(let i=0;i<12;i++){r=await tick(service,id,{env,Orchestrator:O});if(r.did?.kind==='AGENT_RUN'||r.next.kind==='STOP')break;}return r;}
+async function until(service,id,env,O,stepId){const {tick}=require('../core/lifecycle-autopilot-runner');let r;for(let i=0;i<20;i++){r=await tick(service,id,{env,Orchestrator:O});if((r.did?.kind==='AGENT_RUN'&&r.did.stepId===stepId)||r.next.kind==='STOP')break;}return r;}
+const lastTask=c=>c.agentWorkflow.tasks.at(-1);
 
-test('busy twice: one automatic retry, then the step is checked by rules and the case goes on',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
- const {db,ledger,service}=await setup(BASE),{tick}=require('../core/lifecycle-autopilot-runner'),O=orchestrator(['busy','busy']);
+test('step 6 Commercial validation never stops the case: Gemini busy, it passes on the rule checks and says so',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
+ const {db,ledger,service}=await setup(BASE),{tick}=require('../core/lifecycle-autopilot-runner'),O=orchestrator(['busy']);
  try{
-  const c=await demoCase(ledger,service,BASE);let r=await untilQuality(service,c.id,BASE,O);
-  assert.equal(r.next.kind,'AGENT');assert.equal(r.next.retry,true,'the first busy answer is retried, not shown as a stop');
-  r=await tick(service,c.id,{env:BASE,Orchestrator:O});assert.equal(r.did.retry,true);
-  const t=r.case.agentWorkflow.tasks.at(-1);assert.equal(t.status,'COMPLETED');assert.equal(t.execution.mode,'RULES_FALLBACK');assert.equal(t.attempt,2);assert.match(t.output.summary,/checked by rules: \d+ of \d+ checks pass/);
+  const c=await demoCase(ledger,service,BASE);let r=await until(service,c.id,BASE,O,'quality');
+  const t=lastTask(r.case);assert.equal(t.stepId,'program-validation');assert.equal(t.status,'COMPLETED');assert.equal(t.attempt,1,'no wait for a second try');
+  assert.equal(t.execution.mode,'RULES_FALLBACK');assert.match(t.output.summary,/^AI explanation unavailable, passed on rule checks: \d+ of \d+ pass\./);
+  assert.equal(t.input.ruleChecks.length>0,true,'the agent is given the rule results to explain');
   r=await tick(service,c.id,{env:BASE,Orchestrator:O});assert.equal(r.did.id,'quality');assert.equal(r.next.id,'verify');
  }finally{await db.close();}
 });
 
-test('slow once: the retry gets the AI answer',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
- const {db,ledger,service}=await setup(BASE),{tick}=require('../core/lifecycle-autopilot-runner'),O=orchestrator(['slow','ok']);
+test('step 6 with a bad key still passes on the rule checks, then SAP, read-back and Back Office follow',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
+ const {db,ledger,service}=await setup(BASE),{tick}=require('../core/lifecycle-autopilot-runner'),O=orchestrator(['badkey','ok']);
  try{
-  const c=await demoCase(ledger,service,BASE);let r=await untilQuality(service,c.id,BASE,O);
+  const c=await demoCase(ledger,service,BASE);let r=await until(service,c.id,BASE,O,'quality');
+  assert.equal(lastTask(r.case).execution.mode,'RULES_FALLBACK');
+  const order=[];for(let i=0;i<5;i++){r=await tick(service,c.id,{env:BASE,Orchestrator:O});order.push(r.did?.id);if(r.case.stage===1)break;}
+  assert.deepEqual(order,['quality','verify','sap','readback']);assert.equal(r.case.stage,1);
+  assert.equal(r.case.frontOffice.readBack.ok,true);assert.ok(r.case.history.some(h=>/^Read back from SAP/.test(h.title)));
+ }finally{await db.close();}
+});
+
+test('another AI step busy twice: one automatic retry, then rules, and the case goes on',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
+ const {db,ledger,service}=await setup(BASE),{tick}=require('../core/lifecycle-autopilot-runner'),O=orchestrator(['ok','busy','busy']);
+ try{
+  const c=await demoCase(ledger,service,BASE);let r=await until(service,c.id,BASE,O,'claimqa');
+  assert.equal(r.next.kind,'AGENT');assert.equal(r.next.retry,true,'the first busy answer is retried, not shown as a stop');
+  r=await tick(service,c.id,{env:BASE,Orchestrator:O});assert.equal(r.did.retry,true);
+  const t=lastTask(r.case);assert.equal(t.status,'COMPLETED');assert.equal(t.execution.mode,'RULES_FALLBACK');assert.equal(t.attempt,2);assert.match(t.output.summary,/checked by rules: \d+ of \d+ checks pass/);
+  r=await tick(service,c.id,{env:BASE,Orchestrator:O});assert.equal(r.did.id,'claimqa');assert.equal(r.next.id,'approve');
+ }finally{await db.close();}
+});
+
+test('another AI step slow once: the retry gets the AI answer',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
+ const {db,ledger,service}=await setup(BASE),{tick}=require('../core/lifecycle-autopilot-runner'),O=orchestrator(['ok','slow','ok']);
+ try{
+  const c=await demoCase(ledger,service,BASE);let r=await until(service,c.id,BASE,O,'claimqa');
   assert.equal(r.next.retry,true);r=await tick(service,c.id,{env:BASE,Orchestrator:O});
-  const t=r.case.agentWorkflow.tasks.at(-1);assert.equal(t.status,'COMPLETED');assert.equal(t.execution.mode,'AI_PROPOSAL');
+  const t=lastTask(r.case);assert.equal(t.status,'COMPLETED');assert.equal(t.execution.mode,'AI_PROPOSAL');
  }finally{await db.close();}
 });
 
-test('a bad key stops for a person; Do it by hand records the step at once and the case goes on',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
- const {db,ledger,service}=await setup(BASE),{tick,recordManual}=require('../core/lifecycle-autopilot-runner'),O=orchestrator(['badkey']);
+test('a bad key on another AI step stops for a person; Do it by hand records the step at once and the case goes on',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
+ const {db,ledger,service}=await setup(BASE),{recordManual}=require('../core/lifecycle-autopilot-runner'),O=orchestrator(['ok','badkey']);
  try{
-  let c=await demoCase(ledger,service,BASE);let r=await untilQuality(service,c.id,BASE,O);
+  let c=await demoCase(ledger,service,BASE);let r=await until(service,c.id,BASE,O,'claimqa');
   assert.equal(r.next.kind,'STOP');assert.equal(r.next.failed,true);assert.equal(r.next.retry,undefined);
-  c=await service.act({caseId:c.id,expectedVersion:r.case.version,key:'m1',action:{type:'MANUAL_STEP',reason:'Checked against the source email and completed by hand.'}},'Aisha Shah');
+  c=await service.act({caseId:c.id,expectedVersion:r.case.version,key:'m1',action:{type:'MANUAL_STEP',reason:'Checked the claim lines against the sales by hand.'}},'Aisha Shah');
   c=await recordManual(service,c.id,{env:BASE});
-  assert.ok(c.autopilot.trail.some(t=>t.move==='quality'),'step 6 shows done straight after the person finishes it');
-  assert.equal(require('../core/lifecycle-autopilot').nextMove(c).id,'verify');
+  assert.ok(c.autopilot.trail.some(t=>t.move==='claimqa'),'the step shows done straight after the person finishes it');
+  assert.equal(require('../core/lifecycle-autopilot').nextMove(c).id,'approve');
  }finally{await db.close();}
 });
 
-test('after a takeover a person finishes the failed step, verifies and creates the SAP agreement',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
- const {db,ledger,service}=await setup(BASE),O=orchestrator(['badkey']);
+test('after a takeover a person finishes the failed step and submits it',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
+ const {db,ledger,service}=await setup(BASE),O=orchestrator(['ok','badkey']);
  try{
-  let c=await demoCase(ledger,service,BASE);const r=await untilQuality(service,c.id,BASE,O);c=r.case;
-  for(const type of ['TAKE_OVER','MANUAL_STEP','VALIDATE','SUBMIT'])c=await service.act({caseId:c.id,expectedVersion:c.version,key:'h-'+type,action:{type,reason:type==='TAKE_OVER'?'ai failure':'Checked against the source email and completed by hand.'}},'Aisha Shah');
-  assert.equal(c.stage,1);assert.equal(c.control,'HUMAN');
+  let c=await demoCase(ledger,service,BASE);const r=await until(service,c.id,BASE,O,'claimqa');c=r.case;assert.equal(c.stage,1);
+  for(const type of ['TAKE_OVER','MANUAL_STEP','VALIDATE','SUBMIT'])c=await service.act({caseId:c.id,expectedVersion:c.version,key:'h-'+type,action:{type,reason:type==='TAKE_OVER'?'ai failure':'Checked the claim lines against the sales by hand.'}},'Aisha Shah');
+  assert.equal(c.stage,2);assert.equal(c.control,'HUMAN');
+ }finally{await db.close();}
+});
+
+test('a person who takes over at Front Office verifies and creates the SAP agreement; the read-back is recorded',{skip:!process.env.VD_PGLITE_MODULE},async()=>{
+ const {db,ledger,service}=await setup(BASE),O=orchestrator(['ok']);
+ try{
+  let c=await demoCase(ledger,service,BASE);c=(await until(service,c.id,BASE,O,'quality')).case;
+  for(const type of ['TAKE_OVER','VALIDATE','SUBMIT'])c=await service.act({caseId:c.id,expectedVersion:c.version,key:'fo-'+type,action:{type,reason:'ai failure'}},'Aisha Shah');
+  assert.equal(c.stage,1);assert.equal(c.frontOffice.readBack.ok,true);
+  const titles=c.history.map(h=>h.title);assert.ok(titles.indexOf('Read back from SAP · simulated')<titles.indexOf('Execution acknowledgement'));
  }finally{await db.close();}
 });

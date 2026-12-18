@@ -16,7 +16,7 @@ for(const scenario of m.VENDOR_REPLIES.filter(s=>!['WRONG_REFERENCE','REJECTED']
  test('autopilot closes a '+scenario+' case with no person, through the shared action path',()=>{
   const c=fresh();applyAction(c,{type:'AUTOPILOT_START'},{actor:'QA',autopilot:true});applyAction(c,{type:'AUTOPILOT_SET',vendorScenario:scenario},{actor:'QA',autopilot:true});
   assert.equal(run(c,{through:true}).kind,'DONE');assert.equal(c.stage,4);assert.equal(m.totals(c).residual,0);
-  const by=new Set(c.autopilot.trail.map(t=>t.by));for(const who of ['Program validation agent','SAP connector','Claim agent','Email agent','Collection agent','AP connector','Quality check agent'])assert.ok(by.has(who),who+' is on the trail');
+  const by=new Set(c.autopilot.trail.map(t=>t.by));for(const who of ['Program validation agent','Commercial validation agent','Verification agent','SAP connector','Claim agent','Email agent','Collection agent','AP connector','Quality check agent'])assert.ok(by.has(who),who+' is on the trail');
   assert.ok(c.history.some(h=>/^Commercial simulation generated/.test(h.title)));
   const kinds=c.autopilot.notices.map(n=>n.kind);for(const k of ['loaded','sales','debit','vendor','ap','closed'])assert.ok(kinds.includes(k),k+' notice');
  });
@@ -64,7 +64,7 @@ test('the autopilot is refused when it is switched off, and a stale step is refu
 });
 test('the step view credits who did each step and what it produced',()=>{
  const c=fresh();ap.start(c,{});run(c);const v=ap.view(c,0);
- assert.ok(v.every(s=>s.status==='done'));assert.equal(v.find(s=>s.id==='sap').by,'SAP connector');assert.match(v.find(s=>s.id==='sap').note,/loaded/);
+ assert.ok(v.every(s=>s.status==='done'));assert.equal(v.find(s=>s.id==='sap').by,'SAP connector');assert.match(v.find(s=>s.id==='sap').note,/created/);assert.equal(v.find(s=>s.id==='readback').by,'Verification agent');assert.match(v.find(s=>s.id==='readback').note,/match|verified|Read back/i);
 });
 // Step by step from an email: nothing but the opened case is recorded up front, so a person can walk every step.
 test('step by step on an emailed case shows each Front Office step on its own press, reading and checks included',()=>{

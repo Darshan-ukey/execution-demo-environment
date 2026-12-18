@@ -383,7 +383,7 @@ function emailModal(start){
 /** Connected mode: a typed email goes to the server's own intake, the same one Gmail mail uses, and is labelled as from the demo inbox. */
 const DEMO_FROM='pm-gtm.demo@wns.com';
 const demoInbox=c=>[c?.sourceEmail?.messageId,...(c?.sourceEmail?.messages||[]).map(m=>m.messageId),...(c?.messages||[]).map(m=>m.messageId)].some(id=>/^DEMO-INBOX-/.test(id||''));
-const DEMO_FAILS=[['','No planned failure'],['quality','Programme check fails once'],['sap','SAP load fails once'],['claim','Claim build fails once'],['reconcile','Reconciliation fails once'],['post','AP posting fails once']];
+const DEMO_FAILS=[['','No planned failure'],['sap','SAP load fails once'],['claim','Claim build fails once'],['reconcile','Reconciliation fails once'],['post','AP posting fails once']];
 function demoSamples(){
  const named=id=>SCENARIOS.find(s=>s.id===id)?.name||id,M=root.LifecycleMail;
  const fromMaster=makeCases().map(c=>({id:'A:'+c.id,group:'Programme already in the master: checked against the agreement',label:c.scenario+' · '+named(c.scenario)+' · '+c.vendor+' · '+c.program,subject:'Load '+c.program,body:model.programEmail(c)}));
