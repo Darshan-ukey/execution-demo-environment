@@ -89,3 +89,8 @@ body.in-case header,body.in-case footer{display:none}body.in-case main{padding:1
 .decision-bar.ahead .ahead-note{display:block;color:var(--muted,#5b6b65);margin-top:2px}
 .modal-error{color:#b42318;font-size:13px;margin:6px 0 0;min-height:0}
 .modal-error:empty{display:none}
+
+.spin{display:inline-block;width:12px;height:12px;border:2px solid #b9d3dc;border-top-color:var(--green);border-radius:50%;animation:vdspin .8s linear infinite;vertical-align:-2px}@keyframes vdspin{to{transform:rotate(360deg)}}.step-running{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.step-running small{flex-basis:100%;color:var(--muted)}.step-running .elapsed{font-variant-numeric:tabular-nums;color:var(--muted)}.ap-steps li.running{border-color:var(--green);background:#eef7f4}.ap-steps li.running small{color:var(--green)}
+/* Pause between two workbenches */
+.decision-bar.handover{border-left:4px solid var(--blue,#2f6fde)}
+.decision-bar.handover .handover-text{margin:.4rem 0 0;max-width:60rem;line-height:1.45}

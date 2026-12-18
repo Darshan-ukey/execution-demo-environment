@@ -7,7 +7,7 @@ const ui=require('../demo/lifecycle/autopilot-ui'),screens=require('../demo/life
 const fresh=()=>JSON.parse(JSON.stringify(m.makeCases().find(c=>c.scenario==='LC-S01'&&c.stage===0)));
 const esc=s=>String(s??'').replace(/[&<>"']/g,'');
 const h={esc,steps,model:m,lastStep:()=>null,money:(c,v)=>String(v)+' '+c.currency,totals:m.totals,STAGES:m.STAGES};
-const advanceTo=(c,stop)=>{for(let n=0;n<80;n++){const mv=ap.nextMove(c);if(stop(c,mv)||!['ACT','AGENT','FAIL'].includes(mv.kind))return mv;ap.step(c,{expected:mv.id,simulateAgents:true});}throw Error('did not settle');};
+const advanceTo=(c,stop)=>{for(let n=0;n<80;n++){const mv=ap.nextMove(c);if(mv.kind==='HANDOVER'&&!stop(c,mv)){ap.handover(c,'QA');continue;}if(stop(c,mv)||!['ACT','AGENT','FAIL'].includes(mv.kind))return mv;ap.step(c,{expected:mv.id,simulateAgents:true});}throw Error('did not settle');};
 
 test('Front Office shows no vendor reply choice; it appears once Back Office starts and locks once the vendor has replied',()=>{
  const c=fresh();ap.start(c,{});
@@ -26,6 +26,8 @@ test('Front Office shows no vendor reply choice; it appears once Back Office sta
 test('the commercial activity is shown between the programme load and the claim, and waits for its step',()=>{
  const c=fresh();ap.start(c,{});
  advanceTo(c,x=>x.stage>=1);
+ const pause=ap.nextMove(c);assert.equal(pause.kind,'HANDOVER','Front Office ends with a pause before Back Office');assert.equal(pause.button,'Start Back Office');assert.match(pause.reason,/Commercial activity: resellers now sell under this programme/);
+ ap.handover(c,'QA');
  const sales=ap.nextMove(c);assert.equal(sales.id,'sales','the first Back Office step is the commercial activity');
  assert.equal(steps.find('sales').name,'Commercial activity: pull eligible sales');
  let html=screens.stagePanel(c,1,'',h);

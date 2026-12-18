@@ -8,6 +8,8 @@ async function drain(service,caseId,{runner=new LifecycleOrchestrator(service),m
  if(!c)throw Error('LIFECYCLE_CASE_NOT_FOUND');
  for(let i=0;i<maxSteps&&clock()<deadline;i++){
   if(c.stage===4||c.paused||c.control==='HUMAN')return c;
+  // A case on the autopilot runs one step at a time at the pace on screen; background runs would jump ahead of it.
+  if(c.autopilot?.on)return c;
   const tasks=c.agentWorkflow?.tasks||[];
   const last=tasks.at(-1);
   const interrupted=last?.status==='RUNNING'&&Number.isFinite(Date.parse(last.startedAt))&&clock()-Date.parse(last.startedAt)>=120000;
@@ -28,7 +30,7 @@ async function drain(service,caseId,{runner=new LifecycleOrchestrator(service),m
 // Round-robin cursor is supplied by the durable scheduler; no automatic provider retries.
 async function sweep(service,{after='',limit=10,deadline=Date.now()+20000,clock=Date.now,run=drain}={}){
  const {cases}=await service.list();
- const ordered=cases.filter(c=>c.stage<4&&!c.paused&&c.control!=='HUMAN').sort((a,b)=>a.id.localeCompare(b.id));
+ const ordered=cases.filter(c=>c.stage<4&&!c.paused&&c.control!=='HUMAN'&&!c.autopilot?.on).sort((a,b)=>a.id.localeCompare(b.id));
  const rotated=[...ordered.filter(c=>c.id>after),...ordered.filter(c=>c.id<=after)];
  let cursor=after,processed=0;const failures=[];
  for(const c of rotated.slice(0,limit)){

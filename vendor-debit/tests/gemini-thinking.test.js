@@ -19,13 +19,14 @@ test('each Gemini model gets the lowest thinking setting it accepts',()=>{
  assert.equal(geminiThinking('gemini-2.0-flash'),null);
 });
 
-test('an agent call on Gemini 3.8 Flash asks for low thinking, room for the answer and a longer wait',async()=>{
+test('an agent call on Gemini 3.8 Flash asks for low thinking, enough room for a short answer and a capped wait',async()=>{
  const sent=[];const out=await api.invokeSingle('policy_analysis',JSON.stringify({programme:'PRG-AST-1'}),{env,fetchImpl:async(url,o)=>{sent.push(JSON.parse(o.body));return answer(good);}});
  assert.equal(out.mode,'AI_PROPOSAL',JSON.stringify(out));
  assert.equal(sent.length,1);
  assert.deepEqual(sent[0].generationConfig.thinkingConfig,{thinkingLevel:'low'});
- assert.ok(sent[0].generationConfig.maxOutputTokens>=4096);
- assert.ok(GEMINI_TIMEOUT_MS>12000&&GEMINI_TIMEOUT_MS<60000,'longer than before, inside the 60 second function limit');
+ assert.ok(sent[0].generationConfig.maxOutputTokens>=1024&&sent[0].generationConfig.maxOutputTokens<=2048,'a step answer is short, so a smaller cap keeps the call fast');
+ assert.ok(GEMINI_TIMEOUT_MS>12000&&GEMINI_TIMEOUT_MS<60000,'inside the 60 second function limit');
+ assert.equal(require('../core/ai-provider-setting').GEMINI_AGENT_TIMEOUT_MS,20000,'an agent step waits at most 20 s per call');
 });
 
 test('if Gemini rejects the thinking setting, the same request goes once more without it',async()=>{

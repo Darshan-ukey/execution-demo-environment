@@ -36,7 +36,7 @@ test('a bad key (400) is not retried and is not treated as busy',async()=>{
 test('the failure says which it was: no answer in time, cut off, or not readable',async()=>{
  const abort=async(url,opts)=>new Promise((_,no)=>{const e=new Error('aborted');e.name='AbortError';no(e);});
  const a=(await quiet(()=>api.invoke('policy_analysis','x',{env,fetchImpl:abort}))).r;
- assert.equal(a.diagnostic.failure,'TIMEOUT');assert.match(steps.whyText({error:'AGENT_PROVIDER_OR_SCHEMA_ERROR',diagnostic:a.diagnostic}),/did not answer within 45 seconds/);
+ assert.equal(a.diagnostic.failure,'TIMEOUT');assert.match(steps.whyText({error:'AGENT_PROVIDER_OR_SCHEMA_ERROR',diagnostic:a.diagnostic}),/did not answer within 20 seconds/);
  const cut=async()=>answer({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'{"summary":"half'}]}}]});
  const b=(await quiet(()=>api.invoke('policy_analysis','x',{env,fetchImpl:cut}))).r;
  assert.equal(b.diagnostic.failure,'MAX_TOKENS');assert.match(steps.whyText({error:'AGENT_PROVIDER_OR_SCHEMA_ERROR',diagnostic:b.diagnostic}),/ran out of room/);
@@ -67,7 +67,7 @@ async function demoCase(ledger,service,env){
 }
 const results={ok:{mode:'AI_PROPOSAL',provider:'gemini',model:'g',proposal:{summary:'fine',findings:['x'],nextActions:['y']}},busy:{mode:'DETERMINISTIC_FALLBACK',reason:'PROVIDER_HTTP_ERROR',diagnostic:{httpStatus:503,provider:'gemini',model:'g',attempts:3}},slow:{mode:'DETERMINISTIC_FALLBACK',reason:'PROVIDER_OR_SCHEMA_ERROR',diagnostic:{failure:'TIMEOUT',provider:'gemini',model:'g',timeoutMs:45000,finishReason:null}},badkey:{mode:'DETERMINISTIC_FALLBACK',reason:'PROVIDER_HTTP_ERROR',diagnostic:{httpStatus:400,provider:'gemini'}}};
 function orchestrator(plan){const {LifecycleOrchestrator}=require('../core/lifecycle-orchestrator');let n=0;const invoke=async()=>results[plan[Math.min(n++,plan.length-1)]];return class extends LifecycleOrchestrator{constructor(s){super(s,{invoke});}};}
-async function until(service,id,env,O,stepId){const {tick}=require('../core/lifecycle-autopilot-runner');let r;for(let i=0;i<20;i++){r=await tick(service,id,{env,Orchestrator:O});if((r.did?.kind==='AGENT_RUN'&&r.did.stepId===stepId)||r.next.kind==='STOP')break;}return r;}
+async function until(service,id,env,O,stepId){const {tick}=require('../core/lifecycle-autopilot-runner');let r;for(let i=0;i<30;i++){r=await tick(service,id,{env,Orchestrator:O});if(r.next.kind==='HANDOVER'){await service.act({caseId:id,expectedVersion:r.case.version,key:'start-'+r.next.id,action:{type:'AUTOPILOT_HANDOVER'}},'QA');continue;}if((r.did?.kind==='AGENT_RUN'&&r.did.stepId===stepId)||r.next.kind==='STOP')break;}return r;}
 const lastTask=c=>c.agentWorkflow.tasks.at(-1);
 
 test('step 6 Commercial validation never stops the case: Gemini busy, it passes on the rule checks and says so',{skip:!process.env.VD_PGLITE_MODULE},async()=>{

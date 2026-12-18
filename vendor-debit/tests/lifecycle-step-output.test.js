@@ -30,7 +30,7 @@ test('each step tile is a button that opens its output, on every workbench of a 
  let c=h.ctx.LifecycleDemo.getCases().find(x=>x.id==='VD-011');const first=c.autopilot.trail.at(-1).stepId;
  assert.match(panelOf(h.app()),new RegExp('data-step-output="'+first+'"'));assert.match(h.app(),/Following the latest step/);
  c=await walk(h,'VD-011');assert.equal(c.stage,4);
- const expect={0:{calculate:/Discount maths per line/,quality:/Commercial validation|policy_analysis|result/,sap:/SAP agreement/,readback:/Read back from SAP/},1:{sales:/Sales pulled from SAP/,claim:/Claim lines/,issue:/Debit notes/},2:{send:/Email to the vendor/,response:/Vendor credit notes|Vendor dispute/,match:/Credit matched to debit|Vendor credit notes/,route:/AP instruction/},3:{reconcile:/· result/,post:/AP posting/,close:/Case closed/}};
+ const expect={0:{calculate:/Discount maths per line/,quality:/Commercial validation|policy_analysis|result/,sap:/SAP agreement/,readback:/Read back from SAP/},1:{sales:/Sales pulled from SAP/,claim:/Claim by SKU/,issue:/Debit notes/},2:{send:/Email to the vendor/,response:/Vendor credit notes|Vendor dispute/,match:/Credit matched to debit|Vendor credit notes/,route:/AP instruction/},3:{reconcile:/· result/,post:/AP posting/,close:/Case closed/}};
  for(const [stage,steps] of Object.entries(expect)){
   h.click({stage:String(stage)});
   for(const [id,re] of Object.entries(steps)){h.click({stepout:id});const p=panelOf(h.app());assert.match(p,new RegExp('data-step-output="'+id+'"'),'stage '+stage+' '+id);assert.match(p,re,'stage '+stage+' '+id);assert.doesNotMatch(p,/has not run yet/,'stage '+stage+' '+id);assert.match(h.app(),new RegExp('class="[^"]*picked[^"]*"[^>]*>\\s*<button class="step-tile" data-stepout="'+id+'"'),'the picked tile is marked');}
@@ -96,4 +96,12 @@ test('a received email that names a sample programme is labelled from how the em
  assert.equal(P.nextMove(c).id,'classify');
  const sample=h.ctx.LifecycleModel.makeCases().find(x=>x.id==='VD-011');
  assert.match(S.stepStrip(sample,0,{model:h.ctx.LifecycleModel,blockers:h.ctx.LifecycleModel.blockers,status:h.ctx.LifecycleModel.status,steps:h.ctx.LifecycleSteps,esc:x=>String(x),money:(a,v)=>String(v),totals:h.ctx.LifecycleModel.totals,STAGES:h.ctx.LifecycleModel.STAGES,picked:''},true),/Sample case: system, rule and AI steps are simulated/);
+});
+test('the commercial activity step and the claim step each show only their own output',()=>{
+ const m=require('../core/lifecycle-model'),out=require('../demo/lifecycle/step-output.js');
+ const c=JSON.parse(JSON.stringify(m.makeCases().find(x=>x.scenario==='LC-S01'&&x.stage===0)));c.stage=1;c.backOffice=m.backOffice(c);
+ const h={model:m,money:(_,v)=>'$'+v,totals:m.totals,steps:require('../core/lifecycle-steps'),esc:x=>String(x)};
+ const text=id=>JSON.stringify(out.facts?out.facts(c,id,h):out.sections(c,id,h));
+ assert.match(text('sales'),/Sales pulled from SAP \(simulated\)/);assert.doesNotMatch(text('sales'),/Admission checks/);
+ assert.match(text('claim'),/Admission checks/);assert.doesNotMatch(text('claim'),/Invoice/,'the claim does not list the sales invoices again');
 });

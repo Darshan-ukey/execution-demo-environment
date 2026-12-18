@@ -6,7 +6,7 @@ const fresh=(scenario='LC-S01')=>JSON.parse(JSON.stringify(m.makeCases().find(c=
 const RUN=['ACT','AGENT','FAIL'];
 const mail=require('../core/lifecycle-mail');
 const emailed=()=>mail.receive([],{...mail.sample('clean'),at:'2026-12-12T09:00:00.000Z',messageId:'clean'}).case;
-function run(c,{through=false}={}){let mv,n=0;while(n++<80){mv=ap.nextMove(c);if(!RUN.includes(mv.kind))return mv;if(through)applyAction(c,{type:'AUTOPILOT',step:mv.id,simulate:true},{actor:'Workflow orchestrator',autopilot:true});else ap.step(c,{expected:mv.id,simulateAgents:true});}throw Error('autopilot did not settle');}
+function run(c,{through=false}={}){let mv,n=0;while(n++<80){mv=ap.nextMove(c);if(mv.kind==='HANDOVER'){if(through)applyAction(c,{type:'AUTOPILOT_HANDOVER'},{actor:'QA',autopilot:true});else ap.handover(c,'QA');continue;}if(!RUN.includes(mv.kind))return mv;if(through)applyAction(c,{type:'AUTOPILOT',step:mv.id,simulate:true},{actor:'Workflow orchestrator',autopilot:true});else ap.step(c,{expected:mv.id,simulateAgents:true});}throw Error('autopilot did not settle');}
 test('subject tags choose the vendor reply and a planned failure',()=>{
  assert.deepEqual(ap.tags('Load PRG-AST-1 [dispute] [fail:sap]'),{vendorScenario:'DISPUTE',failAt:'sap'});
  assert.deepEqual(ap.tags('[no-reply]'),{vendorScenario:'NO_RESPONSE'});
@@ -17,7 +17,7 @@ for(const scenario of m.VENDOR_REPLIES.filter(s=>!['WRONG_REFERENCE','REJECTED']
   const c=fresh();applyAction(c,{type:'AUTOPILOT_START'},{actor:'QA',autopilot:true});applyAction(c,{type:'AUTOPILOT_SET',vendorScenario:scenario},{actor:'QA',autopilot:true});
   assert.equal(run(c,{through:true}).kind,'DONE');assert.equal(c.stage,4);assert.equal(m.totals(c).residual,0);
   const by=new Set(c.autopilot.trail.map(t=>t.by));for(const who of ['Program validation agent','Commercial validation agent','Verification agent','SAP connector','Claim agent','Email agent','Collection agent','AP connector','Quality check agent'])assert.ok(by.has(who),who+' is on the trail');
-  assert.ok(c.history.some(h=>/^Commercial simulation generated/.test(h.title)));
+  assert.ok(c.history.some(h=>/^Eligible sales pulled from SAP/.test(h.title)));
   const kinds=c.autopilot.notices.map(n=>n.kind);for(const k of ['loaded','sales','debit','vendor','ap','closed'])assert.ok(kinds.includes(k),k+' notice');
  });
 }
@@ -28,7 +28,7 @@ test('every seeded case runs to close unless a person already holds it or the re
 });
 test('commercial simulation notice follows the programme load',()=>{
  const c=fresh();ap.start(c,{});run(c);const n=c.autopilot.notices,i=n.findIndex(x=>x.kind==='loaded');
- assert.equal(n[i+1].kind,'sales');assert.match(n[i+1].text,/eligible for a claim of 750 /);
+ assert.equal(n[i+1].kind,'sales');assert.match(n[i+1].text,/75 units sold .*builds the claim from these sales/);
 });
 test('a planned failure stops on the same step with context, then a retry or a person carries on',()=>{
  for(const id of ap.FAILABLE){
@@ -82,4 +82,63 @@ test('autopilot on an emailed case still records reading at start, then runs che
  assert.deepEqual(c.autopilot.trail.map(t=>t.move),['receive','classify','extract']);
  assert.equal(ap.nextMove(c).id,'completeness');run(c);assert.equal(c.stage,4);
  const moves=c.autopilot.trail.filter(t=>t.stage===0).map(t=>t.move);assert.deepEqual(moves.slice(0,6),['receive','classify','extract','completeness','calculate','quality']);
+});
+test('the autopilot pauses at each workbench handover with one plain line and a button, in step by step too',()=>{
+ for(const stepMode of [false,true]){
+  const c=fresh();ap.start(c,{stepMode});const seen=[];let n=0;
+  while(n++<120){const mv=ap.nextMove(c);if(mv.kind==='HANDOVER'){seen.push([mv.from,mv.to,mv.button]);assert.ok(mv.reason.length>40);assert.equal(c.autopilot.trail.some(t=>t.move===mv.before),false,'nothing of the next workbench has run');ap.handover(c,'QA');continue;}if(!RUN.includes(mv.kind))break;ap.step(c,{expected:mv.id,simulateAgents:true});}
+  assert.equal(c.stage,4);
+  assert.deepEqual(seen.map(x=>x[2]),['Start Back Office','Start Collection','Start AP Posting','Close the case']);
+  assert.ok(c.history.some(h=>h.title==='Back Office started'));
+ }
+});
+test('a pause is pressed once; a second press says the workbench has already started',()=>{
+ const c=fresh();ap.start(c,{});let mv;while((mv=ap.nextMove(c)).kind!=='HANDOVER')ap.step(c,{expected:mv.id,simulateAgents:true});
+ ap.handover(c,'QA');assert.equal(ap.nextMove(c).id,'sales');assert.throws(()=>ap.handover(c,'QA'),/AUTOPILOT_NO_HANDOVER/);
+});
+test('Do it by hand works on the current step without a failure first, and the case goes on',()=>{
+ const c=fresh();ap.start(c,{stepMode:true});let mv;while((mv=ap.nextMove(c)).id!=='sap'){if(mv.kind==='HANDOVER'){ap.handover(c,'QA');continue;}ap.step(c,{expected:mv.id,simulateAgents:true});}
+ applyAction(c,{type:'HAND_STEP',stepId:'sap',reason:'Created the agreement in SAP myself'},{actor:'Asha'});
+ assert.equal(ap.nextMove(c).id,'sap');ap.step(c,{expected:'sap',simulateAgents:true});
+ const t=c.autopilot.trail.at(-1);assert.equal(t.stepId,'sap');assert.equal(t.by,'Asha');assert.match(t.detail,/Done by hand/);
+ assert.throws(()=>applyAction(c,{type:'HAND_STEP',stepId:'verify',reason:'not an agent step'},{actor:'Asha'}),/STEP_NOT_CURRENT/);
+});
+test('a person who holds the case can do the next step by hand, and Send debit note shows an editable email that stays simulated',()=>{
+ const c=fresh();ap.start(c,{stepMode:true});let mv;
+ while((mv=ap.nextMove(c)).id!=='issue'){if(mv.kind==='HANDOVER'){ap.handover(c,'QA');continue;}ap.step(c,{expected:mv.id,simulateAgents:true});}
+ m.takeOver(c,'Asha','Finishing the debit note myself');
+ const held=ap.nextMove(c);assert.equal(held.paused,true);assert.deepEqual(held.actions.map(a=>a[0]),['stepbyhand','returnai']);
+ const draft=m.debitNoteEmail(c);assert.match(draft.to,/example\.test$/,'the demo vendor address');
+ ap.byHand(c,{stepId:'issue',actor:'Asha',reason:'Checked the note and sent it',email:{subject:'Debit note for PRG',body:'Edited body'}});
+ assert.equal(c.stage,2);assert.equal(c.control,'HUMAN','the person keeps control');
+ assert.equal(c.debitNoteEmail.subject,'Debit note for PRG');assert.equal(c.debitNoteEmail.body,'Edited body');assert.equal(c.debitNoteEmail.to,draft.to);assert.equal(c.debitNoteEmail.status,'SENT_SIMULATED');
+ assert.equal(c.autopilot.trail.find(t=>t.stepId==='issue').by,'Asha');
+ assert.throws(()=>ap.byHand(c,{stepId:'issue',actor:'Asha',reason:'again please'}),/STEP_NOT_CURRENT/);
+ assert.throws(()=>ap.byHand(c,{stepId:'response',actor:'Asha',reason:'short'}),/at least 8/);
+});
+test('Do it by hand goes through the shared action path, also for a step a person owns',()=>{
+ const c=fresh();applyAction(c,{type:'AUTOPILOT_START',stepMode:true},{actor:'QA',autopilot:true});let mv;
+ while((mv=ap.nextMove(c)).id!=='verify'){if(mv.kind==='HANDOVER'){ap.handover(c,'QA');continue;}ap.step(c,{expected:mv.id,simulateAgents:true});}
+ applyAction(c,{type:'AUTOPILOT_BY_HAND',stepId:'verify',reason:'Compared the email with the record'},{actor:'Asha',autopilot:true});
+ assert.equal(c.autopilot.trail.at(-1).stepId,'verify');assert.equal(c.autopilot.trail.at(-1).by,'Asha');assert.equal(ap.nextMove(c).id,'sap');
+});
+test('two demo emails for the same programme are separate requests, so the second claim is not a duplicate of the first',()=>{
+ const one=emailed(),two=mail.receive([],{...mail.sample('clean'),at:'2026-12-12T10:00:00.000Z',messageId:'clean-2'}).case;
+ ap.start(one,{});run(one);assert.ok(one.stage>=2&&one.outputIssued);
+ ap.start(two,{});let mv;while((mv=ap.nextMove(two)).id!=='issue'){if(mv.kind==='HANDOVER'){ap.handover(two,'QA');continue;}ap.step(two,{expected:mv.id,simulateAgents:true});}
+ assert.equal(two.stage,1);assert.doesNotThrow(()=>m.checkClaimRegistry(two,[one,two]));
+ const same=JSON.parse(JSON.stringify(two));same.id='OTHER';same.sourceEmail={...one.sourceEmail};
+ assert.throws(()=>m.checkClaimRegistry(same,[one,same]),/DUPLICATE|ENTITLEMENT/,'the same email twice is still a duplicate');
+});
+test('the What just happened panel shows only the latest step of the case',()=>{
+ const U=require('../demo/lifecycle/autopilot-ui.js'),c=fresh();ap.start(c,{stepMode:true});
+ ap.step(c,{expected:ap.nextMove(c).id,simulateAgents:true});const t=c.autopilot.trail.at(-1);
+ const r={ok:true,stepId:t.stepId,stage:t.stage};assert.equal(U.current(c,ap.nextMove(c),r),true);
+ ap.step(c,{expected:ap.nextMove(c).id,simulateAgents:true});assert.equal(U.current(c,ap.nextMove(c),r),false,'an older result is not shown against a later step');
+ assert.equal(U.current(c,ap.nextMove(c),{ok:true,stepId:'classify',stage:1}),false,'same step id on another workbench never matches');
+});
+test('blocked and unavailable errors read as plain, actionable sentences',()=>{
+ const S=require('../core/lifecycle-steps');
+ for(const code of ['LIFECYCLE_ACTION_BLOCKED:BUSINESS_DUPLICATE_CLAIM:VD-011','AUTOPILOT_AGENT_NOT_READY','CASE_LEDGER_UNAVAILABLE','LIFECYCLE_ACTION_BLOCKED:PROGRAM_ENTITLEMENT_EXCEEDED']){
+  const t=S.reasonText(code);assert.doesNotMatch(t,/[A-Z]{3,}_[A-Z]{3,}/,code+' -> '+t);assert.ok(t.length>20);}
 });

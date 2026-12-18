@@ -12,7 +12,7 @@ const HISTORY={
  receive:/^Email received|^Reply received/,classify:/^Source authority|^Request classified/,extract:/^Fields prepared|^Email read/,completeness:/^Completeness checked/,
  calculate:/^Funding calculated/,quality:/policy_analysis|^Commercial validation/,verify:/^Verified/,sap:/^ERP adapter|^ERP load rejected|^Create SAP agreement/,
  readback:/^Read back from SAP|^Execution acknowledgement|^Program loaded|^Return source context/,
- sales:/^Commercial simulation|^Sales and claim/,claim:/^Claim built|^Sales and claim/,claimqa:/debit_preparation/,approve:/^Debit approved/,
+ sales:/^Eligible sales pulled|^Commercial simulation|^Commercial activity|^Sales and claim/,claim:/^Claim built|^Sales and claim/,claimqa:/debit_preparation/,approve:/^Debit approved/,
  issue:/^Debit documents|^Debit issued/,send:/emailed to vendor|^Follow-up/,response:/^Vendor (credit|reply|dispute)|vendor_response|^No vendor reply/,
  match:/^Recovery matched/,confirm:/^Recovery confirmed/,route:/^AP instruction|^AP action/,reconcile:/exposure_analysis|^Recovery matched/,
  postqa:/quality_control/,post:/^AP posting/,clear:/^Clearing|^Ledger cleared/,close:/^Case closed/};
@@ -72,6 +72,7 @@ function facts(c,stepId,h){
   case 'verify':S.push({rows:[['Programme',c.program],['Total funding',money(h.totals(c).authorized)],['Requested by',msg?(msg.sender||msg.from):'Scenario library'],['Approval evidence',fo.approvalEvidence?.name||arr(c.attachments)[0]?.filename||'—']]});break;
   case 'quality':{
    const all=m.foChecks?m.foChecks(c):[];
+   S.push({title:'What this step does',text:'Before anything goes to SAP, the Commercial validation agent checks the programme against the commercial rules: the references, currency and dates, the approved quantity against what is already used, any amendment, every authorised line once, and the funding against the pricing formula. The rules decide pass or fail. The AI explains any finding in plain words for the reviewer at Verify. If the AI does not answer within 20 seconds, the step passes on the rule results and says so, so it never stops a case on its own. (DTP step F17.)'});
    if(all.length)S.push({title:'Rule check results the agent explained · '+all.filter(x=>x.status==='VALID').length+' of '+all.length+' pass',...checks(all)});
    break;}
   case 'readback':{
@@ -86,15 +87,18 @@ function facts(c,stepId,h){
    if(!rec)S.push({text:'No SAP receipt on this case yet.'});
    break;}
   case 'sales':{
+   S.push({title:'What this step does',text:'After the programme is loaded, resellers sell the products under it. This step plays that commercial activity: the SAP connector pulls the sales made against the programme (simulated here) and marks which are eligible. Only units actually sold can be claimed from the vendor. The next step builds the claim from these sales.'});
    const src=arr(bo.sourceLines);
-   if(src.length)S.push({title:'Sales pulled from SAP · '+src.reduce((n,l)=>n+(l.quantity||0),0)+' units',table:{head:['Invoice','SKU','Date','Qty','Eligible'],rows:src.map(l=>[e(l.invoice),e(l.sku),e(l.date),e(l.quantity),l.eligible===false?'No':'Yes'])}});
+   if(src.length)S.push({title:'Sales pulled from SAP (simulated) · '+src.reduce((n,l)=>n+(l.quantity||0),0)+' units',table:{head:['Invoice','SKU','Reseller','Date','Qty','Eligible'],rows:src.map(l=>[e(l.invoice),e(l.sku),e(l.reseller),e(l.date),e(l.quantity),l.eligible===false?'No'+(l.reason?' · '+l.reason:''):'Yes'])}});
    S.push({rows:[['Approved in the programme',e(c.approved)+' units'],['Sold against it',e(c.sold)+' units'],['Not sold, not claimed',Math.max(0,(c.approved||0)-(c.sold||0))+' units']]});
    break;}
   case 'claim':{
-   const prep=arr(bo.preparedLines),t=h.totals(c);
-   if(prep.length)S.push({title:'Claim lines',table:{head:['Invoice line','SKU','Qty','Rate','Amount'],rows:prep.map(l=>[e(l.id),e(l.sku),e(l.quantity),money(l.rate),money((l.quantity||0)*(l.rate||0))])}});
-   S.push({rows:[['Claim amount',money(t.claim)],['Excluded lines',e(arr(bo.excluded).length)],['Claimed before',e(bo.previouslyClaimed)],['Returns',e(bo.returns)],['Claim type',bo.claimType]]});
-   if(m.boChecks){const list=m.boChecks(c);if(list.length)S.push({title:'Checks · '+list.filter(x=>x.ok).length+' of '+list.length+' pass',...checks(list)});}
+   const prep=arr(bo.preparedLines),t=h.totals(c),by={};
+   for(const l of prep){const k=l.sku+'|'+l.rate;by[k]=by[k]||{sku:l.sku,rate:l.rate,qty:0};by[k].qty+=l.quantity||0;}
+   S.push({title:'What this step does',text:'The Claim agent turns the eligible sales from step 1 into the claim and checks it can be admitted: entitlement left on the programme, units claimed before, no second claim for the same sales, the payee and the claim lines. The sales themselves are on step 1.'});
+   S.push({rows:[['Claim amount',money(t.claim)],['Built from',prep.length+' eligible sales line'+(prep.length===1?'':'s')+' (step 1)'],['Claimed before',e(bo.previouslyClaimed)],['Returns netted',e(bo.returns)],['Excluded lines',e(arr(bo.excluded).length)],['Payee',bo.payee||c.payee]]});
+   const rows=Object.values(by);if(rows.length)S.push({title:'Claim by SKU',table:{head:['SKU','Units claimed','Funding per unit','Amount'],rows:rows.map(x=>[e(x.sku),e(x.qty),money(x.rate),money(x.qty*(x.rate||0))])}});
+   if(m.boChecks){const list=m.boChecks(c);if(list.length)S.push({title:'Admission checks · '+list.filter(x=>x.ok).length+' of '+list.length+' pass',...checks(list)});}
    break;}
   case 'approve':S.push({rows:[['Claim amount',money(h.totals(c).claim)],['Vendor',c.vendor],['Payee',bo.payee||c.payee]]});break;
   case 'issue':{

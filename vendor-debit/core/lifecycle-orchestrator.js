@@ -56,9 +56,12 @@ function failureCode(e){const m=String(e?.message||'');if(/^(AGENT_|LIFECYCLE_|I
 // finished by the same rule checks the screen shows, and says so. If any rule check fails, the step stays with a person.
 // Commercial validation never stops a case on its own: if the AI cannot explain the rule results, the step passes on them
 // and says so. A failing rule check is listed and stops the case at Verify, through the rules themselves.
+// Commercial validation needs only the programme terms, the lines, the totals and the rule check results. Sending just
+// those (not the email, its quotes or earlier agents' notes) keeps the request small so Gemini answers quickly.
+function commercialInput(c,input){const f=model.fo(c),lines=(Array.isArray(f.preparedLines)&&f.preparedLines.length?f.preparedLines:[]).map(l=>({sku:l.sku??null,reseller:l.reseller??null,quantity:l.quantity??null,cost:l.base??null,fundingPerUnit:l.rate??null,rule:l.rule||l.discountLabel||null}));return {contractVersion:input.contractVersion,caseId:input.caseId,stage:0,frontOfficeContext:{requestType:f.requestType||null,pricingMode:f.pricingMode||null,amendmentIntent:f.amendmentIntent||null},terms:input.terms,lines,calculation:input.calculation,ruleChecks:input.ruleChecks||[],checks:input.checks};}
 function commercialFallback(c){
  const checks=model.foChecks(c),ok=checks.filter(x=>x.status==='VALID'),bad=checks.filter(x=>x.status!=='VALID'&&x.status!=='NA');
- return {summary:bad.length?'AI explanation unavailable. Rule checks: '+ok.length+' of '+checks.length+' pass; the failing check stops the case at Verify.':'AI explanation unavailable, passed on rule checks: '+ok.length+' of '+checks.length+' pass.',findings:(bad.length?bad:checks).slice(0,8).map(x=>String(x.reason||x.key).slice(0,300)),nextActions:bad.length?['A person reviews the failing check at Verify.']:['Continue to Verify.']};
+ return {summary:bad.length?'AI explanation unavailable. Rule checks: '+ok.length+' of '+checks.length+' pass; the failing check stops the case at Verify.':'AI explanation unavailable, passed on rule checks: '+ok.length+' of '+checks.length+' pass.',findings:(bad.length?bad:checks).slice(0,12).map(x=>(x.status==='VALID'?'Pass: ':x.status==='NA'||x.status==='NOT_APPLICABLE'?'Not needed: ':'Fail: ')+String(x.reason||x.key).slice(0,300)),nextActions:bad.length?['A person reviews the failing check at Verify.']:['Continue to Verify.']};
 }
 function rulesResult(c){
  const checks=c.stage===0?model.foChecks(c).map(x=>({ok:x.status==='VALID',reason:x.reason})):c.stage===1?model.boChecks(c):model.recoveryChecks(c,{posting:c.stage===3});
@@ -90,10 +93,10 @@ class LifecycleOrchestrator{
  const prior=tasks.filter(t=>t.stepId===step.id&&t.inputHash===inputHash);
  if(prior.length&&!retry)throw Error('LIFECYCLE_AGENT_EXPLICIT_RETRY_REQUIRED');
  if(prior.length>=3)throw Error('LIFECYCLE_AGENT_RETRY_LIMIT');
- const task={taskId:crypto.randomUUID(),stepId:step.id,agentId:step.agent,kind:step.kind,stage:c.stage,inputHash,inputVersion:c.version,ruleVersion:'DEMO-v1',contractVersion:'lifecycle-handoff-1',status:'RUNNING',attempt:prior.length+1,startedAt:new Date(this.clock()).toISOString(),input:fitHandoff(step.objective,{...input,upstream:tasks.filter(t=>t.status==='COMPLETED').slice(-5).map(t=>({taskId:t.taskId,agentId:t.agentId,output:t.output}))}),predecessorTaskId:tasks.filter(t=>t.status==='COMPLETED').at(-1)?.taskId||null};
+ const task={taskId:crypto.randomUUID(),stepId:step.id,agentId:step.agent,kind:step.kind,stage:c.stage,inputHash,inputVersion:c.version,ruleVersion:'DEMO-v1',contractVersion:'lifecycle-handoff-1',status:'RUNNING',attempt:prior.length+1,startedAt:new Date(this.clock()).toISOString(),input:step.id==='program-validation'?commercialInput(c,input):fitHandoff(step.objective,{...input,upstream:tasks.filter(t=>t.status==='COMPLETED').slice(-5).map(t=>({taskId:t.taskId,agentId:t.agentId,output:t.output}))}),predecessorTaskId:tasks.filter(t=>t.status==='COMPLETED').at(-1)?.taskId||null};
  tasks.push(task);await this.ledger._event(db,caseId,'LIFECYCLE_AGENT_STARTED',actor,caseId+':AGENT:'+task.taskId+':START',{taskId:task.taskId,agent:step.agent,inputHash});return {task,step};
  });
- if(claimed.done){const c=claimed.case;if(allowAutoAdvance&&(!autoStageZeroOnly||c.stage===0)&&c.stage<4&&c.mode==='Touchless'&&this.env.VD_LIFECYCLE_AUTO_POLICY==='DEMO-AUTO-001'&&!model.blockers(c).length&&!c.extraction?.reviewRequired)return this.service.act({caseId,expectedVersion:c.version,key:'agent-route-'+c.stage+'-'+digest(inputFor(c)).slice(0,40),action:{type:'RUN_NEXT'}},actor,{automated});return c;}
+ if(claimed.done){const c=claimed.case;if(allowAutoAdvance&&!c.autopilot?.on&&(!autoStageZeroOnly||c.stage===0)&&c.stage<4&&c.mode==='Touchless'&&this.env.VD_LIFECYCLE_AUTO_POLICY==='DEMO-AUTO-001'&&!model.blockers(c).length&&!c.extraction?.reviewRequired)return this.service.act({caseId,expectedVersion:c.version,key:'agent-route-'+c.stage+'-'+digest(inputFor(c)).slice(0,40),action:{type:'RUN_NEXT'}},actor,{automated});return c;}
  const {task,step}=claimed;let outcome,error,raw,thrown=null;
  try{
  if(step.kind==='EXTRACTION'){const current=await this.service.get(caseId);if(!current.sourceEmail?.messageId)throw Error('LIFECYCLE_SOURCE_NOT_FOUND');const extracted=await this.service.extractSource({caseId,messageId:current.sourceEmail.messageId},actor);outcome={mode:'LIVE_MODEL',execution:extracted.extraction.execution,proposal:{summary:'Typed source extraction completed; field checks retained.',findings:Object.entries(extracted.extraction.fields).map(([k,f])=>k+': '+f.status),nextActions:extracted.extraction.reviewRequired?['Request source correction or human confidence review.']:['Continue program validation.']}};}
@@ -110,4 +113,4 @@ class LifecycleOrchestrator{
  });return this.service.get(caseId);
  }
 }
-module.exports={LifecycleOrchestrator,failureCode,WORKFLOW,plan,inputFor,validateResult,fitHandoff,HANDOFF_LIMIT};
+module.exports={LifecycleOrchestrator,failureCode,WORKFLOW,plan,inputFor,validateResult,fitHandoff,commercialInput,HANDOFF_LIMIT};

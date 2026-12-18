@@ -20,9 +20,9 @@ test('an email runs to AP close on autopilot with agents simulated when AI is of
  try{
   const out=await email(ledger,service,env,'Load PRG-AST-301 [dispute]');let c=await service.get(out.caseId);
   assert.equal(c.autopilot?.on,true,'autopilot started from the email');assert.equal(c.autopilot.vendorScenario,'DISPUTE');
-  let r,n=0;do{r=await tick(service,c.id,{env});n++;}while(['ACT','AGENT','FAIL'].includes(r.next.kind)&&n<60);
+  let r,n=0;do{r=await tick(service,c.id,{env});n++;if(r.next.kind==='HANDOVER'){await service.act({caseId:c.id,expectedVersion:r.case.version,key:'start-'+n,action:{type:'AUTOPILOT_HANDOVER'}},'QA');r={...r,next:{kind:'ACT'}};}}while(['ACT','AGENT','FAIL'].includes(r.next.kind)&&n<60);
   c=await service.get(c.id);assert.equal(r.next.kind,'DONE',r.next.reason);assert.equal(c.stage,4);
-  assert.ok(c.autopilot.trail.some(t=>t.by==='Disputes agent'));assert.ok(c.history.some(h=>/^Commercial simulation generated/.test(h.title)));
+  assert.ok(c.autopilot.trail.some(t=>t.by==='Disputes agent'));assert.ok(c.history.some(h=>/^Eligible sales pulled from SAP/.test(h.title)));
   assert.ok(c.agentWorkflow.tasks.every(t=>t.execution?.mode==='SIMULATED_AGENT'));
   const ev=await db.query("SELECT count(*)::int AS n FROM vd_events WHERE case_id=$1 AND type='LIFECYCLE_AUTOPILOT'",[c.id]);assert.ok(ev.rows[0].n>10);
   // A repeat of the same beat is refused rather than done twice.
@@ -34,7 +34,7 @@ test('with AI on and no key the agent step fails, a person does it by hand, and 
  try{
   const out=await email(ledger,service,env,'Load PRG-AST-301','ap-2');let c=await service.get(out.caseId);
   // Completeness and funding are steps of their own now; the agent step comes after them.
-  let r,n=0;do{r=await tick(service,c.id,{env});n++;}while(['ACT','AGENT'].includes(r.next.kind)&&n<10);c=r.case;
+  let r,n=0;do{r=await tick(service,c.id,{env});n++;if(r.next.kind==='HANDOVER'){await service.act({caseId:c.id,expectedVersion:r.case.version,key:'start-'+n,action:{type:'AUTOPILOT_HANDOVER'}},'QA');r={...r,next:{kind:'ACT'}};}}while(['ACT','AGENT'].includes(r.next.kind)&&n<10);c=r.case;
   assert.equal(r.next.kind,'STOP');assert.equal(r.next.failed,true);assert.match(r.next.reason,/No AI key is set/);
   c=await service.act({caseId:c.id,expectedVersion:c.version,key:'manual-1',action:{type:'MANUAL_STEP',reason:'Checked programme against the email'}},'Asha');
   // The checks and the funding still go on the record, each as its own step, before the step done by hand.

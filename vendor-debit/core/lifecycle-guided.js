@@ -85,6 +85,8 @@ function build(id,{makeCases=model.makeCases}={}){
  for(let n=0;n<80;n++){
   const m=pilot.nextMove(c);
   if(m.kind==='DONE')break;
+  // The scripted run carries straight on at a workbench handover; the player shows each workbench on its own.
+  if(m.kind==='HANDOVER'){pilot.handover(c,'Workflow orchestrator');continue;}
   if(m.kind==='STOP'){
    if(!scn.decide||decided)throw Error('Guided scenario '+id+' stopped: '+m.reason);
    const prev=clone(c);

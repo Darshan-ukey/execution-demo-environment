@@ -43,10 +43,10 @@ function describe(before,after,did,steps){
  const known=new Set((before?.agentWorkflow?.tasks||[]).map(t=>t.taskId+':'+t.status)),at=new Date().toISOString();
  const task=(after?.agentWorkflow?.tasks||[]).filter(t=>!known.has(t.taskId+':'+t.status)&&t.status!=='RUNNING').at(-1);
  if(task){const x=steps.explain(task),s=steps.find(steps.TASK_STEP[task.stepId]),ok=!['FAILED','STALE'].includes(task.status);
-  return {at,ok,step:s?.name||task.stepId,by:steps.agentName(task.agentId),ran:x.ran||'',asked:x.asked,status:ok?(task.status==='COMPLETED'?'done':task.status.replace(/_/g,' ').toLowerCase()):'failed',summary:ok?task.output?.summary||'':x.why,findings:ok?(task.output?.findings||[]):[],next:ok?(task.output?.nextActions||[]):[],fix:ok?'':x.fix,byHand:ok?'':x.byHand};}
+  return {at,ok,stepId:s?.id||'',stage:s?.stage,step:s?.name||task.stepId,by:steps.agentName(task.agentId),ran:x.ran||'',asked:x.asked,status:ok?(task.status==='COMPLETED'?'done':task.status.replace(/_/g,' ').toLowerCase()):'failed',summary:ok?task.output?.summary||'':x.why,findings:ok?(task.output?.findings||[]):[],next:ok?(task.output?.nextActions||[]):[],fix:ok?'':x.fix,byHand:ok?'':x.byHand};}
  if(did&&did.kind!=='AGENT_RUN'){const t=(after?.autopilot?.trail||[]).at(-1),s=steps.find(did.stepId),by=t?.by||did.by||'';
-  return {at,ok:!(did.kind==='FAIL'),step:s?.name||did.title||did.id,by,ran:s?.kind==='RULE'?'Rules (no AI call)':s?.kind==='SYSTEM'?'Connector':s?.kind==='HUMAN'?'Demo policy':/agent/i.test(by)?'Recorded by the demo (no AI call)':'',status:did.kind==='FAIL'?'failed':'done',summary:[t?.title&&t.title!==s?.name?t.title:'',t?.detail||''].filter(Boolean).join('. ')||did.title||'',findings:[],next:[]};}
- if(did?.kind==='AGENT_RUN')return {at,ok:false,step:steps.find(did.stepId)?.name||did.id,by:did.by||'',ran:'',status:'not run',summary:did.note?steps.reasonText(did.note):'The agent did not start.',findings:[],next:[]};
+  return {at,ok:!(did.kind==='FAIL'),stepId:did.stepId||'',stage:s?.stage,step:s?.name||did.title||did.id,by,ran:s?.kind==='RULE'?'Rules (no AI call)':s?.kind==='SYSTEM'?'Connector':s?.kind==='HUMAN'?'Demo policy':/agent/i.test(by)?'Recorded by the demo (no AI call)':'',status:did.kind==='FAIL'?'failed':'done',summary:[t?.title&&t.title!==s?.name?t.title:'',t?.detail||''].filter(Boolean).join('. ')||did.title||'',findings:[],next:[]};}
+ if(did?.kind==='AGENT_RUN')return {at,ok:false,stepId:did.stepId||'',stage:steps.find(did.stepId)?.stage,step:steps.find(did.stepId)?.name||did.id,by:did.by||'',ran:'',status:'not run',summary:did.note?steps.reasonText(did.note):'The agent did not start.',findings:[],next:[]};
  return null;
 }
 function lastRun(r,h){
@@ -61,23 +61,31 @@ function lastRun(r,h){
   +(r.byHand?`<dt>To do it by hand</dt><dd>${e(r.byHand)}</dd>`:'')
   +`</dl></div>`;
 }
+// "What just happened" belongs to the case's latest step only. A result kept from an earlier press (say Front Office
+// step 2, before the case went on autopilot) is not shown against a later step of another workbench.
+function current(c,move,r){
+ if(!r.stepId)return false;
+ const last=(c.autopilot?.trail||[]).at(-1);
+ if(r.ok===false)return move.stepId===r.stepId&&c.stage===r.stage;
+ return !!last&&last.stepId===r.stepId&&last.stage===r.stage;
+}
 function panel(c,h){
  if(!AP()||c.operational)return '';
  if(!c.autopilot)return c.stage<4?`<div class="ap-bar off"><div><strong>Autopilot</strong><small>Agents run every step to AP close. A person is asked only when an agent fails or is unsure. Step by step runs one step each time you press Run next step and shows what it did.</small></div><div class="ap-controls"><button class="primary" data-act="apstart">Run on autopilot</button><button data-act="apstartstep">Run step by step</button></div></div>`:'';
  const move=AP().nextMove(c),e=h.esc,a=c.autopilot,stepper=a.on&&a.stepMode&&c.stage<4&&['ACT','AGENT','FAIL'].includes(move.kind);
- const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
+ const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='HANDOVER'?['review',move.from+' is done. Press '+move.button+' when you are ready to go on.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
   :['run',(move.retry?'The AI service was busy or slow. Retrying once: ':'Next: ')+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(a.stepMode?'. Press Run next step.':(move.kind==='AGENT'?' (agent working)':'')+'. Each result stays on screen about '+(h.pace||8)+' s.')];
  const done=(a.trail||[]).length;
  return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded.${e(vendorLine(c,h))}</small></div>${c.stage<4?controls(c,h):''}</div>`
   +(stepper?`<div class="ap-stepper"><button class="primary" data-act="apnext">Run next step</button><small>Runs ${e(h.steps.find(move.stepId)?.name||move.title||'the next step')} only, then shows what it checked and produced.</small></div>`:'')
-  +((r=>r&&(r.ok!==false||move.failed)?lastRun(r,h):'')(h.lastStep?.(c.id)))
+  +((r=>r&&current(c,move,r)&&(r.ok!==false||move.failed)?lastRun(r,h):'')(h.lastStep?.(c.id)))
   +(move.kind==='STOP'?handover(c,move,h):'');
 }
 /** The step list on autopilot: who did each step and what it produced. */
 function stepItems(c,stage,h){
  const v=AP().view(c,stage),MARK={done:'✓',current:'●',waiting:'…',failed:'✕',pending:'○'};
- const pick=h.picked||'';
- return {list:v,html:`<ol class="ap-steps">${v.map((s,i)=>`<li class="${s.status}${pick===s.id?' picked':''}"><button class="step-tile" data-stepout="${h.esc(s.id)}" title="Show what this step did"><i>${MARK[s.status]}</i><span>${i+1}. ${h.esc(s.name)}</span><b class="by">${h.esc(s.by)}</b>${s.note?`<small>${h.esc(s.note)}</small>`:''}</button></li>`).join('')}</ol>`};
+ const pick=h.picked||'',run=h.running?.(),busy=s=>run&&run.caseId===c.id&&run.stepId===s.id&&s.status!=='done';
+ return {list:v,html:`<ol class="ap-steps">${v.map((s,i)=>`<li class="${busy(s)?'running':s.status}${pick===s.id?' picked':''}"><button class="step-tile" data-stepout="${h.esc(s.id)}" title="Show what this step did"><i>${busy(s)?'<span class="spin" aria-label="Running"></span>':MARK[s.status]}</i><span>${i+1}. ${h.esc(s.name)}</span><b class="by">${h.esc(s.by)}</b>${busy(s)?`<small>Working… <span data-elapsed="${run.at}">${Math.max(0,Math.round((Date.now()-run.at)/1000))} s</span></small>`:s.note?`<small>${h.esc(s.note)}</small>`:''}</button></li>`).join('')}</ol>`};
 }
 /** Dual screen: the source on the left, our record on the right, for a person to validate. */
 function compare(c,move,h){
@@ -108,6 +116,6 @@ function notify(doc,n,c){
  box.appendChild(card);while(box.children.length>4)box.firstChild.remove();
  root.setTimeout(()=>card.remove(),12000);
 }
-const API={panel,stepItems,compare,trailTable,notify,describe,lastRun,LABEL};
+const API={current,panel,stepItems,compare,trailTable,notify,describe,lastRun,LABEL};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleAutopilotUI=API;
 })(typeof window!=='undefined'?window:globalThis);

@@ -49,4 +49,7 @@ async function postGemini(fetchImpl,url,{model,headers,request,signal}){
 const GEMINI_TIMEOUT_MS=45000;
 // The email reader keeps 35 s: one mail sync can read more than one email inside the same 60 s.
 const GEMINI_READ_TIMEOUT_MS=35000;
-module.exports={providerSetting,clean,geminiThinking,postGemini,GEMINI_TIMEOUT_MS,GEMINI_READ_TIMEOUT_MS};
+// An agent step's whole call, busy retries included, ends within 20 s, so a person stepping through a case never waits for minutes:
+// when Gemini is overloaded (HTTP 503) or slow, the step goes to its fallback instead of waiting out the full 45 s.
+const GEMINI_AGENT_TIMEOUT_MS=20000;
+module.exports={providerSetting,clean,geminiThinking,postGemini,GEMINI_TIMEOUT_MS,GEMINI_READ_TIMEOUT_MS,GEMINI_AGENT_TIMEOUT_MS};

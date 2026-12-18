@@ -134,7 +134,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
      if(!env.VD_FINANCE_REVIEWER_TOKEN||env.VD_FINANCE_REVIEWER_TOKEN===env.DEMO_OPERATOR_TOKEN||access.ROLES.some(role=>env[access.ENV_NAMES[role]]===env.VD_FINANCE_REVIEWER_TOKEN))return res.status(503).json({error:"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED"});
      if(!tokenEquals(req.headers?.["x-demo-finance-token"],env.VD_FINANCE_REVIEWER_TOKEN))return res.status(403).json({error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
     }
-    const acted=async r=>action.type==='MANUAL_STEP'||action.type==='RETURN_TO_AI'?require("../vendor-debit/core/lifecycle-autopilot-runner").recordManual(service,r.id,{env}).catch(()=>r):r;
+    const acted=async r=>['MANUAL_STEP','HAND_STEP','RETURN_TO_AI'].includes(action.type)?require("../vendor-debit/core/lifecycle-autopilot-runner").recordManual(service,r.id,{env}).catch(()=>r):r;
     return res.status(200).json(await continueEligible(await acted(await service.act({caseId:body.caseId,expectedVersion:body.expectedVersion,key:body.key,action},ownerApproves?"Demo mailbox owner (also approving as finance)":financial?(env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"):principal.actor))));
    }
    if(body.type==="AUTHORIZE_POSTING"){
@@ -209,7 +209,9 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
   }catch(e){
    const error=String(e.message||"ERROR");
    if(/^(STALE_|REVISION_CONFLICT|REPLAY_HISTORY_CONFLICT|REPLAY_SCENARIO_CONFLICT)/.test(error))return res.status(409).json({error});
-   if(/^(LIFECYCLE_|INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_|POSTING_|FINANCE_|SOURCE_|INTAKE_|CASE_EXECUTION_|EMAIL_|DEMO_INBOX_)/.test(error))return res.status(422).json({error});
+   if(/^(LIFECYCLE_|INVALID|UNKNOWN|CONFLICTING|SYNTHETIC_|AGENT_|TASK_|PROHIBITED|HUMAN_|REVIEW_|OUTPUT_|WRONG_|POSTING_|FINANCE_|SOURCE_|INTAKE_|CASE_EXECUTION_|EMAIL_|DEMO_INBOX_|AUTOPILOT_|BUSINESS_|PROGRAM_|STEP_|NO_FAILED_STEP|RETRY_LIMIT)/.test(error))return res.status(422).json({error});
+   // Log the code (never the message body) so a 503 can be traced to its cause.
+   console.warn(JSON.stringify({event:"case_ledger_error",type:String(req.body?.type||"").slice(0,40),code:(error.match(/^[A-Za-z0-9_:.-]{1,80}/)||["UNKNOWN"])[0]}));
    return res.status(503).json({error:"CASE_LEDGER_UNAVAILABLE"});
   }
  };

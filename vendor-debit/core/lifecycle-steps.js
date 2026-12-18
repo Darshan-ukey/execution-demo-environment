@@ -66,7 +66,28 @@ function fixText(code,d={}){
  return '';
 }
 function ranOn(t){const x=t?.execution||{},d=t?.diagnostic||{},p=x.provider||d.provider,m=x.model||d.model;const name=p==='gemini'?'Gemini':p==='openrouter'?'OpenRouter':p||'';return name||m?[name,m].filter(Boolean).join(' · '):'';}
-function reasonText(code){const k=String(code||'').replace(/^AGENT_/,'');return REASONS[k]?REASONS[k]+' ('+code+')':String(code||'no result');}
+// Plain words for the errors a person can meet while running a case, each with what to do next.
+const PLAIN=[
+ [/^AUTOPILOT_AGENT_NOT_READY/,'The agent for this step has not finished yet. Wait a few seconds and press Run next step again. If it stays stuck, use Do it by hand.'],
+ [/^CASE_LEDGER_UNAVAILABLE/,'The server could not finish this step. Your case is saved as it was. Press Run next step again, and if it fails twice, use Do it by hand.'],
+ [/^BUSINESS_DUPLICATE_CLAIM:?(.*)/,m=>'These sales lines were already claimed'+(m[1]?' on case '+m[1]:'')+', so the debit note was not sent. Use Do it by hand to record a decision, or close this case.'],
+ [/^PROGRAM_ENTITLEMENT_EXCEEDED/,'Earlier cases already used this programme\'s approved units, so the debit note was not sent. Use Do it by hand to record a decision, or close this case.'],
+ [/^STALE_LIFECYCLE_VERSION|^STALE_/,'The case changed while you were acting. The screen has been refreshed. Try again.'],
+ [/^AUTOPILOT_STEP_CHANGED/,'Another screen already ran this step. The screen has been refreshed.'],
+ [/^AUTOPILOT_NOTHING_TO_DO:?(.*)/,m=>m[1]&&!/^(STOP|OFF|DONE|HANDOVER)$/.test(m[1])?m[1]:'Nothing to run now. The case is waiting for a person.'],
+ [/^AUTOPILOT_NO_HANDOVER/,'This workbench has already started.'],
+ [/^STEP_NOT_CURRENT/,'That step is not the current one. Pick the step the case is on.'],
+ [/^LIFECYCLE_AUTOPILOT_DISABLED/,'The autopilot is switched off on the server (VD_LIFECYCLE_AUTO_POLICY).'],
+];
+function reasonText(code){
+ const raw=String(code||''),inner=raw.replace(/^LIFECYCLE_ACTION_BLOCKED:/,'');
+ for(const [re,text] of PLAIN){const m=inner.match(re);if(m)return typeof text==='function'?text(m):text;}
+ const k=inner.replace(/^AGENT_/,'');
+ if(REASONS[k])return REASONS[k]+' ('+code+')';
+ // A business rule wrapped by the action path is already a sentence.
+ if(inner!==raw)return inner;
+ return raw||'no result';
+}
 /** The failed agent task in plain words: why, what it was asked to check, what would fix it, how to do it by hand. */
 /** Busy, too slow or an unreadable answer: worth one automatic retry, then rules. A bad key or setting is not. */
 function transient(t){const k=String(t?.error||'').replace(/^AGENT_/,''),st=Number(t?.diagnostic?.httpStatus)||0;return k==='PROVIDER_OR_SCHEMA_ERROR'||k==='HANDOFF_SCHEMA_INVALID'||k==='INTERRUPTED_NO_RESULT'||(k==='PROVIDER_HTTP_ERROR'&&(st===429||st>=500));}

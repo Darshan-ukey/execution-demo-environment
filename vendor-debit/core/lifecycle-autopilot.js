@@ -75,7 +75,7 @@ function start(c,{actor='Workflow orchestrator',text,stepMode}={}){
  if(c.stage===4)throw Error('Closed case is read-only');
  if(c.operational)throw Error('AUTOPILOT_NOT_SUPPORTED');
  const t=tags(text??subjectOf(c)),a=c.autopilot=c.autopilot||{policy:POLICY,trail:[],failed:{},notices:[]};
- a.on=true;if(stepMode!==undefined)a.stepMode=!!stepMode;a.vendorScenario=t.vendorScenario||a.vendorScenario||'CREDIT_NOTE';if(t.failAt)a.failAt=t.failAt;a.startedAt=a.startedAt||now();
+ a.on=true;a.checkpoints=true;if(stepMode!==undefined)a.stepMode=!!stepMode;a.vendorScenario=t.vendorScenario||a.vendorScenario||'CREDIT_NOTE';if(t.failAt)a.failAt=t.failAt;a.startedAt=a.startedAt||now();
  // Work done before the autopilot started stays on the record as done.
  // Step by step records only the opened case, so each later step, reading and checks included, gets its own press.
  if(c.stage===0&&!a.trail.length&&mailed(c)){
@@ -125,6 +125,27 @@ function sequence(c){
  if(s===3)return [{kind:'AGENT',id:'reconcile',stepId:'reconcile',by:'Reconciliation agent'},{kind:'AGENT',id:'postqa',stepId:'postqa',by:'Quality check agent'},{kind:'ACT',id:'post',stepId:'post',by:'AP connector'},{kind:'ACT',id:'clear',stepId:'clear',by:'Reconciliation agent',policy:true},{kind:'ACT',id:'close',stepId:'close',by:'Quality check agent'}];
  return [];
 }
+// A pause at each workbench handover, so the audience sees one workbench finish before the next starts.
+// Keyed by the first move after the handover; a person presses the button to go on.
+const CHECKPOINTS=Object.freeze({
+ sales:{from:'Front Office',to:'Back Office',button:'Start Back Office',title:'Programme loaded in SAP',text:c=>'Programme '+c.program+' is loaded in SAP and read back. Commercial activity: resellers now sell under this programme (simulated here: '+c.sold+' eligible units on invoice '+c.invoice+'). Back Office can now build the claim.'},
+ response:{from:'Back Office',to:'Collection',button:'Start Collection',title:'Debit note sent to the vendor',text:c=>'Debit note '+((c.debitNotes||[]).map(d=>d.id).join(', ')||c.debit)+' for '+model.totals(c).claim+' '+c.currency+' is with '+c.vendor+'. Collection now waits for the vendor reply and matches its credit to the debit.'},
+ reconcile:{from:'Collection',to:'AP Posting',button:'Start AP Posting',title:'Vendor credit confirmed',text:c=>'The vendor credit of '+model.totals(c).credit+' '+c.currency+' is matched and the balance is zero. AP Posting now posts the credit against the debit and clears it.'},
+ close:{from:'AP Posting',to:'Closed',button:'Close the case',title:'Credit posted and cleared',text:()=>'AP posted and cleared the credit. Closing the case files the full trail and ends the recovery.'}
+});
+function checkpoint(c,m){
+ const k=CHECKPOINTS[m.id],a=c.autopilot;if(!k||a.handovers?.[m.id]||did(c,m.id))return null;
+ // Cases that were already running before these pauses existed pause only at a handover not yet begun.
+ if(!a.checkpoints&&trailOf(c).some(t=>t.stage===c.stage&&t.move!=='send'))return null;
+ return {kind:'HANDOVER',id:'handover-'+m.id,before:m.id,stepId:m.stepId,from:k.from,to:k.to,title:k.title,reason:k.text(c),button:k.button,actions:[['aphandover',k.button]]};
+}
+/** A person starts the next workbench after a handover pause. */
+function handover(c,actor='Workflow orchestrator'){
+ const m=nextMove(c);if(m.kind!=='HANDOVER')throw Error('AUTOPILOT_NO_HANDOVER');
+ (c.autopilot.handovers=c.autopilot.handovers||{})[m.before]=now();
+ model.event(c,m.to==='Closed'?'Case close started':m.to+' started',m.reason,actor);
+ return c;
+}
 /** The one next thing the autopilot will do, or why it is waiting for a person. Pure: changes nothing. */
 function nextMove(c){
  const a=c.autopilot;
@@ -132,7 +153,7 @@ function nextMove(c){
  if(!a?.on)return {kind:'OFF'};
  if(c.operational)return {kind:'OFF'};
  const first=sequence(c).find(m=>m.kind==='SETTLE'||!did(c,m.id))||{};
- if(c.control==='HUMAN')return halt(first.stepId,'You took over this case. The autopilot waits until you hand it back.',{paused:true,actions:[['returnai','Hand back to the autopilot']]});
+ if(c.control==='HUMAN')return halt(first.stepId,'You took over this case. Do the next step by hand here, or hand the case back to the autopilot.',{paused:true,actions:[['stepbyhand','Do it by hand'],['returnai','Hand back to the autopilot']]});
  if(c.paused)return halt(first.stepId,'The case was returned for rework. Record the correction to continue.',{actions:[['resume','Record correction']]});
  const f=steps.failureOf(c);
  // A busy or slow AI service gets one automatic retry before a person is asked (and rules finish it if that fails too).
@@ -149,6 +170,7 @@ function nextMove(c){
   if(m.policy){const b=model.blockers(c).filter(x=>!/^Validate the applicable/.test(x));if(b.length)return halt(m.stepId,b[0],{lowConfidence:true,actions:[]});}
   if(m.id==='claim'){const bad=model.boChecks(c).find(x=>!x.ok);if(bad)return halt('claim',bad.reason,{lowConfidence:true,actions:[]});}
   if(['confirm','route'].includes(m.id)){const bad=model.recoveryChecks(c).find(x=>!x.ok);if(bad)return halt(m.stepId,bad.reason,{lowConfidence:true,actions:[]});}
+  const h=checkpoint(c,m);if(h)return h;
   return planned(c,m);
  }
  return {kind:'DONE'};
@@ -163,6 +185,30 @@ function simulatedTask(c,m){
  (c.agentWorkflow=c.agentWorkflow||{version:'lifecycle-handoff-1',tasks:[]}).tasks.push(t);
  model.event(c,'Agent completed',AGENT_OF[m.id]+': '+summary+' (simulated in this browser)','Workflow orchestrator',{taskId:t.taskId});
  return t;
+}
+/** A person finishes the next step themselves, in any mode, even while they hold the case. The step is done as the
+ *  autopilot would do it, recorded as done by that person with what they said. For Send debit note the person may
+ *  edit the email's subject and body first; it still goes only to the vendor's demo address (simulated). */
+function byHand(c,{stepId,actor,reason,email}={}){
+ if(!c.autopilot)throw Error('AUTOPILOT_OFF');
+ if(!actor)throw Error('AUTOPILOT_ACTOR_REQUIRED');
+ const text=String(reason||'').trim();if(text.length<8)throw Error('Say what you did, in at least 8 characters');
+ const ctl=c.control;c.control='AI';
+ try{
+  const m=nextMove(c);
+  if(!['ACT','AGENT','FAIL'].includes(m.kind)||m.stepId!==stepId)throw Error('STEP_NOT_CURRENT');
+  const s=steps.find(stepId);
+  if(s.kind==='HUMAN')(c.manualSteps=c.manualSteps||{})[stepId]={by:actor,reason:text,at:now()};
+  else model.stepAction(c,'HAND_STEP',{stepId,actor,reason:text});
+  step(c,{expected:nextMove(c).id,actor});
+  if(stepId==='issue'&&email&&c.debitNoteEmail){
+   const subject=String(email.subject||'').trim().slice(0,200),body=String(email.body||'').trim().slice(0,5000);
+   if(subject)c.debitNoteEmail.subject=subject;if(body)c.debitNoteEmail.body=body;
+   c.debitNoteEmail.sentBy=actor;
+   model.event(c,'Debit note email sent by hand · simulated','Sent by '+actor+' to '+c.debitNoteEmail.to+' (demo vendor address, simulated).',actor);
+  }
+  return {move:m,case:c};
+ }finally{if(c.control==='AI'&&ctl!=='AI')c.control=ctl;}
 }
 /** Do the next move. expected guards against two screens racing; simulateAgents is for the browser-only demo. */
 function step(c,{expected,actor='Workflow orchestrator',simulateAgents=false}={}){
@@ -196,8 +242,8 @@ function step(c,{expected,actor='Workflow orchestrator',simulateAgents=false}={}
    const rb=model.readBack(c);if(!rb.ok){const r=steps.fail(c,'readback','SAP read-back does not match: '+rb.checks.filter(x=>!x.ok).map(x=>x.label).join(', '));model.event(c,r.title,r.detail,m.by,{stepId:'readback'});break;}
    c.reviewed=true;model.advance(c,{actor:who});
    record(c,m,{stage:0,by:who,detail:(hand?'Done by hand: '+hand.reason+'. ':'')+(rb.id||c.program)+' read back from SAP: '+rb.checks.length+' of '+rb.checks.length+' fields match.'});
-   note(c,'loaded','Programme loaded and verified','Agreement '+c.frontOffice.loadReceipt.id+' is in SAP (simulated) and matches the approved programme. Running the commercial simulation next.');break;}
-  case 'sales':{const b=model.backOffice(c),lines=b.preparedLines,units=lines.reduce((n,l)=>n+l.quantity,0),value=model.totals(c).claim;model.event(c,'Commercial simulation generated · simulated',units+' units sold on '+lines.length+' line(s) against '+c.program+' (invoice '+c.invoice+'). The programme is now eligible for a claim of '+value+' '+c.currency+'.',who,{sales:lines.map(l=>({id:l.id,sku:l.sku,quantity:l.quantity,rate:l.rate}))});record(c,m,{by:who,detail:units+' units sold on '+lines.length+' line(s), invoice '+c.invoice+'.'});note(c,'sales','Commercial simulation generated',units+' units sold against '+c.program+'. The programme is now eligible for a claim of '+value+' '+c.currency+'.');break;}
+   note(c,'loaded','Programme loaded and verified','Agreement '+c.frontOffice.loadReceipt.id+' is in SAP (simulated) and matches the approved programme. Front Office is done.');break;}
+  case 'sales':{const b=model.backOffice(c),lines=b.preparedLines,units=lines.reduce((n,l)=>n+l.quantity,0),value=model.totals(c).claim;model.event(c,'Eligible sales pulled from SAP · simulated','Resellers sold '+units+' units on '+lines.length+' line(s) under '+c.program+' (invoice '+c.invoice+'). Only these sold units can be claimed from the vendor.',who,{sales:lines.map(l=>({id:l.id,sku:l.sku,quantity:l.quantity,rate:l.rate}))});record(c,m,{by:who,detail:units+' units sold on '+lines.length+' line(s), invoice '+c.invoice+'.'});note(c,'sales','Eligible sales pulled from SAP',units+' units sold under '+c.program+' (simulated). The Claim agent builds the claim from these sales next.');break;}
   case 'claim':{const checks=model.boChecks(c);model.event(c,'Claim built and checked',checks.length+' of '+checks.length+' claim checks pass. Claim '+model.totals(c).claim+' '+c.currency+' for '+c.sold+' sold units.',who,{checks});record(c,m,{by:who,detail:'Claim '+model.totals(c).claim+' '+c.currency+' for '+c.sold+' units; '+checks.length+' checks pass.'});break;}
   case 'approve':c.reviewed=true;model.event(c,'Debit approved under demo policy',policy,hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:policy});break;
   case 'issue':{c.reviewed=true;model.advance(c,{actor:who});record(c,m,{stage:1,by:who,detail:(c.debitNotes||[]).map(d=>d.id+' '+d.amount+' '+d.currency).join(', ')+' created.'});record(c,{id:'send',stepId:'send'},{stage:2,by:'Email agent',detail:'Debit note emailed to '+(c.debitNoteEmail?.to||'the vendor')+'.'});note(c,'debit','Debit note sent to the vendor',(c.debitNotes||[]).map(d=>d.id).join(', ')+' emailed to '+(c.debitNoteEmail?.to||'the vendor')+'. Waiting for the vendor reply.');break;}
@@ -225,12 +271,12 @@ function view(c,stage){
  const at=m?.stepId?list.findIndex(s=>s.id===m.stepId):-1;
  return list.map((s,i)=>{
   const mine=t.filter(x=>x.stepId===s.id),last=mine.at(-1);
-  let status=past?'done':at<0?(mine.length?'done':'pending'):i<at?'done':i>at?(mine.length?'done':'pending'):m.kind==='STOP'?(m.failed?'failed':'waiting'):'current';
+  let status=past?'done':at<0?(mine.length?'done':'pending'):i<at?'done':i>at?(mine.length?'done':'pending'):m.kind==='STOP'||m.kind==='HANDOVER'?(m.failed?'failed':'waiting'):'current';
   const by=last?.by||steps.OWNER?.[s.id]||'';
-  const noteText=i===at&&m.kind==='STOP'?m.reason:mine.map(x=>x.title!==s.name?x.title+': '+x.detail:x.detail).filter(Boolean).join(' · ');
+  const noteText=i===at&&m.kind==='HANDOVER'?'Waiting for you to start '+m.to+'.':i===at&&m.kind==='STOP'?m.reason:mine.map(x=>x.title!==s.name?x.title+': '+x.detail:x.detail).filter(Boolean).join(' · ');
   return {id:s.id,name:s.name,kind:s.kind,by,status,note:noteText,entries:mine};
  });
 }
-const API={POLICY,SCENARIO_TAGS,FAILABLE,AGENT_TASKS,PURPOSE,tags,start,configure,stop,nextMove,step,view,agentReady,settle};
+const API={POLICY,SCENARIO_TAGS,FAILABLE,AGENT_TASKS,PURPOSE,CHECKPOINTS,tags,start,configure,stop,nextMove,step,view,agentReady,manualBy,handover,byHand,settle};
 if(node)module.exports=API;root.LifecycleAutopilot=API;
 })(typeof window!=='undefined'?window:globalThis);
