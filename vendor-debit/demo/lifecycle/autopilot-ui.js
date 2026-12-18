@@ -69,6 +69,13 @@ function current(c,move,r){
  if(r.ok===false)return move.stepId===r.stepId&&c.stage===r.stage;
  return !!last&&last.stepId===r.stepId&&last.stage===r.stage;
 }
+/** Between Front Office and Back Office: the simulated commercial activity, shown plainly before Start Back Office. */
+function commercialActivity(c,move,h){
+ if(move.before!=='sales'||c.operational)return '';const e=h.esc;let claim='';try{claim=h.money(c,h.totals(c).claim);}catch{}
+ return `<div class="ap-activity" role="status"><div class="eyebrow">Commercial activity simulated</div><strong>${e(String(c.sold))} units sold under ${e(c.program)}${claim?', '+e(claim)+' claimable':''}</strong>`
+  +`<dl><div><dt>Programme</dt><dd>${e(c.program)}</dd></div><div><dt>Units sold</dt><dd>${e(String(c.sold))} of ${e(String(c.approved))} approved</dd></div><div><dt>Invoice</dt><dd>${e(c.invoice||'—')}</dd></div>${claim?`<div><dt>Claimable</dt><dd>${e(claim)}</dd></div>`:''}</dl>`
+  +`<small>Resellers sold under the programme after it was loaded in SAP. Back Office step 1 pulls these sales to build the claim.</small></div>`;
+}
 function panel(c,h){
  if(!AP()||c.operational)return '';
  if(!c.autopilot)return c.stage<4?`<div class="ap-bar off"><div><strong>Autopilot</strong><small>Agents run every step to AP close. A person is asked only when an agent fails or is unsure. Step by step runs one step each time you press Run next step and shows what it did.</small></div><div class="ap-controls"><button class="primary" data-act="apstart">Run on autopilot</button><button data-act="apstartstep">Run step by step</button></div></div>`:'';
@@ -79,7 +86,7 @@ function panel(c,h){
  return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded.${e(vendorLine(c,h))}</small></div>${c.stage<4?controls(c,h):''}</div>`
   +(stepper?`<div class="ap-stepper"><button class="primary" data-act="apnext">Run next step</button><small>Runs ${e(h.steps.find(move.stepId)?.name||move.title||'the next step')} only, then shows what it checked and produced.</small></div>`:'')
   +((r=>r&&current(c,move,r)&&(r.ok!==false||move.failed)?lastRun(r,h):'')(h.lastStep?.(c.id)))
-  +(move.kind==='HANDOVER'?`<div class="ap-stepper ap-start"><button class="primary" data-act="aphandover">${e(move.button)}</button><small>${e(move.title+'. '+move.reason)}</small></div>`:'')
+  +(move.kind==='HANDOVER'?commercialActivity(c,move,h)+`<div class="ap-stepper ap-start"><button class="primary" data-act="aphandover">${e(move.button)}</button><small>${e(move.title+'. '+move.reason)}</small></div>`:'')
   +(move.kind==='STOP'&&move.paused&&held(c)?.kind==='HANDOVER'?`<div class="ap-stepper ap-start"><button class="primary" data-act="aphandover">${e(held(c).button)}</button><small>${e(held(c).from+' is done. Start '+held(c).to+' and do its steps by hand, or hand the case back to the autopilot.')}</small></div>`:'')
   +(move.kind==='STOP'?handover(c,move,h):'');
 }

@@ -120,3 +120,20 @@ test('step 9 ends the Front Office with a green Validated result when SAP matche
  assert.match(html,/Press Start Back Office to go on/);
  assert.equal(P.view(c,0).find(s=>s.id==='readback').status,'done');
 });
+
+test('looking back at the Front Office shows step 9 ticked, and the handover shows the simulated commercial activity',()=>{
+ const ctx=vm.createContext({console,Date,Intl});ctx.window=ctx;
+ for(const f of ['../core/lifecycle-steps.js','../core/lifecycle-model.js','../core/lifecycle-mail.js','../core/lifecycle-autopilot.js','../demo/lifecycle/autopilot-ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),ctx);
+ const M=ctx.LifecycleModel,P=ctx.LifecycleAutopilot,S=ctx.LifecycleSteps,U=ctx.LifecycleAutopilotUI;
+ const all=M.makeCases(),c=all.find(x=>x.id==='LC-S01')||all[0];P.start(c,{actor:'Aisha Shah',stepMode:true});
+ for(let i=0;i<14;i++){const m=P.nextMove(c);if(!['ACT','AGENT','FAIL'].includes(m.kind))break;P.step(c,{expected:m.id,actor:'Aisha Shah',simulateAgents:true});}
+ assert.equal(P.nextMove(c).kind,'HANDOVER');
+ const snap={...c.snapshots[0],history:c.history,readOnly:true,pastView:true};
+ assert.ok(P.view(snap,0).every(s=>s.status==='done'),'every Front Office step, step 9 included, shows done when looked at later');
+ const h={esc:x=>String(x??''),model:M,steps:S,money:(c,v)=>String(v)+' '+c.currency,totals:M.totals,lastStep:()=>null,pace:8};
+ const html=U.panel(c,h);
+ assert.match(html,/Commercial activity simulated/);
+ assert.match(html,new RegExp(c.sold+' units sold under '+c.program));
+ assert.match(html,/claimable/);
+ assert.match(html,/Start Back Office/);
+});

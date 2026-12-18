@@ -281,7 +281,7 @@ function step(c,{expected,actor='Workflow orchestrator',simulateAgents=false}={}
 }
 /** Steps of one stage for the screen, with who did each and what it produced. */
 function view(c,stage){
- const list=steps.STEPS[stage]||[],past=stage<c.stage||c.stage===4,t=trailOf(c).filter(x=>x.stage===stage),m=past?null:nextMove(c);
+ const list=steps.STEPS[stage]||[],past=stage<c.stage||c.stage===4||!!c.pastView,t=trailOf(c).filter(x=>x.stage===stage),m=past?null:nextMove(c);
  const at=m?.stepId?list.findIndex(s=>s.id===m.stepId):-1;
  return list.map((s,i)=>{
   const mine=t.filter(x=>x.stepId===s.id),last=mine.at(-1);
