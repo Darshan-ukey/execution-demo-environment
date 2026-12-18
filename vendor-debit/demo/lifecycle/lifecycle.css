@@ -94,3 +94,7 @@ body.in-case header,body.in-case footer{display:none}body.in-case main{padding:1
 /* Pause between two workbenches */
 .decision-bar.handover{border-left:4px solid var(--blue,#2f6fde)}
 .decision-bar.handover .handover-text{margin:.4rem 0 0;max-width:60rem;line-height:1.45}
+.step-values table{width:100%;border-collapse:collapse;font-size:12px}.step-values td{border-bottom:1px solid #eef3f4;padding:5px 8px 5px 0;vertical-align:top}.step-values td:first-child{color:var(--muted);width:45%}.step-values input,.step-values select{max-width:160px;padding:3px 6px;font-size:12px}.step-values textarea{width:100%;font-size:12px}.step-values>small{display:block;margin-top:6px;color:var(--muted)}
+.vmark{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#1f8a5b;color:#fff;font-size:10px;font-weight:700;margin-left:4px;cursor:help}.vmark.pending{background:transparent;color:#1f8a5b;border:1px solid #1f8a5b}.vmark.hand{background:#4b6fce}
+.vedited{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:9px;background:#fff4dc;border:1px solid #e9c46a;color:#7a5600;font-size:10px;font-weight:600;cursor:help}
+.ap-start{border-style:solid;background:#eef8f2;border-color:#1f8a5b}

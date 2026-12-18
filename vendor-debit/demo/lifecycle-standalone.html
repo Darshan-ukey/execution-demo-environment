@@ -95,6 +95,10 @@ body.in-case header,body.in-case footer{display:none}body.in-case main{padding:1
 /* Pause between two workbenches */
 .decision-bar.handover{border-left:4px solid var(--blue,#2f6fde)}
 .decision-bar.handover .handover-text{margin:.4rem 0 0;max-width:60rem;line-height:1.45}
+.step-values table{width:100%;border-collapse:collapse;font-size:12px}.step-values td{border-bottom:1px solid #eef3f4;padding:5px 8px 5px 0;vertical-align:top}.step-values td:first-child{color:var(--muted);width:45%}.step-values input,.step-values select{max-width:160px;padding:3px 6px;font-size:12px}.step-values textarea{width:100%;font-size:12px}.step-values>small{display:block;margin-top:6px;color:var(--muted)}
+.vmark{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#1f8a5b;color:#fff;font-size:10px;font-weight:700;margin-left:4px;cursor:help}.vmark.pending{background:transparent;color:#1f8a5b;border:1px solid #1f8a5b}.vmark.hand{background:#4b6fce}
+.vedited{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:9px;background:#fff4dc;border:1px solid #e9c46a;color:#7a5600;font-size:10px;font-weight:600;cursor:help}
+.ap-start{border-style:solid;background:#eef8f2;border-color:#1f8a5b}
 </style></head>
 <body><div class="shell"><aside class="sidebar"><button class="menu-toggle" data-panel="menu" title="Collapse or expand menu" aria-label="Collapse or expand menu">‹</button><div class="brand"><span class="mark">▥</span><div>execution<span>lab</span><small>VENDOR DEBIT OPERATIONS</small></div></div><div class="nav-label">YOUR WORKSPACE</div><nav id="navigation"></nav><div class="sidebar-bottom"><div class="avatar">AS</div><div><strong id="personName">Aisha Shah</strong><small id="personRole">Operations processor</small></div></div><div class="environment"><span id="environmentMode">Demo data</span><br>Simulated ERP &amp; AP<br><a href="/vendor-debit/demo/communications.html">Mailbox · pull emails</a><br><a href="/vendor-debit/demo/workbench.html">Earlier workbench</a></div></aside><div class="body"><header><div><small>Execution Lab / Vendor Debit</small><h1 id="pageTitle">My work queue</h1></div><div class="header-actions"><span class="date" id="today"></span><label>Workspace role<select id="persona"><option value="processor">Processor · Aisha Shah</option><option value="supervisor">Supervisor · Morgan Lee</option></select></label><span id="mailStatus" class="mail-status"></span><a class="mail-link" href="/vendor-debit/demo/communications.html">Pull emails</a><a class="mail-link" id="reconnectGmail" href="/api/gmail-oauth/connect" hidden>Reconnect Gmail</a><button data-act="connect" id="connectButton">Connect backend</button><button id="refreshCases" data-act="refresh" hidden>Refresh cases</button><button id="resetButton" class="quiet">Reset demo</button></div></header><main id="app"></main><footer>Connected case lifecycle · Front Office → Back Office → Disputes / Collection → Reconciliation → AP Posting</footer></div></div><dialog id="modal"></dialog><div id="toast" role="status" aria-live="polite"></div>
 
@@ -845,7 +849,8 @@ function checkpoint(c,m){
 }
 /** A person starts the next workbench after a handover pause. */
 function handover(c,actor='Workflow orchestrator'){
- const m=nextMove(c);if(m.kind!=='HANDOVER')throw Error('AUTOPILOT_NO_HANDOVER');
+ // While a person holds the case they can still start the next workbench, and then do its steps by hand.
+ const ctl=c.control;let m;try{c.control='AI';m=nextMove(c);}finally{c.control=ctl;}if(m.kind!=='HANDOVER')throw Error('AUTOPILOT_NO_HANDOVER');
  (c.autopilot.handovers=c.autopilot.handovers||{})[m.before]=now();
  model.event(c,m.to==='Closed'?'Case close started':m.to+' started',m.reason,actor);
  return c;
@@ -893,14 +898,27 @@ function simulatedTask(c,m){
 /** A person finishes the next step themselves, in any mode, even while they hold the case. The step is done as the
  *  autopilot would do it, recorded as done by that person with what they said. For Send debit note the person may
  *  edit the email's subject and body first; it still goes only to the vendor's demo address (simulated). */
-function byHand(c,{stepId,actor,reason,email}={}){
+function byHand(c,{stepId,actor,reason,email,values,handBack=false}={}){
  if(!c.autopilot)throw Error('AUTOPILOT_OFF');
  if(!actor)throw Error('AUTOPILOT_ACTOR_REQUIRED');
  const text=String(reason||'').trim();if(text.length<8)throw Error('Say what you did, in at least 8 characters');
  const ctl=c.control;c.control='AI';
  try{
-  const m=nextMove(c);
+  let m=nextMove(c);
+  // A workbench pause before this step: doing the step by hand starts the next workbench too.
+  if(m.kind==='HANDOVER'&&m.stepId===stepId){handover(c,actor);m=nextMove(c);}
+  // A value the agents were unsure of: the person confirms it against the email, and the steps go on from there.
+  if(m.kind==='STOP'&&m.compare==='source'&&m.stepId===stepId){
+   const open=Object.entries(model.foReviewFields(c)).filter(([,f])=>f.status==='REVIEW');
+   for(const [k] of open)model.reviewFoField(c,k,actor,text);
+   if(c.agentWorkflow?.tasks?.length){const t=c.agentWorkflow.tasks.filter(x=>(x.stage??c.stage)===c.stage).at(-1);if(t?.status==='WAITING_HUMAN'){t.status='MANUAL';t.finishedAt=now();}}
+   (c.handDone=c.handDone||{})[c.stage+':review']={by:actor,at:now(),reason:text};
+   model.event(c,'Values confirmed by a person',open.map(([k,f])=>k+' '+f.value).join(', ')+' confirmed against the email. '+text,actor);
+   return {move:m,case:c};
+  }
   if(!['ACT','AGENT','FAIL'].includes(m.kind)||m.stepId!==stepId)throw Error('STEP_NOT_CURRENT');
+  applyEdits(c,stepId,values,actor);
+  (c.handDone=c.handDone||{})[c.stage+':'+stepId]={by:actor,at:now(),reason:text};
   const s=steps.find(stepId);
   if(s.kind==='HUMAN')(c.manualSteps=c.manualSteps||{})[stepId]={by:actor,reason:text,at:now()};
   else model.stepAction(c,'HAND_STEP',{stepId,actor,reason:text});
@@ -912,7 +930,7 @@ function byHand(c,{stepId,actor,reason,email}={}){
    model.event(c,'Debit note email sent by hand · simulated','Sent by '+actor+' to '+c.debitNoteEmail.to+' (demo vendor address, simulated).',actor);
   }
   return {move:m,case:c};
- }finally{if(c.control==='AI'&&ctl!=='AI')c.control=ctl;}
+ }finally{if(c.control==='AI'&&ctl!=='AI'){c.control=ctl;if(handBack&&ctl==='HUMAN'&&c.stage<4&&!c.paused)model.returnToAI(c,actor);}}
 }
 /** Do the next move. expected guards against two screens racing; simulateAgents is for the browser-only demo. */
 function step(c,{expected,actor='Workflow orchestrator',simulateAgents=false}={}){
@@ -981,7 +999,81 @@ function view(c,stage){
   return {id:s.id,name:s.name,kind:s.kind,by,status,note:noteText,entries:mine};
  });
 }
-const API={POLICY,SCENARIO_TAGS,FAILABLE,AGENT_TASKS,PURPOSE,CHECKPOINTS,tags,start,configure,stop,nextMove,step,view,agentReady,manualBy,handover,byHand,settle};
+/* The step screen, the same for an agent and a person. Each step lists the values it works on; a person who holds
+   the case can edit the ones marked editable and mark the step complete, and each value an agent checked carries
+   the check it passed. Edits are recorded as made by that person. */
+const clone=x=>JSON.parse(JSON.stringify(x));
+const LINE_STEPS=['extract','completeness','calculate'];
+const okFo=(c,keys)=>{const list=model.foChecks(c);const hit=list.filter(x=>keys.includes(x.key)&&x.status==='VALID');return hit.length?hit.map(x=>x.reason).join('; '):'';};
+const okIn=(list,keys)=>{const hit=list.filter(x=>keys.includes(x.key)&&x.ok);return hit.length&&hit.length===list.filter(x=>keys.includes(x.key)).length?hit.map(x=>x.reason).join('; '):'';};
+const num=v=>Math.round(Number(v)*100)/100;
+function foLines(c){return (c.frontOffice?.requestedLines||[]);}
+function boLines(c){return c.stage>=1||c.backOffice?model.backOffice(c).preparedLines:[];}
+/** The values a step shows. Each field: key, label, value, edit ('number'|'select'|'text'|'textarea'|null), options, check. */
+function form(c,stepId){
+ const F=[],add=(key,label,value,o={})=>F.push({key,label,value:value==null||value===''?'—':value,edit:null,check:'',...o});
+ const cur=c.currency||'',email=c.origin==='EMAIL',f=c.frontOffice||{},t=c.operational?{}:model.totals(c);
+ const lineFields=(editable)=>{const chk=okFo(c,['approved','pricing','completeness']);
+  foLines(c).forEach(l=>{add('qty:'+l.id,l.sku+' · units approved',l.quantity,{edit:editable?'number':null,check:chk,unit:'units'});
+   if(email||foLines(c).length===1)add('rate:'+l.id,l.sku+' · funding per unit',l.rate,{edit:editable?'number':null,check:chk,unit:cur});});
+  if(!email&&foLines(c).length>1)add('rate',"Funding per unit (all lines)",c.rate,{edit:editable?'number':null,check:chk,unit:cur});};
+ const editFo=LINE_STEPS.includes(stepId)&&c.stage===0&&!c.frontOffice?.loadReceipt;
+ switch(stepId){
+  case 'receive':{const m=c.sourceEmail||(c.messages||[])[0];if(m){add('from','From',m.sender||m.from);add('subject','Subject',m.subject);}else add('source','Came in through','Scenario library');add('case','Case number',c.id);break;}
+  case 'classify':add('requestType','Request type',String(f.requestType||'NEW').replace(/_/g,' ').toLowerCase(),{check:okFo(c,['program','amendment'])});add('vendor','Vendor',c.vendor,{check:okFo(c,['program'])});add('pricingMode','Pricing mode',String(f.pricingMode||c.pricingMode||'').toLowerCase(),{check:okFo(c,['pricing'])});break;
+  case 'extract':add('program','Programme',c.program,{check:okFo(c,['program'])});add('approval','Approval',c.approval,{check:okFo(c,['approval'])});add('validFrom','Valid from',f.validFrom,{check:okFo(c,['dates'])});add('validTo','Valid to',f.validTo,{check:okFo(c,['dates'])});lineFields(editFo);break;
+  case 'completeness':model.foChecks(c).filter(x=>x.status!=='NOT_APPLICABLE').forEach(x=>add('chk:'+x.key,x.reason,x.actual==null?(x.status==='VALID'?'Present':'Missing'):x.actual,{check:x.status==='VALID'?x.reason:''}));lineFields(editFo);break;
+  case 'calculate':lineFields(editFo);foLines(c).forEach(l=>add('fund:'+l.id,l.sku+' · funding',num(l.quantity*l.rate),{unit:cur,check:'Units × funding per unit'}));add('authorized','Total funding authorised',t.authorized,{unit:cur,check:'Sum of the lines'});break;
+  case 'quality':model.foChecks(c).filter(x=>x.status!=='NOT_APPLICABLE').forEach(x=>add('chk:'+x.key,x.reason,x.status==='VALID'?'Passes':'Fails',{check:x.status==='VALID'?x.reason:''}));break;
+  case 'verify':Object.entries(model.foReviewFields(c)).filter(([,x])=>x.status==='REVIEW').forEach(([k,x])=>add('review:'+k,k+' (agent unsure, '+Math.round((x.confidence||0)*100)+'% sure)',x.value,{quote:x.source?.quote||''}));add('program','Programme',c.program);add('units','Units approved',c.approved,{unit:'units'});add('authorized','Funding authorised',t.authorized,{unit:cur});add('validity','Valid',(f.validFrom||'')+' to '+(f.validTo||''));break;
+  case 'sap':add('agreement','Agreement',f.loadReceipt?.id||'Created at this step');add('lines','Lines',foLines(c).length);add('units','Units',c.approved,{unit:'units'});add('authorized','Funding',t.authorized,{unit:cur});break;
+  case 'readback':{const rb=model.readBack(c);rb.checks.forEach(x=>add('rb:'+x.label,x.label,x.found,{check:x.ok?'Matches the approved programme ('+x.expected+')':''}));break;}
+  case 'sales':{const done=did(c,'sales',1),chk=c.stage>=1?okIn(model.boChecks(c),['lines','quantity']):'';boLines(c).forEach(l=>add('sold:'+l.id,l.sku+' · units sold (invoice '+l.invoice+')',l.quantity,{edit:c.stage===1&&!done?'number':null,unit:'units',check:chk}));add('sold','Total units sold',c.sold,{unit:'units',check:chk});break;}
+  case 'claim':case 'claimqa':{const chk=model.boChecks(c);boLines(c).forEach(l=>add('line:'+l.id,l.sku+' · '+l.quantity+' × '+l.rate,num(l.quantity*l.rate),{unit:cur,check:okIn(chk,['lines'])}));add('claim','Claim amount',t.claim,{unit:cur,check:okIn(chk,['quantity','lines'])});if(stepId==='claimqa'){add('duplicates','Duplicate lines',(model.backOffice(c).excluded||[]).length?'Excluded':'None',{check:okIn(chk,['lines','completeness'])});add('grouping','Grouping',model.backOffice(c).groupingPolicy?.id,{check:okIn(chk,['grouping'])});}break;}
+  case 'approve':add('claim','Claim amount',t.claim,{unit:cur,check:okIn(model.boChecks(c),['quantity','lines'])});add('payee','Payee',model.backOffice(c).payee,{check:okIn(model.boChecks(c),['payee'])});add('docs','Debit notes',(c.debitNotes||model.boDocuments(c)).map(d=>d.id).join(', '));break;
+  case 'issue':{const m=model.debitNoteEmail(c),editable=c.stage===1;add('to','To (demo vendor address)',m.to);add('mailSubject','Subject',(c.debitNoteEmail||m).subject,{edit:editable?'text':null});add('mailBody','Email',(c.debitNoteEmail||m).body,{edit:editable?'textarea':null});break;}
+  case 'send':add('to','Sent to',c.debitNoteEmail?.to||'—');break;
+  case 'response':{const r=c.recovery,replied=!!(r?.credits?.length||r?.dispute||r?.noResponse);add('vendorReply','Vendor reply'+(replied?'':' to simulate'),c.autopilot?.vendorScenario||'CREDIT_NOTE',{edit:c.stage===2&&!replied?'select':null,options:model.VENDOR_REPLIES.map(k=>[k,model.VENDOR_REPLY_LABELS[k]])});add('claim','Debit sent',t.claim,{unit:cur});if(replied)add('credit','Credit received',t.credit,{unit:cur});break;}
+  case 'match':(c.recovery?.credits||[]).forEach(x=>add('credit:'+x.id,'Credit '+x.id,x.amount,{unit:cur,check:x.matched?'Matched to '+(x.debitRefs||[]).join(', '):''}));add('residual','Balance',t.residual,{unit:cur});break;
+  case 'confirm':case 'reconcile':{const chk=model.recoveryChecks(c,{posting:stepId==='reconcile'});add('claim','Claim',t.claim,{unit:cur,check:okIn(chk,['documents'])});add('credit','Credited',t.credit,{unit:cur,check:okIn(chk,['creditIdentity','allocations'])});add('residual','Balance',t.residual,{unit:cur,check:okIn(chk,['residual'])});break;}
+  case 'route':case 'post':case 'postqa':{const ap=c.recovery?.ap||{};add('instruction','AP instruction',ap.instruction?.id||'Prepared at Hand to AP');add('credit','Credit to post',t.credit,{unit:cur});if(stepId!=='route')add('posting','Posting',ap.ack?.id||'Not posted yet');break;}
+  case 'clear':add('residual','Balance after clearing',t.residual,{unit:cur,check:t.residual===0?'Balance is zero':''});break;
+  case 'close':add('status','Case',c.stage===4?'Closed':'Ready to close');add('trail','Steps on the record',(c.autopilot?.trail||[]).length);break;
+ }
+ const edits=c.handEdits?.[stepId]||{};F.forEach(x=>{if(edits[x.key])x.edited=edits[x.key];});
+ return F;
+}
+/** A person's edits to a step's values, checked and recorded before the step is done. Returns what changed. */
+function applyEdits(c,stepId,values,actor){
+ const fields=form(c,stepId),changes=[];if(!values||typeof values!=='object')return changes;
+ const trial=clone(c),before=new Set();
+ const boFails=x=>model.boChecks(x).filter(k=>!k.ok).map(k=>k.reason),foFails=x=>model.foChecks(x).filter(k=>k.status==='FAIL').map(k=>k.reason);
+ const stage1=trial.stage===1;(stage1?boFails(c):c.stage===0?foFails(c):[]).forEach(r=>before.add(r));
+ for(const [key,raw] of Object.entries(values)){
+  const fd=fields.find(x=>x.key===key);if(!fd||!fd.edit||['mailSubject','mailBody'].includes(key))continue;
+  const val=fd.edit==='number'?Number(raw):String(raw).trim();if(String(val)===String(fd.value))continue;
+  if(fd.edit==='number'&&(!Number.isFinite(val)||val<0))throw Error(fd.label+' must be a number of 0 or more');
+  const [kind,id]=key.split(':');
+  if(kind==='qty'){if(!Number.isSafeInteger(val)||val<1)throw Error(fd.label+' must be a whole number of 1 or more');for(const k of ['requestedLines','preparedLines'])(trial.frontOffice[k]||[]).forEach(l=>{if(l.id===id)l.quantity=val;});trial.approved=foLines(trial).reduce((n,l)=>n+l.quantity,0);}
+  else if(kind==='rate'){if(val<=0)throw Error(fd.label+' must be more than 0');const sku=id?foLines(trial).find(l=>l.id===id)?.sku:null;for(const k of ['requestedLines','preparedLines'])(trial.frontOffice[k]||[]).forEach(l=>{if(!id||l.id===id)l.rate=val;});if(!id||foLines(trial).length===1)trial.rate=val;(trial.salesLines||[]).forEach(l=>{if(!sku||l.sku===sku)l.rate=val;});}
+  else if(kind==='sold'){if(!Number.isSafeInteger(val))throw Error(fd.label+' must be a whole number');const b=model.backOffice(trial);for(const k of ['sourceLines','preparedLines'])b[k].forEach(l=>{if(l.id===id){if(l.grossQuantity!==undefined)l.grossQuantity=val+(l.returned||0)+(l.cancelled||0);l.quantity=val;}});const i=b.preparedLines.findIndex(l=>l.id===id);if(trial.salesLines?.[i])trial.salesLines[i].quantity=val;trial.sold=b.preparedLines.reduce((n,l)=>n+l.quantity,0);}
+  else if(key==='vendorReply'){if(!model.VENDOR_REPLIES.includes(val))throw Error('Pick one of the listed vendor replies');trial.autopilot.vendorScenario=val;}
+  else continue;
+  changes.push({key,label:fd.label,from:fd.value,to:val});
+ }
+ if(!changes.length)return changes;
+ // FO quantities cannot fall below what the demo will later sell under the programme.
+ if(trial.stage===0&&trial.sold>trial.approved)throw Error('Approved units ('+trial.approved+') cannot be fewer than the '+trial.sold+' units the demo sells under this programme');
+ if(trial.stage===0&&trial.origin==='EMAIL')for(const s of trial.salesLines||[]){const l=foLines(trial).find(x=>x.sku===s.sku);if(l&&s.quantity>l.quantity)throw Error(l.sku+': approved units ('+l.quantity+') cannot be fewer than the '+s.quantity+' units the demo sells');}
+ const after=stage1?boFails(trial):trial.stage===0?foFails(trial):[],fresh=after.find(r=>!before.has(r));
+ if(fresh)throw Error('That change does not pass the agent\'s check: '+fresh);
+ Object.keys(c).forEach(k=>delete c[k]);Object.assign(c,trial);
+ const at=now(),log=((c.handEdits=c.handEdits||{})[stepId]=c.handEdits[stepId]||{});
+ changes.forEach(x=>{log[x.key]={from:x.from,to:x.to,by:actor,at};});
+ model.event(c,'Edited by a person',changes.map(x=>x.label+': '+x.from+' → '+x.to).join('; '),actor,{stepId,edits:clone(changes)});
+ return changes;
+}
+const API={form,applyEdits,POLICY,SCENARIO_TAGS,FAILABLE,AGENT_TASKS,PURPOSE,CHECKPOINTS,tags,start,configure,stop,nextMove,step,view,agentReady,manualBy,handover,byHand,settle};
 if(node)module.exports=API;root.LifecycleAutopilot=API;
 })(typeof window!=='undefined'?window:globalThis);
 ;
@@ -1442,14 +1534,18 @@ function panel(c,h){
  if(!AP()||c.operational)return '';
  if(!c.autopilot)return c.stage<4?`<div class="ap-bar off"><div><strong>Autopilot</strong><small>Agents run every step to AP close. A person is asked only when an agent fails or is unsure. Step by step runs one step each time you press Run next step and shows what it did.</small></div><div class="ap-controls"><button class="primary" data-act="apstart">Run on autopilot</button><button data-act="apstartstep">Run step by step</button></div></div>`:'';
  const move=AP().nextMove(c),e=h.esc,a=c.autopilot,stepper=a.on&&a.stepMode&&c.stage<4&&['ACT','AGENT','FAIL'].includes(move.kind);
- const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='HANDOVER'?['review',move.from+' is done. Press '+move.button+' when you are ready to go on.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
+ const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='HANDOVER'?['review',move.from+' is done. Press '+move.button+' below when you are ready to go on.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
   :['run',(move.retry?'The AI service was busy or slow. Retrying once: ':'Next: ')+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(a.stepMode?'. Press Run next step.':(move.kind==='AGENT'?' (agent working)':'')+'. Each result stays on screen about '+(h.pace||8)+' s.')];
  const done=(a.trail||[]).length;
  return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded.${e(vendorLine(c,h))}</small></div>${c.stage<4?controls(c,h):''}</div>`
   +(stepper?`<div class="ap-stepper"><button class="primary" data-act="apnext">Run next step</button><small>Runs ${e(h.steps.find(move.stepId)?.name||move.title||'the next step')} only, then shows what it checked and produced.</small></div>`:'')
   +((r=>r&&current(c,move,r)&&(r.ok!==false||move.failed)?lastRun(r,h):'')(h.lastStep?.(c.id)))
+  +(move.kind==='HANDOVER'?`<div class="ap-stepper ap-start"><button class="primary" data-act="aphandover">${e(move.button)}</button><small>${e(move.title+'. '+move.reason)}</small></div>`:'')
+  +(move.kind==='STOP'&&move.paused&&held(c)?.kind==='HANDOVER'?`<div class="ap-stepper ap-start"><button class="primary" data-act="aphandover">${e(held(c).button)}</button><small>${e(held(c).from+' is done. Start '+held(c).to+' and do its steps by hand, or hand the case back to the autopilot.')}</small></div>`:'')
   +(move.kind==='STOP'?handover(c,move,h):'');
 }
+// What the autopilot would do if the person handed the case back: a workbench pause shows its Start button while held too.
+function held(c){if(c.control!=='HUMAN')return null;const ctl=c.control;try{c.control='AI';return AP().nextMove(c);}finally{c.control=ctl;}}
 /** The step list on autopilot: who did each step and what it produced. */
 function stepItems(c,stage,h){
  const v=AP().view(c,stage),MARK={done:'✓',current:'●',waiting:'…',failed:'✕',pending:'○'};
@@ -1485,7 +1581,30 @@ function notify(doc,n,c){
  box.appendChild(card);while(box.children.length>4)box.firstChild.remove();
  root.setTimeout(()=>card.remove(),12000);
 }
-const API={current,panel,stepItems,compare,trailTable,notify,describe,lastRun,LABEL};
+/** The step's values, on the same screen for the agent and for a person. form:true gives inputs for the editable
+ *  values. Once the step is done, each value the agent checked has a green tick naming the check; values a person
+ *  changed say so, with what they were before. */
+function whoDid(c,stepId,steps){
+ const st=steps.find(stepId)?.stage,hand=c.handDone?.[st+':'+stepId],t=(c.autopilot?.trail||[]).filter(x=>x.stepId===stepId&&x.stage===st).at(-1);
+ if(hand)return {by:hand.by,hand:true};if(t)return {by:t.by,hand:/^Done by hand/.test(t.detail||'')};return null;
+}
+function stepValues(c,stepId,h,{form=false}={}){
+ const P=AP();if(!P?.form||c.operational)return '';const e=h.esc,fields=P.form(c,stepId);if(!fields.length)return '';
+ const who=form?null:whoDid(c,stepId,h.steps),cur=c.currency;
+ const show=f=>f.unit===cur&&typeof f.value==='number'?h.money(c,f.value):e(f.value)+(f.unit&&f.unit!==cur&&f.value!=='—'?' '+e(f.unit):'');
+ const tick=f=>{if(!f.check)return '';
+  if(form)return `<span class="vmark pending" title="${e('The agent checks this here: '+f.check+'. It passes with this value.')}">✓</span>`;
+  if(!who)return '';return who.hand?`<span class="vmark hand" title="${e('Confirmed by '+who.by+' by hand ('+f.check+')')}">✓</span>`:`<span class="vmark" title="${e('Checked by '+who.by+': '+f.check)}">✓</span>`;};
+ const edited=f=>f.edited?`<span class="vedited" title="${e('Was '+f.edited.from+', changed by '+f.edited.by)}">edited by ${e(f.edited.by)}</span>`:'';
+ const input=f=>{const v=f.value==='—'?'':f.value;
+  if(f.edit==='select')return `<select data-vfield="${e(f.key)}">${(f.options||[]).map(([k,l])=>`<option value="${e(k)}"${k===f.value?' selected':''}>${e(l)}</option>`).join('')}</select>`;
+  if(f.edit==='textarea')return `<textarea data-vfield="${e(f.key)}" rows="8">${e(v)}</textarea>`;
+  return `<input data-vfield="${e(f.key)}" type="${f.edit==='number'?'number':'text'}"${f.edit==='number'?' step="any" min="0"':''} value="${e(v)}">${f.unit?' <small>'+e(f.unit)+'</small>':''}`;};
+ const rows=fields.map(f=>`<tr><td>${e(f.label)}${f.quote?`<br><small>Email says: “${e(f.quote)}”</small>`:''}</td><td>${form&&f.edit?input(f):`<strong>${show(f)}</strong>`} ${tick(f)} ${edited(f)}</td></tr>`).join('');
+ const note=form?'Change a value if it is wrong, then mark the step complete. A tick is a check the agent runs here.':who?(who.hand?'Done by '+who.by+' by hand.':'Done by '+who.by+'. Ticks show what it checked; hover for the check.'):'';
+ return `<div class="step-values"><table><tbody>${rows}</tbody></table>${note?`<small>${e(note)}</small>`:''}</div>`;
+}
+const API={stepValues,whoDid,current,panel,stepItems,compare,trailTable,notify,describe,lastRun,LABEL};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleAutopilotUI=API;
 })(typeof window!=='undefined'?window:globalThis);
 ;
@@ -1648,6 +1767,9 @@ function panel(c,stage,h,focus){
  else{
   const top=[];if(last?.detail)top.push(`<p class="so-said">${e(last.detail)}</p>`);
   if(task?.output){const o=task.output;top.push(`<section class="so-sec so-agent"><h4>${e(h.steps.agentName?h.steps.agentName(task.agentId):task.agentId)} · result</h4><p>${e(o.summary||'')}</p>${arr(o.findings).length?`<h5>Findings</h5><ul>${o.findings.map(f=>`<li>${e(f)}</li>`).join('')}</ul>`:''}${arr(o.nextActions).length?`<h5>Suggested next</h5><ul>${o.nextActions.map(f=>`<li>${e(f)}</li>`).join('')}</ul>`:''}<small>${e(task.execution?.mode==='SIMULATED_AGENT'?'Simulated agent in this demo':task.execution?.mode==='RULES_FALLBACK'?(task.stepId==='program-validation'?'AI explanation unavailable, passed on rule checks':'Checked by rules: the AI service was unavailable')+(task.diagnostic?.httpStatus?' (HTTP '+task.diagnostic.httpStatus+')':task.diagnostic?.failure==='TIMEOUT'?' (no answer in time)':''):[task.execution?.provider,task.execution?.model].filter(Boolean).join(' · ')||task.execution?.mode||'')}${task.finishedAt?' · '+e(when(task.finishedAt)):''}${task.attempt>1?' · try '+task.attempt:''}</small></section>`);}
+  const U=root.LifecycleAutopilotUI,vals=U?.stepValues&&picked.status==='done'?U.stepValues(c,picked.id,h):'';
+  if(vals)top.push(`<section class="so-sec so-values"><h4>Step values</h4>${vals}</section>`);
+  if(U?.stepValues&&c.control==='HUMAN'&&['current','waiting','failed'].includes(picked.status))top.push(`<section class="so-sec so-values"><h4>Step values · you hold the case</h4>${U.stepValues(c,picked.id,h)}<button class="small primary" data-act="stepbyhand">Fill in and mark complete</button></section>`);
   body=top.join('')+render(facts(c,picked.id,h),h);
   if(hist.length)body+=`<details class="so-hist"><summary>Recorded on the case · ${hist.length}</summary><ul>${hist.map(x=>`<li><strong>${e(x.title)}</strong> ${e(x.detail||'')} <small>${e(x.actor||'')} · ${e(when(x.at))}</small></li>`).join('')}</ul></details>`;
  }
@@ -2278,25 +2400,23 @@ function apNotices(c){const P=root.LifecycleAutopilotUI;if(!P||!c?.autopilot)ret
  *  recorded as theirs. For Send debit note the drafted email is shown first and can be edited; it goes only to the
  *  vendor's demo address and is simulated. */
 function byHandModal(c){
- const P=root.LifecycleAutopilot,S=root.LifecycleSteps;
+ const P=root.LifecycleAutopilot,S=root.LifecycleSteps,U=root.LifecycleAutopilotUI;
  const plan=(()=>{const ctl=c.control;try{c.control='AI';return P.nextMove(c);}finally{c.control=ctl;}})();
- const st=plan&&AUTOPILOT_RUN.includes(plan.kind)&&S.find(plan.stepId);
- if(!st){toast(plan?.kind==='HANDOVER'?'Press '+plan.button+' first.':'There is no step to do by hand right now.');return;}
- const actor=persona==='supervisor'?'Morgan Lee':'Aisha Shah';
- const send=extra=>{const action={type:'AUTOPILOT_BY_HAND',stepId:st.id,reason:$('manualReason').value,...extra};
+ const review=plan?.kind==='STOP'&&plan.compare==='source';
+ const st=plan&&(AUTOPILOT_RUN.includes(plan.kind)||plan.kind==='HANDOVER'||review)&&S.find(plan.stepId);
+ if(!st){toast(plan?.reason?root.LifecycleSteps.reasonText(plan.reason):'There is no step to do by hand right now.');return;}
+ const actor=persona==='supervisor'?'Morgan Lee':'Aisha Shah',held=c.control==='HUMAN',h=screenHelpers();
+ const values=()=>{const out={};document.querySelectorAll('#modal [data-vfield]').forEach(x=>{if(!['mailSubject','mailBody'].includes(x.dataset.vfield))out[x.dataset.vfield]=x.value;});return out;};
+ const mail=()=>{const sub=document.querySelector('#modal [data-vfield="mailSubject"]'),body=document.querySelector('#modal [data-vfield="mailBody"]');return sub||body?{subject:sub?.value||'',body:body?.value||''}:undefined;};
+ const send=handBack=>{const action={type:'AUTOPILOT_BY_HAND',stepId:st.id,reason:$('manualReason').value,values:values(),email:mail(),handBack};
   if(remote)return sendRemote(c,action);
-  P.byHand(c,{stepId:st.id,actor,reason:action.reason,email:action.email});c.version++;apLast.delete(c.id);save();render();toast(st.name+' done by hand.');};
- if(st.id==='issue'){
-  const mail=model.debitNoteEmail(c),docs=c.debitNotes||model.boDocuments(c);
-  modal('Do it by hand: Send debit note','<p>This creates the debit note and emails it to the vendor. In this demo the email goes only to the vendor\'s demo address and is simulated: nothing leaves the app.</p>'
-   +'<p><strong>Debit note'+(docs.length>1?'s':'')+':</strong> '+esc(docs.map(d=>d.id+' · '+d.quantity+' units · '+money(c,d.amount)).join('; '))+'</p>'
-   +'<label>From<input value="'+esc(mail.from)+'" disabled></label><label>To (demo vendor address)<input value="'+esc(mail.to)+'" disabled></label>'
-   +'<label>Subject<input id="mailSubject" value="'+esc(mail.subject)+'"></label><label>Email<textarea id="mailBody" rows="12">'+esc(mail.body)+'</textarea></label>'
-   +'<label>Your note for the case<textarea id="manualReason">Checked the debit note and sent the email by hand.</textarea></label>',
-   ()=>send({email:{subject:$('mailSubject').value,body:$('mailBody').value}}));
-  const ok=document.querySelector('#modal .modal-actions button:last-child');if(ok)ok.textContent='Send (simulated)';
-  return;}
- modal('Do it by hand: '+st.name,'<p>You finish this step yourself. The agent or connector is skipped, your note goes on the case as what you did, and the case moves on'+(c.control==='HUMAN'?' while you keep control':'')+'. Anything this step sends is still simulated.</p><label>What did you check or do?<textarea id="manualReason">Checked and completed by hand.</textarea></label>',()=>send({}));
+  P.byHand(c,{stepId:st.id,actor,reason:action.reason,email:action.email,values:action.values,handBack});c.version++;apLast.delete(c.id);save();render();toast(st.name+(review?' values confirmed.':' marked complete by hand.'));};
+ const intro=plan.kind==='HANDOVER'?'<p>'+esc(plan.from)+' is done. Marking this step complete also starts '+esc(plan.to)+'.</p>':'';
+ const what=review?'<p>The agents were not sure of a value read from the email. Check it against the email and confirm it.</p>':st.id==='issue'?'<p>This creates the debit note and emails it to the vendor. In this demo the email goes only to the vendor\'s demo address and is simulated: nothing leaves the app.</p>':'<p>You do this step yourself, on the same screen the agent uses. Change any value that is wrong, then mark it complete. Anything this step sends is still simulated.</p>';
+ modal('Step '+(S.STEPS[st.stage].findIndex(x=>x.id===st.id)+1)+' · '+st.name+' · '+(review?'confirm values':'by hand'),intro+what+(U?.stepValues?U.stepValues(c,st.id,h,{form:true}):'')
+  +'<label>Your note for the case<textarea id="manualReason">'+(review?'Checked the value against the email.':'Checked the values and completed the step by hand.')+'</textarea></label>',()=>send(false));
+ const ok=$('confirmModal');if(ok)ok.textContent=review?'Confirm':st.id==='issue'?'Send (simulated) and mark complete':held?'Mark complete · I keep the case':'Mark complete';
+ if(held&&ok&&!review){const back=document.createElement('button');back.textContent='Mark complete · hand the next step to the autopilot';back.onclick=()=>{try{send(true);$('modal').close();save();render();}catch(e){$('modalError').textContent=e.message;}};ok.before(back);}
 }
 function autopilotAction(action){
  if(!['apstart','apstartstep','apstop','apcompare','apnext','aphandover','stepbyhand'].includes(action))return false;

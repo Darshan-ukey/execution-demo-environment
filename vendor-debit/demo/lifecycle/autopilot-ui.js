@@ -73,14 +73,18 @@ function panel(c,h){
  if(!AP()||c.operational)return '';
  if(!c.autopilot)return c.stage<4?`<div class="ap-bar off"><div><strong>Autopilot</strong><small>Agents run every step to AP close. A person is asked only when an agent fails or is unsure. Step by step runs one step each time you press Run next step and shows what it did.</small></div><div class="ap-controls"><button class="primary" data-act="apstart">Run on autopilot</button><button data-act="apstartstep">Run step by step</button></div></div>`:'';
  const move=AP().nextMove(c),e=h.esc,a=c.autopilot,stepper=a.on&&a.stepMode&&c.stage<4&&['ACT','AGENT','FAIL'].includes(move.kind);
- const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='HANDOVER'?['review',move.from+' is done. Press '+move.button+' when you are ready to go on.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
+ const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='HANDOVER'?['review',move.from+' is done. Press '+move.button+' below when you are ready to go on.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
   :['run',(move.retry?'The AI service was busy or slow. Retrying once: ':'Next: ')+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(a.stepMode?'. Press Run next step.':(move.kind==='AGENT'?' (agent working)':'')+'. Each result stays on screen about '+(h.pace||8)+' s.')];
  const done=(a.trail||[]).length;
  return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded.${e(vendorLine(c,h))}</small></div>${c.stage<4?controls(c,h):''}</div>`
   +(stepper?`<div class="ap-stepper"><button class="primary" data-act="apnext">Run next step</button><small>Runs ${e(h.steps.find(move.stepId)?.name||move.title||'the next step')} only, then shows what it checked and produced.</small></div>`:'')
   +((r=>r&&current(c,move,r)&&(r.ok!==false||move.failed)?lastRun(r,h):'')(h.lastStep?.(c.id)))
+  +(move.kind==='HANDOVER'?`<div class="ap-stepper ap-start"><button class="primary" data-act="aphandover">${e(move.button)}</button><small>${e(move.title+'. '+move.reason)}</small></div>`:'')
+  +(move.kind==='STOP'&&move.paused&&held(c)?.kind==='HANDOVER'?`<div class="ap-stepper ap-start"><button class="primary" data-act="aphandover">${e(held(c).button)}</button><small>${e(held(c).from+' is done. Start '+held(c).to+' and do its steps by hand, or hand the case back to the autopilot.')}</small></div>`:'')
   +(move.kind==='STOP'?handover(c,move,h):'');
 }
+// What the autopilot would do if the person handed the case back: a workbench pause shows its Start button while held too.
+function held(c){if(c.control!=='HUMAN')return null;const ctl=c.control;try{c.control='AI';return AP().nextMove(c);}finally{c.control=ctl;}}
 /** The step list on autopilot: who did each step and what it produced. */
 function stepItems(c,stage,h){
  const v=AP().view(c,stage),MARK={done:'✓',current:'●',waiting:'…',failed:'✕',pending:'○'};
@@ -116,6 +120,29 @@ function notify(doc,n,c){
  box.appendChild(card);while(box.children.length>4)box.firstChild.remove();
  root.setTimeout(()=>card.remove(),12000);
 }
-const API={current,panel,stepItems,compare,trailTable,notify,describe,lastRun,LABEL};
+/** The step's values, on the same screen for the agent and for a person. form:true gives inputs for the editable
+ *  values. Once the step is done, each value the agent checked has a green tick naming the check; values a person
+ *  changed say so, with what they were before. */
+function whoDid(c,stepId,steps){
+ const st=steps.find(stepId)?.stage,hand=c.handDone?.[st+':'+stepId],t=(c.autopilot?.trail||[]).filter(x=>x.stepId===stepId&&x.stage===st).at(-1);
+ if(hand)return {by:hand.by,hand:true};if(t)return {by:t.by,hand:/^Done by hand/.test(t.detail||'')};return null;
+}
+function stepValues(c,stepId,h,{form=false}={}){
+ const P=AP();if(!P?.form||c.operational)return '';const e=h.esc,fields=P.form(c,stepId);if(!fields.length)return '';
+ const who=form?null:whoDid(c,stepId,h.steps),cur=c.currency;
+ const show=f=>f.unit===cur&&typeof f.value==='number'?h.money(c,f.value):e(f.value)+(f.unit&&f.unit!==cur&&f.value!=='—'?' '+e(f.unit):'');
+ const tick=f=>{if(!f.check)return '';
+  if(form)return `<span class="vmark pending" title="${e('The agent checks this here: '+f.check+'. It passes with this value.')}">✓</span>`;
+  if(!who)return '';return who.hand?`<span class="vmark hand" title="${e('Confirmed by '+who.by+' by hand ('+f.check+')')}">✓</span>`:`<span class="vmark" title="${e('Checked by '+who.by+': '+f.check)}">✓</span>`;};
+ const edited=f=>f.edited?`<span class="vedited" title="${e('Was '+f.edited.from+', changed by '+f.edited.by)}">edited by ${e(f.edited.by)}</span>`:'';
+ const input=f=>{const v=f.value==='—'?'':f.value;
+  if(f.edit==='select')return `<select data-vfield="${e(f.key)}">${(f.options||[]).map(([k,l])=>`<option value="${e(k)}"${k===f.value?' selected':''}>${e(l)}</option>`).join('')}</select>`;
+  if(f.edit==='textarea')return `<textarea data-vfield="${e(f.key)}" rows="8">${e(v)}</textarea>`;
+  return `<input data-vfield="${e(f.key)}" type="${f.edit==='number'?'number':'text'}"${f.edit==='number'?' step="any" min="0"':''} value="${e(v)}">${f.unit?' <small>'+e(f.unit)+'</small>':''}`;};
+ const rows=fields.map(f=>`<tr><td>${e(f.label)}${f.quote?`<br><small>Email says: “${e(f.quote)}”</small>`:''}</td><td>${form&&f.edit?input(f):`<strong>${show(f)}</strong>`} ${tick(f)} ${edited(f)}</td></tr>`).join('');
+ const note=form?'Change a value if it is wrong, then mark the step complete. A tick is a check the agent runs here.':who?(who.hand?'Done by '+who.by+' by hand.':'Done by '+who.by+'. Ticks show what it checked; hover for the check.'):'';
+ return `<div class="step-values"><table><tbody>${rows}</tbody></table>${note?`<small>${e(note)}</small>`:''}</div>`;
+}
+const API={stepValues,whoDid,current,panel,stepItems,compare,trailTable,notify,describe,lastRun,LABEL};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleAutopilotUI=API;
 })(typeof window!=='undefined'?window:globalThis);

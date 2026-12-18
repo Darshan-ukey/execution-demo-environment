@@ -141,7 +141,8 @@ function checkpoint(c,m){
 }
 /** A person starts the next workbench after a handover pause. */
 function handover(c,actor='Workflow orchestrator'){
- const m=nextMove(c);if(m.kind!=='HANDOVER')throw Error('AUTOPILOT_NO_HANDOVER');
+ // While a person holds the case they can still start the next workbench, and then do its steps by hand.
+ const ctl=c.control;let m;try{c.control='AI';m=nextMove(c);}finally{c.control=ctl;}if(m.kind!=='HANDOVER')throw Error('AUTOPILOT_NO_HANDOVER');
  (c.autopilot.handovers=c.autopilot.handovers||{})[m.before]=now();
  model.event(c,m.to==='Closed'?'Case close started':m.to+' started',m.reason,actor);
  return c;
@@ -189,14 +190,27 @@ function simulatedTask(c,m){
 /** A person finishes the next step themselves, in any mode, even while they hold the case. The step is done as the
  *  autopilot would do it, recorded as done by that person with what they said. For Send debit note the person may
  *  edit the email's subject and body first; it still goes only to the vendor's demo address (simulated). */
-function byHand(c,{stepId,actor,reason,email}={}){
+function byHand(c,{stepId,actor,reason,email,values,handBack=false}={}){
  if(!c.autopilot)throw Error('AUTOPILOT_OFF');
  if(!actor)throw Error('AUTOPILOT_ACTOR_REQUIRED');
  const text=String(reason||'').trim();if(text.length<8)throw Error('Say what you did, in at least 8 characters');
  const ctl=c.control;c.control='AI';
  try{
-  const m=nextMove(c);
+  let m=nextMove(c);
+  // A workbench pause before this step: doing the step by hand starts the next workbench too.
+  if(m.kind==='HANDOVER'&&m.stepId===stepId){handover(c,actor);m=nextMove(c);}
+  // A value the agents were unsure of: the person confirms it against the email, and the steps go on from there.
+  if(m.kind==='STOP'&&m.compare==='source'&&m.stepId===stepId){
+   const open=Object.entries(model.foReviewFields(c)).filter(([,f])=>f.status==='REVIEW');
+   for(const [k] of open)model.reviewFoField(c,k,actor,text);
+   if(c.agentWorkflow?.tasks?.length){const t=c.agentWorkflow.tasks.filter(x=>(x.stage??c.stage)===c.stage).at(-1);if(t?.status==='WAITING_HUMAN'){t.status='MANUAL';t.finishedAt=now();}}
+   (c.handDone=c.handDone||{})[c.stage+':review']={by:actor,at:now(),reason:text};
+   model.event(c,'Values confirmed by a person',open.map(([k,f])=>k+' '+f.value).join(', ')+' confirmed against the email. '+text,actor);
+   return {move:m,case:c};
+  }
   if(!['ACT','AGENT','FAIL'].includes(m.kind)||m.stepId!==stepId)throw Error('STEP_NOT_CURRENT');
+  applyEdits(c,stepId,values,actor);
+  (c.handDone=c.handDone||{})[c.stage+':'+stepId]={by:actor,at:now(),reason:text};
   const s=steps.find(stepId);
   if(s.kind==='HUMAN')(c.manualSteps=c.manualSteps||{})[stepId]={by:actor,reason:text,at:now()};
   else model.stepAction(c,'HAND_STEP',{stepId,actor,reason:text});
@@ -208,7 +222,7 @@ function byHand(c,{stepId,actor,reason,email}={}){
    model.event(c,'Debit note email sent by hand · simulated','Sent by '+actor+' to '+c.debitNoteEmail.to+' (demo vendor address, simulated).',actor);
   }
   return {move:m,case:c};
- }finally{if(c.control==='AI'&&ctl!=='AI')c.control=ctl;}
+ }finally{if(c.control==='AI'&&ctl!=='AI'){c.control=ctl;if(handBack&&ctl==='HUMAN'&&c.stage<4&&!c.paused)model.returnToAI(c,actor);}}
 }
 /** Do the next move. expected guards against two screens racing; simulateAgents is for the browser-only demo. */
 function step(c,{expected,actor='Workflow orchestrator',simulateAgents=false}={}){
@@ -277,6 +291,80 @@ function view(c,stage){
   return {id:s.id,name:s.name,kind:s.kind,by,status,note:noteText,entries:mine};
  });
 }
-const API={POLICY,SCENARIO_TAGS,FAILABLE,AGENT_TASKS,PURPOSE,CHECKPOINTS,tags,start,configure,stop,nextMove,step,view,agentReady,manualBy,handover,byHand,settle};
+/* The step screen, the same for an agent and a person. Each step lists the values it works on; a person who holds
+   the case can edit the ones marked editable and mark the step complete, and each value an agent checked carries
+   the check it passed. Edits are recorded as made by that person. */
+const clone=x=>JSON.parse(JSON.stringify(x));
+const LINE_STEPS=['extract','completeness','calculate'];
+const okFo=(c,keys)=>{const list=model.foChecks(c);const hit=list.filter(x=>keys.includes(x.key)&&x.status==='VALID');return hit.length?hit.map(x=>x.reason).join('; '):'';};
+const okIn=(list,keys)=>{const hit=list.filter(x=>keys.includes(x.key)&&x.ok);return hit.length&&hit.length===list.filter(x=>keys.includes(x.key)).length?hit.map(x=>x.reason).join('; '):'';};
+const num=v=>Math.round(Number(v)*100)/100;
+function foLines(c){return (c.frontOffice?.requestedLines||[]);}
+function boLines(c){return c.stage>=1||c.backOffice?model.backOffice(c).preparedLines:[];}
+/** The values a step shows. Each field: key, label, value, edit ('number'|'select'|'text'|'textarea'|null), options, check. */
+function form(c,stepId){
+ const F=[],add=(key,label,value,o={})=>F.push({key,label,value:value==null||value===''?'—':value,edit:null,check:'',...o});
+ const cur=c.currency||'',email=c.origin==='EMAIL',f=c.frontOffice||{},t=c.operational?{}:model.totals(c);
+ const lineFields=(editable)=>{const chk=okFo(c,['approved','pricing','completeness']);
+  foLines(c).forEach(l=>{add('qty:'+l.id,l.sku+' · units approved',l.quantity,{edit:editable?'number':null,check:chk,unit:'units'});
+   if(email||foLines(c).length===1)add('rate:'+l.id,l.sku+' · funding per unit',l.rate,{edit:editable?'number':null,check:chk,unit:cur});});
+  if(!email&&foLines(c).length>1)add('rate',"Funding per unit (all lines)",c.rate,{edit:editable?'number':null,check:chk,unit:cur});};
+ const editFo=LINE_STEPS.includes(stepId)&&c.stage===0&&!c.frontOffice?.loadReceipt;
+ switch(stepId){
+  case 'receive':{const m=c.sourceEmail||(c.messages||[])[0];if(m){add('from','From',m.sender||m.from);add('subject','Subject',m.subject);}else add('source','Came in through','Scenario library');add('case','Case number',c.id);break;}
+  case 'classify':add('requestType','Request type',String(f.requestType||'NEW').replace(/_/g,' ').toLowerCase(),{check:okFo(c,['program','amendment'])});add('vendor','Vendor',c.vendor,{check:okFo(c,['program'])});add('pricingMode','Pricing mode',String(f.pricingMode||c.pricingMode||'').toLowerCase(),{check:okFo(c,['pricing'])});break;
+  case 'extract':add('program','Programme',c.program,{check:okFo(c,['program'])});add('approval','Approval',c.approval,{check:okFo(c,['approval'])});add('validFrom','Valid from',f.validFrom,{check:okFo(c,['dates'])});add('validTo','Valid to',f.validTo,{check:okFo(c,['dates'])});lineFields(editFo);break;
+  case 'completeness':model.foChecks(c).filter(x=>x.status!=='NOT_APPLICABLE').forEach(x=>add('chk:'+x.key,x.reason,x.actual==null?(x.status==='VALID'?'Present':'Missing'):x.actual,{check:x.status==='VALID'?x.reason:''}));lineFields(editFo);break;
+  case 'calculate':lineFields(editFo);foLines(c).forEach(l=>add('fund:'+l.id,l.sku+' · funding',num(l.quantity*l.rate),{unit:cur,check:'Units × funding per unit'}));add('authorized','Total funding authorised',t.authorized,{unit:cur,check:'Sum of the lines'});break;
+  case 'quality':model.foChecks(c).filter(x=>x.status!=='NOT_APPLICABLE').forEach(x=>add('chk:'+x.key,x.reason,x.status==='VALID'?'Passes':'Fails',{check:x.status==='VALID'?x.reason:''}));break;
+  case 'verify':Object.entries(model.foReviewFields(c)).filter(([,x])=>x.status==='REVIEW').forEach(([k,x])=>add('review:'+k,k+' (agent unsure, '+Math.round((x.confidence||0)*100)+'% sure)',x.value,{quote:x.source?.quote||''}));add('program','Programme',c.program);add('units','Units approved',c.approved,{unit:'units'});add('authorized','Funding authorised',t.authorized,{unit:cur});add('validity','Valid',(f.validFrom||'')+' to '+(f.validTo||''));break;
+  case 'sap':add('agreement','Agreement',f.loadReceipt?.id||'Created at this step');add('lines','Lines',foLines(c).length);add('units','Units',c.approved,{unit:'units'});add('authorized','Funding',t.authorized,{unit:cur});break;
+  case 'readback':{const rb=model.readBack(c);rb.checks.forEach(x=>add('rb:'+x.label,x.label,x.found,{check:x.ok?'Matches the approved programme ('+x.expected+')':''}));break;}
+  case 'sales':{const done=did(c,'sales',1),chk=c.stage>=1?okIn(model.boChecks(c),['lines','quantity']):'';boLines(c).forEach(l=>add('sold:'+l.id,l.sku+' · units sold (invoice '+l.invoice+')',l.quantity,{edit:c.stage===1&&!done?'number':null,unit:'units',check:chk}));add('sold','Total units sold',c.sold,{unit:'units',check:chk});break;}
+  case 'claim':case 'claimqa':{const chk=model.boChecks(c);boLines(c).forEach(l=>add('line:'+l.id,l.sku+' · '+l.quantity+' × '+l.rate,num(l.quantity*l.rate),{unit:cur,check:okIn(chk,['lines'])}));add('claim','Claim amount',t.claim,{unit:cur,check:okIn(chk,['quantity','lines'])});if(stepId==='claimqa'){add('duplicates','Duplicate lines',(model.backOffice(c).excluded||[]).length?'Excluded':'None',{check:okIn(chk,['lines','completeness'])});add('grouping','Grouping',model.backOffice(c).groupingPolicy?.id,{check:okIn(chk,['grouping'])});}break;}
+  case 'approve':add('claim','Claim amount',t.claim,{unit:cur,check:okIn(model.boChecks(c),['quantity','lines'])});add('payee','Payee',model.backOffice(c).payee,{check:okIn(model.boChecks(c),['payee'])});add('docs','Debit notes',(c.debitNotes||model.boDocuments(c)).map(d=>d.id).join(', '));break;
+  case 'issue':{const m=model.debitNoteEmail(c),editable=c.stage===1;add('to','To (demo vendor address)',m.to);add('mailSubject','Subject',(c.debitNoteEmail||m).subject,{edit:editable?'text':null});add('mailBody','Email',(c.debitNoteEmail||m).body,{edit:editable?'textarea':null});break;}
+  case 'send':add('to','Sent to',c.debitNoteEmail?.to||'—');break;
+  case 'response':{const r=c.recovery,replied=!!(r?.credits?.length||r?.dispute||r?.noResponse);add('vendorReply','Vendor reply'+(replied?'':' to simulate'),c.autopilot?.vendorScenario||'CREDIT_NOTE',{edit:c.stage===2&&!replied?'select':null,options:model.VENDOR_REPLIES.map(k=>[k,model.VENDOR_REPLY_LABELS[k]])});add('claim','Debit sent',t.claim,{unit:cur});if(replied)add('credit','Credit received',t.credit,{unit:cur});break;}
+  case 'match':(c.recovery?.credits||[]).forEach(x=>add('credit:'+x.id,'Credit '+x.id,x.amount,{unit:cur,check:x.matched?'Matched to '+(x.debitRefs||[]).join(', '):''}));add('residual','Balance',t.residual,{unit:cur});break;
+  case 'confirm':case 'reconcile':{const chk=model.recoveryChecks(c,{posting:stepId==='reconcile'});add('claim','Claim',t.claim,{unit:cur,check:okIn(chk,['documents'])});add('credit','Credited',t.credit,{unit:cur,check:okIn(chk,['creditIdentity','allocations'])});add('residual','Balance',t.residual,{unit:cur,check:okIn(chk,['residual'])});break;}
+  case 'route':case 'post':case 'postqa':{const ap=c.recovery?.ap||{};add('instruction','AP instruction',ap.instruction?.id||'Prepared at Hand to AP');add('credit','Credit to post',t.credit,{unit:cur});if(stepId!=='route')add('posting','Posting',ap.ack?.id||'Not posted yet');break;}
+  case 'clear':add('residual','Balance after clearing',t.residual,{unit:cur,check:t.residual===0?'Balance is zero':''});break;
+  case 'close':add('status','Case',c.stage===4?'Closed':'Ready to close');add('trail','Steps on the record',(c.autopilot?.trail||[]).length);break;
+ }
+ const edits=c.handEdits?.[stepId]||{};F.forEach(x=>{if(edits[x.key])x.edited=edits[x.key];});
+ return F;
+}
+/** A person's edits to a step's values, checked and recorded before the step is done. Returns what changed. */
+function applyEdits(c,stepId,values,actor){
+ const fields=form(c,stepId),changes=[];if(!values||typeof values!=='object')return changes;
+ const trial=clone(c),before=new Set();
+ const boFails=x=>model.boChecks(x).filter(k=>!k.ok).map(k=>k.reason),foFails=x=>model.foChecks(x).filter(k=>k.status==='FAIL').map(k=>k.reason);
+ const stage1=trial.stage===1;(stage1?boFails(c):c.stage===0?foFails(c):[]).forEach(r=>before.add(r));
+ for(const [key,raw] of Object.entries(values)){
+  const fd=fields.find(x=>x.key===key);if(!fd||!fd.edit||['mailSubject','mailBody'].includes(key))continue;
+  const val=fd.edit==='number'?Number(raw):String(raw).trim();if(String(val)===String(fd.value))continue;
+  if(fd.edit==='number'&&(!Number.isFinite(val)||val<0))throw Error(fd.label+' must be a number of 0 or more');
+  const [kind,id]=key.split(':');
+  if(kind==='qty'){if(!Number.isSafeInteger(val)||val<1)throw Error(fd.label+' must be a whole number of 1 or more');for(const k of ['requestedLines','preparedLines'])(trial.frontOffice[k]||[]).forEach(l=>{if(l.id===id)l.quantity=val;});trial.approved=foLines(trial).reduce((n,l)=>n+l.quantity,0);}
+  else if(kind==='rate'){if(val<=0)throw Error(fd.label+' must be more than 0');const sku=id?foLines(trial).find(l=>l.id===id)?.sku:null;for(const k of ['requestedLines','preparedLines'])(trial.frontOffice[k]||[]).forEach(l=>{if(!id||l.id===id)l.rate=val;});if(!id||foLines(trial).length===1)trial.rate=val;(trial.salesLines||[]).forEach(l=>{if(!sku||l.sku===sku)l.rate=val;});}
+  else if(kind==='sold'){if(!Number.isSafeInteger(val))throw Error(fd.label+' must be a whole number');const b=model.backOffice(trial);for(const k of ['sourceLines','preparedLines'])b[k].forEach(l=>{if(l.id===id){if(l.grossQuantity!==undefined)l.grossQuantity=val+(l.returned||0)+(l.cancelled||0);l.quantity=val;}});const i=b.preparedLines.findIndex(l=>l.id===id);if(trial.salesLines?.[i])trial.salesLines[i].quantity=val;trial.sold=b.preparedLines.reduce((n,l)=>n+l.quantity,0);}
+  else if(key==='vendorReply'){if(!model.VENDOR_REPLIES.includes(val))throw Error('Pick one of the listed vendor replies');trial.autopilot.vendorScenario=val;}
+  else continue;
+  changes.push({key,label:fd.label,from:fd.value,to:val});
+ }
+ if(!changes.length)return changes;
+ // FO quantities cannot fall below what the demo will later sell under the programme.
+ if(trial.stage===0&&trial.sold>trial.approved)throw Error('Approved units ('+trial.approved+') cannot be fewer than the '+trial.sold+' units the demo sells under this programme');
+ if(trial.stage===0&&trial.origin==='EMAIL')for(const s of trial.salesLines||[]){const l=foLines(trial).find(x=>x.sku===s.sku);if(l&&s.quantity>l.quantity)throw Error(l.sku+': approved units ('+l.quantity+') cannot be fewer than the '+s.quantity+' units the demo sells');}
+ const after=stage1?boFails(trial):trial.stage===0?foFails(trial):[],fresh=after.find(r=>!before.has(r));
+ if(fresh)throw Error('That change does not pass the agent\'s check: '+fresh);
+ Object.keys(c).forEach(k=>delete c[k]);Object.assign(c,trial);
+ const at=now(),log=((c.handEdits=c.handEdits||{})[stepId]=c.handEdits[stepId]||{});
+ changes.forEach(x=>{log[x.key]={from:x.from,to:x.to,by:actor,at};});
+ model.event(c,'Edited by a person',changes.map(x=>x.label+': '+x.from+' → '+x.to).join('; '),actor,{stepId,edits:clone(changes)});
+ return changes;
+}
+const API={form,applyEdits,POLICY,SCENARIO_TAGS,FAILABLE,AGENT_TASKS,PURPOSE,CHECKPOINTS,tags,start,configure,stop,nextMove,step,view,agentReady,manualBy,handover,byHand,settle};
 if(node)module.exports=API;root.LifecycleAutopilot=API;
 })(typeof window!=='undefined'?window:globalThis);

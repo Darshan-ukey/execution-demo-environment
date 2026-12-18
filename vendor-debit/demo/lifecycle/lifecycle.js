@@ -488,25 +488,23 @@ function apNotices(c){const P=root.LifecycleAutopilotUI;if(!P||!c?.autopilot)ret
  *  recorded as theirs. For Send debit note the drafted email is shown first and can be edited; it goes only to the
  *  vendor's demo address and is simulated. */
 function byHandModal(c){
- const P=root.LifecycleAutopilot,S=root.LifecycleSteps;
+ const P=root.LifecycleAutopilot,S=root.LifecycleSteps,U=root.LifecycleAutopilotUI;
  const plan=(()=>{const ctl=c.control;try{c.control='AI';return P.nextMove(c);}finally{c.control=ctl;}})();
- const st=plan&&AUTOPILOT_RUN.includes(plan.kind)&&S.find(plan.stepId);
- if(!st){toast(plan?.kind==='HANDOVER'?'Press '+plan.button+' first.':'There is no step to do by hand right now.');return;}
- const actor=persona==='supervisor'?'Morgan Lee':'Aisha Shah';
- const send=extra=>{const action={type:'AUTOPILOT_BY_HAND',stepId:st.id,reason:$('manualReason').value,...extra};
+ const review=plan?.kind==='STOP'&&plan.compare==='source';
+ const st=plan&&(AUTOPILOT_RUN.includes(plan.kind)||plan.kind==='HANDOVER'||review)&&S.find(plan.stepId);
+ if(!st){toast(plan?.reason?root.LifecycleSteps.reasonText(plan.reason):'There is no step to do by hand right now.');return;}
+ const actor=persona==='supervisor'?'Morgan Lee':'Aisha Shah',held=c.control==='HUMAN',h=screenHelpers();
+ const values=()=>{const out={};document.querySelectorAll('#modal [data-vfield]').forEach(x=>{if(!['mailSubject','mailBody'].includes(x.dataset.vfield))out[x.dataset.vfield]=x.value;});return out;};
+ const mail=()=>{const sub=document.querySelector('#modal [data-vfield="mailSubject"]'),body=document.querySelector('#modal [data-vfield="mailBody"]');return sub||body?{subject:sub?.value||'',body:body?.value||''}:undefined;};
+ const send=handBack=>{const action={type:'AUTOPILOT_BY_HAND',stepId:st.id,reason:$('manualReason').value,values:values(),email:mail(),handBack};
   if(remote)return sendRemote(c,action);
-  P.byHand(c,{stepId:st.id,actor,reason:action.reason,email:action.email});c.version++;apLast.delete(c.id);save();render();toast(st.name+' done by hand.');};
- if(st.id==='issue'){
-  const mail=model.debitNoteEmail(c),docs=c.debitNotes||model.boDocuments(c);
-  modal('Do it by hand: Send debit note','<p>This creates the debit note and emails it to the vendor. In this demo the email goes only to the vendor\'s demo address and is simulated: nothing leaves the app.</p>'
-   +'<p><strong>Debit note'+(docs.length>1?'s':'')+':</strong> '+esc(docs.map(d=>d.id+' · '+d.quantity+' units · '+money(c,d.amount)).join('; '))+'</p>'
-   +'<label>From<input value="'+esc(mail.from)+'" disabled></label><label>To (demo vendor address)<input value="'+esc(mail.to)+'" disabled></label>'
-   +'<label>Subject<input id="mailSubject" value="'+esc(mail.subject)+'"></label><label>Email<textarea id="mailBody" rows="12">'+esc(mail.body)+'</textarea></label>'
-   +'<label>Your note for the case<textarea id="manualReason">Checked the debit note and sent the email by hand.</textarea></label>',
-   ()=>send({email:{subject:$('mailSubject').value,body:$('mailBody').value}}));
-  const ok=document.querySelector('#modal .modal-actions button:last-child');if(ok)ok.textContent='Send (simulated)';
-  return;}
- modal('Do it by hand: '+st.name,'<p>You finish this step yourself. The agent or connector is skipped, your note goes on the case as what you did, and the case moves on'+(c.control==='HUMAN'?' while you keep control':'')+'. Anything this step sends is still simulated.</p><label>What did you check or do?<textarea id="manualReason">Checked and completed by hand.</textarea></label>',()=>send({}));
+  P.byHand(c,{stepId:st.id,actor,reason:action.reason,email:action.email,values:action.values,handBack});c.version++;apLast.delete(c.id);save();render();toast(st.name+(review?' values confirmed.':' marked complete by hand.'));};
+ const intro=plan.kind==='HANDOVER'?'<p>'+esc(plan.from)+' is done. Marking this step complete also starts '+esc(plan.to)+'.</p>':'';
+ const what=review?'<p>The agents were not sure of a value read from the email. Check it against the email and confirm it.</p>':st.id==='issue'?'<p>This creates the debit note and emails it to the vendor. In this demo the email goes only to the vendor\'s demo address and is simulated: nothing leaves the app.</p>':'<p>You do this step yourself, on the same screen the agent uses. Change any value that is wrong, then mark it complete. Anything this step sends is still simulated.</p>';
+ modal('Step '+(S.STEPS[st.stage].findIndex(x=>x.id===st.id)+1)+' · '+st.name+' · '+(review?'confirm values':'by hand'),intro+what+(U?.stepValues?U.stepValues(c,st.id,h,{form:true}):'')
+  +'<label>Your note for the case<textarea id="manualReason">'+(review?'Checked the value against the email.':'Checked the values and completed the step by hand.')+'</textarea></label>',()=>send(false));
+ const ok=$('confirmModal');if(ok)ok.textContent=review?'Confirm':st.id==='issue'?'Send (simulated) and mark complete':held?'Mark complete · I keep the case':'Mark complete';
+ if(held&&ok&&!review){const back=document.createElement('button');back.textContent='Mark complete · hand the next step to the autopilot';back.onclick=()=>{try{send(true);$('modal').close();save();render();}catch(e){$('modalError').textContent=e.message;}};ok.before(back);}
 }
 function autopilotAction(action){
  if(!['apstart','apstartstep','apstop','apcompare','apnext','aphandover','stepbyhand'].includes(action))return false;
