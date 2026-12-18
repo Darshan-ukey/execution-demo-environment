@@ -105,3 +105,18 @@ test('the commercial activity step and the claim step each show only their own o
  assert.match(text('sales'),/Sales pulled from SAP \(simulated\)/);assert.doesNotMatch(text('sales'),/Admission checks/);
  assert.match(text('claim'),/Admission checks/);assert.doesNotMatch(text('claim'),/Invoice/,'the claim does not list the sales invoices again');
 });
+
+test('step 9 ends the Front Office with a green Validated result when SAP matches the approved programme',()=>{
+ const ctx=vm.createContext({console,Date,Intl});ctx.window=ctx;
+ for(const f of ['../core/lifecycle-steps.js','../core/lifecycle-model.js','../core/lifecycle-mail.js','../core/lifecycle-autopilot.js','../demo/lifecycle/step-output.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),ctx);
+ const M=ctx.LifecycleModel,P=ctx.LifecycleAutopilot,S=ctx.LifecycleSteps,O=ctx.LifecycleStepOutput;
+ const all=M.makeCases(),c=all.find(x=>x.id==='LC-S01')||all[0];P.start(c,{actor:'Aisha Shah',stepMode:true});
+ const h={esc:x=>String(x??''),model:M,steps:S,money:(c,v)=>String(v),STAGES:['Front Office','Back Office','Collection','AP Posting'],running:()=>null,remote:false,viewingRun:false,totals:M.totals};
+ const before=O.panel(c,0,h,'readback');assert.doesNotMatch(before,/so-validated/,'no result before step 9 runs');
+ for(let i=0;i<14;i++){const m=P.nextMove(c);if(!['ACT','AGENT','FAIL'].includes(m.kind))break;P.step(c,{expected:m.id,actor:'Aisha Shah',simulateAgents:true});}
+ const html=O.panel(c,0,h,'readback');
+ assert.match(html,/✓ Validated: programme .+ matches SAP/);
+ assert.match(html,/(\d+) of \1 fields match the approved programme/);
+ assert.match(html,/Press Start Back Office to go on/);
+ assert.equal(P.view(c,0).find(s=>s.id==='readback').status,'done');
+});

@@ -164,6 +164,11 @@ function panel(c,stage,h,focus){
   if(hist.length)body+=`<details class="so-hist"><summary>Recorded on the case · ${hist.length}</summary><ul>${hist.map(x=>`<li><strong>${e(x.title)}</strong> ${e(x.detail||'')} <small>${e(x.actor||'')} · ${e(when(x.at))}</small></li>`).join('')}</ul></details>`;
  }
  const AP=root.LifecycleAutopilot,waits=AP?.simWaits&&stage===c.stage&&picked.status!=='done'&&!h.viewingRun?AP.simWaits(c).filter(w=>w.stepId===picked.id&&(h.remote||!w.email)):[];
+ // Step 9 ends the Front Office: a clear green result says the programme in SAP matches what was approved.
+ if(picked.id==='readback'&&picked.status==='done'&&h.model?.readBack){let rb=null;try{rb=c.frontOffice?.readBack||h.model.readBack(c);}catch{}
+  const all=arr(rb?.checks),ok=all.filter(x=>x.ok).length;
+  if(all.length)body=(ok===all.length?`<section class="so-sec so-validated" role="status"><h4>✓ Validated: programme ${e(c.program)} matches SAP</h4><p>${ok} of ${all.length} fields match the approved programme${rb.id?' · agreement '+e(rb.id):''}. The Front Office is complete.${(()=>{try{const n=root.LifecycleAutopilot?.nextMove?.(c);return n?.kind==='HANDOVER'&&n.to==='Back Office'?' Press Start Back Office to go on.':'';}catch{return '';}})()}</p></section>`
+   :`<section class="so-sec so-mismatch" role="status"><h4>✕ SAP does not match the approved programme</h4><p>${ok} of ${all.length} fields match. Check the rows marked No below.</p></section>`)+body;}
  if(waits.length)body=`<section class="so-sec so-sim"><h4>Waiting on ${e(waits[0].who)}</h4>${waits.map(w=>`<button class="primary" data-act="simreply" data-kind="${e(w.kind)}">${e(w.label)}</button>`).join(' ')}<small>An agent writes a fresh reply within this programme\u2019s rules.</small></section>`+body;
  const by=last?.by||picked.by||'',at=last?.at||task?.finishedAt||hist.at(-1)?.at;
  return `<div class="step-output" data-step-output="${e(picked.id)}"><div class="so-head"><div><span class="eyebrow">${e(h.STAGES[stage])} · step ${i+1} of ${list.length}</span><h3>${e(picked.name)}</h3><small>${e(STATUS[picked.status]||picked.status)}${by?' · '+e(by):''}${at?' · '+e(when(at)):''}</small></div>`
