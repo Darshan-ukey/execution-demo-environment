@@ -26,7 +26,21 @@ test('connected workspace offers Receive an email, sends it to the server intake
  await p.node('demoSend').onclick();for(let i=0;i<5;i++)await tick();
  const sent=p.posts.find(x=>x.type==='LIFECYCLE_DEMO_EMAIL');assert.equal(sent.subject,'Load PRG-AST-1 [dispute]');assert.match(sent.body,/quantity 70/);assert.equal(sent.replyTo,undefined);
  assert.match(p.app(),/VD-demo-1/);assert.match(p.app(),/Demo inbox/);
+ // Case 360 and the full case history are tabs on the case screen in the connected workspace too.
+ assert.match(p.app(),/data-tab="history"[^>]*>Case 360/);p.click({tab:'history'});
+ assert.match(p.app(),/Journey/);assert.match(p.app(),/Emails and messages/);assert.match(p.app(),/Complete case history/);
 });
 test('demo data mode keeps its own local email dialog and hides Reconnect Gmail',()=>{
  const p=page(()=>({cases:[]}));assert.match(p.app(),/data-act="newemail"/);assert.doesNotMatch(p.app(),/data-act="demoinbox"/);assert.equal(p.node('reconnectGmail').hidden,true);
+});
+test('Scenario library lists the 17 guided scenarios with when, what to look at and the DTP step order',()=>{
+ const p=page(()=>({cases:[]}));p.click({nav:'scenarios'});const h=p.app();
+ assert.match(h,/17 guided scenarios/);
+ assert.equal((h.match(/class="gd-card lib-card"/g)||[]).length,17);
+ assert.equal((h.match(/When it applies/g)||[]).length,17);assert.equal((h.match(/DTP step order · \d+ steps/g)||[]).length,17);
+ assert.equal((h.match(/data-guided="run"/g)||[]).length,17);
+ assert.match(h,/SAP posting fails[\s\S]*?planned failure “sap”/);
+ assert.match(h,/<span class="lib-person">Confirm the reseller · done by Aisha Shah<\/span>/);
+ assert.match(h,/Case families in the work queue/);assert.match(h,/data-scenario="LC-S01"/);
+ p.click({guided:'run',gid:'G13'});assert.match(p.app(),/One credit note settles three claims/);
 });

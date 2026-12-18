@@ -43,5 +43,57 @@ function highlight(container,st){
 }
 /** Keep the newest check, the handover box or the end card in view inside the agent pane. */
 function follow(paneEl){if(!paneEl)return;const el=paneEl.querySelector('.gd-hand,.gd-end,.gd-now')||paneEl.querySelector('.gd-checks li:last-child');if(!el)return;const want=el.offsetTop+el.offsetHeight+16-paneEl.clientHeight;if(want>paneEl.scrollTop)paneEl.scrollTop=want;}
-root.LifecycleGuidedUI={picker,player,shot,highlight,follow,sheet};
+
+/* Scenario library: the 17 guided scenarios with what each shows, when it applies,
+   what to look at, and the DTP step order taken from the scenario's own script. */
+const NOTES={
+ G01:{when:'The programme is already in the master, every approved unit sells and the vendor pays the claim in full.',work:'Nothing needs a person. Point at the master checks in Front Office and the credit match in Collections.'},
+ G02:{when:'Fewer units sell than the programme approved.',work:'Back Office claim step: sold units come from SAP sales and the claim stops at the units sold.'},
+ G03:{when:'The vendor settles several debit note lines with one credit note.',work:'Collections: the one credit note is matched to each debit note line.'},
+ G04:{when:'The vendor pays less than the claim and gives no reason.',work:'Collections: the email agent sends a reminder for the open amount and the balance follows.'},
+ G05:{when:'The vendor disputes the claimed quantity.',work:'Disputes: the agent checks SAP sales lines and contests only the open balance.'},
+ G06:{when:'The programme pays a percentage of price, and the vendor disputes part of the claim.',work:'Back Office claim and Disputes: the price basis behind the amount and the contest.'},
+ G07:{when:'The vendor does not answer the debit note by the due date.',work:'Collections: the reminder from the email agent, then the credit note.'},
+ G08:{when:'A new cost programme where the intake agent is less than 80% sure of a field.',work:'Front Office handover: Aisha compares the reseller with the email line and confirms it, then the agents carry on.'},
+ G09:{when:'The credit note quotes a debit note reference we do not have.',work:'Collections handover: Rohan checks amount, vendor and programme and confirms the match.'},
+ G10:{when:'The SAP agreement load fails.',work:'Front Office handover: Aisha checks the agreement against the email and completes the load by hand.'},
+ G11:{when:'The vendor rejects the whole claim.',work:'Disputes handover: Morgan contests the claim with the SAP sales evidence and the vendor credits it.'},
+ G12:{when:'The vendor takes claims in its own portal.',work:'Back Office issue step: the claim goes to the portal and the debit note email still goes out.'},
+ G13:{when:'One vendor credit note pays several open debit notes.',work:'Collections: payment report lines matched on invoice and VPN, then the credit split across the three claims.'},
+ G14:{when:'The vendor lowers its cost price and stock on hand on the effective date is protected.',work:'Back Office: stock held times the cost drop. Collections: the first credit is short, the dispute waits for the second credit.'},
+ G15:{when:'Units go back to the vendor under a return authorisation (RMA).',work:'Collections: the vendor credits fewer units, a reclaim opens and Rohan sends the proof of delivery.'},
+ G16:{when:'A rebate credit arrives before any claim exists.',work:'Back Office: the credit is held on the PTR balance until the Business Manager sends the country split; country claims are then matched to it.'},
+ G17:{when:'Special pricing (SPR) claims are still open at month end.',work:'Collections: the batch goes to the SPR loss account only after both the Business Manager and Vendor Rebates approve; Morgan gives the second approval.'}
+};
+const OUTCOME_TAG={CREDIT_NOTE:'credit',CLUBBED_CREDIT_NOTE:'clubbed',PARTIAL_CREDIT:'partial',DISPUTE:'dispute',NO_RESPONSE:'no-reply',WRONG_REFERENCE:'wrong-ref',REJECTED:'rejected'};
+const GROUPS=[
+ ['Clean path','The agents run the case from email to close with no person.',['G01','G02','G03','G12']],
+ ['Vendor exceptions the agents handle','The vendor answers in an unusual way and the agents still close the case.',['G04','G05','G06','G07']],
+ ['A person validates one step','The case stops at one step, a named person checks the evidence on the same screen, then hands back to the agents.',['G08','G09','G10','G11']],
+ ['Special claims and settlements','Back Office routes from the claiming and collections DTP, shown on a claim sheet.',['G13','G14','G15','G16','G17']]
+];
+let SEQ=null;
+function sequences(G){
+ if(SEQ)return SEQ;SEQ={};
+ let base=new Set();
+ for(const s of G.SCENARIOS){try{const d=G.build(s.id),by=[];for(const f of d.frames){let w=by.find(x=>x[0]===f.workbench);if(!w)by.push(w=[f.workbench,[]]);w[1].push({t:f.title,person:!!f.person,hand:!!f.handover});}SEQ[s.id]={by,n:d.frames.length};if(s.id==='G01')base=new Set(d.frames.map(f=>f.title));}catch(e){SEQ[s.id]={by:[],n:0,error:e.message};}}
+ for(const v of Object.values(SEQ))for(const [,l] of v.by)for(const x of l)x.diff=!base.has(x.t);
+ return SEQ;
+}
+function libCard(G,s,i){
+ const n=NOTES[s.id]||{},q=sequences(G)[s.id]||{by:[]},M=root.LifecycleModel;
+ const seq=q.by.map(([w,l])=>`<li><strong>${esc(w)}</strong>: ${l.map(x=>x.hand?`<span class="lib-hand">${esc(x.t.replace(/^(Needs a person|Step failed): /,'Hand to a person: '))}</span>`:x.person?`<span class="lib-person">${esc(x.t)}</span>`:x.diff?`<b>${esc(x.t)}</b>`:esc(x.t)).join(' → ')}</li>`).join('');
+ let live='';
+ if(!s.special&&M?.makeCases){const c=M.makeCases().find(x=>x.id===s.base),tag=OUTCOME_TAG[s.reply];if(c&&tag)live=`<p class="lib-live"><b>Try it live:</b> Connected demo workspace → Receive an email → programme ${esc(c.program)} (${esc(c.vendor)}) → vendor outcome “${esc(tag)}”${s.failAt?` → planned failure “${esc(s.failAt)}”`:''}.</p>`;}
+ return `<article class="gd-card lib-card"><small>Guided scenario ${i+1}${s.special?' · '+esc(s.kind):''}</small><h3>${esc(s.title)}</h3><p>${esc(s.story)}</p>
+<dl class="lib-notes"><dt>When it applies</dt><dd>${esc(n.when||'')}</dd><dt>What to look at</dt><dd>${esc(n.work||'')}</dd></dl>
+<details class="lib-seq"><summary>DTP step order · ${q.n} steps</summary><ol>${seq}</ol><small>Bold steps differ from the clean path. Amber steps are where a person takes over.</small></details>
+${live}<div class="lib-foot">${s.decide?'<span class="pill amber">A person validates one step</span>':'<span class="pill green">Fully automatic</span>'}<button class="primary" data-guided="run" data-gid="${s.id}">Run guided</button></div></article>`;
+}
+function library(G){
+ const idx=new Map(G.SCENARIOS.map((s,i)=>[s.id,i]));
+ return `<div class="intro"><div><div class="eyebrow">Scenario library · ${G.SCENARIOS.length} guided scenarios</div><h2>Which scenario to show, and what to point at</h2><p>Each card says when the situation happens at Ingram, what to look at while it runs, and the order of DTP steps across Front Office, Back Office, Collections and AP. Run guided plays it on the real workbench screens with demo data, the same way every time. Nothing reaches Gmail or the database.</p></div></div>`
+  +GROUPS.map(([title,blurb,ids])=>`<div class="gd-group"><div class="eyebrow">${esc(title)}</div><p>${esc(blurb)}</p></div><div class="gd-cards">${ids.filter(id=>idx.has(id)).map(id=>libCard(G,G.SCENARIOS[idx.get(id)],idx.get(id))).join('')}</div>`).join('');
+}
+root.LifecycleGuidedUI={picker,player,shot,highlight,follow,sheet,library};
 })(typeof window!=='undefined'?window:globalThis);
