@@ -149,3 +149,16 @@ test('the debit note email lists the claim line by line, and Collection step 2 s
  const src=fs.readFileSync(path.join(__dirname,'../demo/lifecycle/step-output.js'),'utf8');
  assert.match(src,/title:'Claim lines'/);assert.match(src,/title:'Vendor reply email'/);assert.match(src,/slice\(0,4000\)/);
 });
+
+test('FO step 4 lists the vendor, vendor code, reseller and price list checks, and a wrong reseller fails',()=>{
+ const ctx=vm.createContext({console,Date,Intl});ctx.window=ctx;
+ for(const f of ['../core/lifecycle-steps.js','../core/lifecycle-model.js','../core/lifecycle-mail.js','../core/lifecycle-autopilot.js','../demo/lifecycle/step-output.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),ctx);
+ const M=ctx.LifecycleModel,P=ctx.LifecycleAutopilot,S=ctx.LifecycleSteps,O=ctx.LifecycleStepOutput;
+ const all=M.makeCases(),c=all.find(x=>x.id==='LC-S01')||all[0];P.start(c,{actor:'A',stepMode:true});
+ for(let i=0;i<4;i++){const m=P.nextMove(c);if(!['ACT','AGENT','FAIL'].includes(m.kind))break;P.step(c,{expected:m.id,actor:'A',simulateAgents:true});}
+ const h={esc:x=>String(x??''),model:M,steps:S,money:(c,v)=>String(v)+' '+c.currency,totals:M.totals,lastStep:()=>null,pace:8,STAGES:['FO','BO','Collection','AP'],when:String};
+ const out=O.panel(c,0,h,'completeness');
+ for(const x of [/Vendor is in the vendor master/,/Vendor code matches the vendor name/,/Reseller is registered with Aster Technologies/])assert.match(out,x);
+ assert.doesNotMatch(out,/<td>Fail<\/td>/);
+ const bad=O.panel({...c,reseller:'R-NOR-01'},0,h,'completeness');assert.match(bad,/Reseller is registered with Aster Technologies<\/td><td>Fail/);
+});

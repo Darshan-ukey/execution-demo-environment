@@ -66,3 +66,9 @@ test('a finished workbench stays on screen with every step ticked until its Star
  assert.match(bo,/<h3>Back Office/);assert.match(bo,/Back Office complete/);assert.match(bo,/5 of 5 steps done/);assert.match(bo,/Claim lines/);assert.match(bo,/Start Collection/);
  h.click({stage:'2'});assert.match(h.nodes.get('app').innerHTML,/<h3>Collection/,'the next workbench can still be opened from the top bar');
 });
+
+test('long system case ids show as a short case number, and the full id stays searchable',()=>{
+ const {context}=browserHarness(),S=context.LifecycleShortId;
+ assert.equal(S({id:'VD-05015249-3c1d-4b7a-9e2f-1a2b3c4d5e6f'}),'VD-050152');
+ assert.equal(S({id:'VD-011'}),'VD-011');assert.equal(S({id:'VD-E01'}),'VD-E01');
+});

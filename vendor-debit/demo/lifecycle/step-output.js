@@ -23,6 +23,13 @@ function agentResult(c,stepId,entries){
  const list=tasks(c).filter(t=>ids.has(t.taskId)||t.stepId===TASK_FOR[stepId]);
  return list.at(-1)||null;
 }
+/** Master data checks the intake agent runs: vendor, vendor code against vendor name, reseller, SKUs on the price list. */
+function masterChecks(c){const V=root.LifecycleMail?.VENDORS;if(!V)return [];const read=c.readFields||{},code=String(c.vendorCode||'').toUpperCase(),v=V[code],out=[];
+ out.push(['Vendor is in the vendor master',!!v,v?v.name+' · '+code:(read.vendor||c.vendor||'not found')]);
+ if(read.vendorCode||code){const given=String(read.vendorCode||code).toUpperCase(),owner=Object.keys(V).find(k=>given===k||given.endsWith('-'+k)||given.startsWith(k+'-')||given.includes(k));out.push(['Vendor code matches the vendor name',!!v&&owner===code,(read.vendorCode||code)+' → '+(owner?V[owner].name:'unknown code')+(read.vendor&&v&&read.vendor!==v.name?' (email says '+read.vendor+')':'')]);}
+ const res=String(c.reseller||'').toUpperCase();if(v&&res)out.push(['Reseller is registered with '+v.name,v.resellers.includes(res),res]);
+ if(v&&c.origin==='EMAIL'){const skus=arr(c.readLines).map(l=>l.sku).filter(Boolean);if(skus.length){const off=skus.filter(k=>!v.skus[k]);out.push(['Every SKU is on the '+v.name+' price list',!off.length,off.length?'Not listed: '+off.join(', '):skus.join(', ')]);}}
+ return out;}
 function stepList(c,stage,h){
  if(c.autopilot&&root.LifecycleAutopilot)return root.LifecycleAutopilot.view(c,stage);
  return h.steps.view(c,stage,{}).map(s=>({...s,entries:[]}));
@@ -59,7 +66,8 @@ function facts(c,stepId,h){
    break;}
   case 'completeness':{
    const all=(m.foChecks?m.foChecks(c):[]).filter(x=>x.key!=='pricing'),res=x=>x.status==='VALID'?'Pass':x.status==='NA'||x.status==='NOT_APPLICABLE'?'Not needed':x.status==='REVIEW'?'Check':'Fail',show=v=>v==null||v===''?'—':Array.isArray(v)?v.join(' to '):String(v);
-   S.push({title:'Completeness checks · '+all.filter(x=>x.status==='VALID').length+' of '+all.length+' pass',table:{head:['Check','Result','Found on the case'],rows:all.map(x=>[x.reason||x.key,res(x),show(x.actual)])}});
+   const master=masterChecks(c),rows=[...master.map(x=>[x[0],x[1]?'Pass':'Fail',x[2]]),...all.map(x=>[x.reason||x.key,res(x),show(x.actual)])],passed=master.filter(x=>x[1]).length+all.filter(x=>x.status==='VALID').length;
+   S.push({title:'Completeness checks · '+passed+' of '+rows.length+' pass',table:{head:['Check','Result','Found on the case'],rows}});
    if(c.failure)S.push({text:'Still missing: '+e(c.failure.reason||c.failure.code)});
    break;}
   case 'calculate':{
