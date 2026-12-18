@@ -100,7 +100,7 @@ const STEPS=Object.freeze([
   step('quality','Quality check','AI','AI service did not respond in time'),
   step('verify','Verify','HUMAN'),
   step('sap','Create SAP agreement','SYSTEM','SAP rejected the agreement')],
- [step('sales','Pull eligible sales','SYSTEM','Sales register could not be read'),
+ [step('sales','Commercial activity: pull eligible sales','SYSTEM','Sales register could not be read'),
   step('claim','Build and check the claim','RULE','Sales lines do not match the program'),
   step('claimqa','Review duplicates and returns','AI','AI service did not respond in time'),
   step('approve','Approve debit','HUMAN'),
@@ -671,13 +671,13 @@ const PURPOSE=Object.freeze({
  quality:'Have the programme validation agent check the source, dates and pricing before loading.',
  verify:'Confirm the loaded values match the email. Demo policy approves this when every check passes.',
  sap:'Create the programme agreement in SAP (simulated) and keep the load receipt.',
- sales:'Run the commercial simulation: pull the sales made against the programme from SAP (simulated).',
+ sales:'Commercial activity, between Front Office and Back Office: Ingram sells against the loaded programme (simulated), and only the sold units become eligible for the claim.',
  claim:'Build the claim from eligible sales only, and check it against the programme.',
  claimqa:'Have the claim agent look for duplicates, returns and anything that does not match.',
  approve:'Approve the debit. Demo policy approves it when every claim check passes.',
  issue:'Create the debit note and email it to the vendor.',
  send:'Send the debit note and follow up until the vendor replies.',
- response:'Read the vendor reply: credit note, short payment, dispute or no reply.',
+ response:'Read the vendor\'s reply to the debit note (the vendor\'s action, simulated): credit note, short payment, dispute or no reply.',
  match:'Match the credit to the debit note, or settle the difference with the vendor.',
  confirm:'Confirm the claim is fully recovered. Demo policy confirms it when the balance is zero.',
  route:'Hand the matched credit to AP with the exact allocation.',
@@ -716,7 +716,7 @@ function start(c,{actor='Workflow orchestrator',text,stepMode}={}){
   record(c,{id:'classify',stepId:'classify',by:'Intake agent'},{detail:'New programme request from a PM/GTM sender.'});
   record(c,{id:'extract',stepId:'extract',by:'Intake agent'},{detail:'Read '+(c.readLines?.length||c.frontOffice?.requestedLines?.length||0)+' SKU line(s) for '+(c.program||'the programme')+'.'});
  }
- model.event(c,a.stepMode?'Step by step on':'Autopilot on',(a.stepMode?'Each step runs when you press Run next step, under demo policy '+POLICY+'.':'Agents run each step under demo policy '+POLICY+'.')+' A person is asked only when an agent fails or is unsure. Vendor reply to simulate: '+label(a.vendorScenario)+(a.failAt?'. Demo failure planned at: '+steps.find(a.failAt).name:'')+'.',actor);
+ model.event(c,a.stepMode?'Step by step on':'Autopilot on',(a.stepMode?'Each step runs when you press Run next step, under demo policy '+POLICY+'.':'Agents run each step under demo policy '+POLICY+'.')+' A person is asked only when an agent fails or is unsure.'+(c.stage>=1?' Vendor reply to simulate at Collection: '+label(a.vendorScenario)+'.':'')+(a.failAt?' Demo failure planned at: '+steps.find(a.failAt).name+'.':''),actor);
  return c;
 }
 function configure(c,{vendorScenario,failAt,stepMode}={},actor='Workflow orchestrator'){
@@ -726,7 +726,7 @@ function configure(c,{vendorScenario,failAt,stepMode}={},actor='Workflow orchest
  if(vendorScenario===undefined&&failAt===undefined)return c;
  if(vendorScenario!==undefined){if(!model.VENDOR_REPLIES.includes(vendorScenario))throw Error('Unknown vendor reply');if(model.recovery&&c.stage>=2&&(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse))throw Error('The vendor has already replied');a.vendorScenario=vendorScenario;}
  if(failAt!==undefined){if(failAt&&!FAILABLE.includes(failAt))throw Error('Choose a step an agent or connector does');a.failAt=failAt||null;if(failAt)delete a.failed[failAt];}
- model.event(c,'Autopilot settings changed','Vendor reply to simulate: '+label(a.vendorScenario)+'. Demo failure: '+(a.failAt?steps.find(a.failAt).name:'none')+'.',actor);
+ model.event(c,'Autopilot settings changed',(c.stage>=1||vendorScenario!==undefined?'Vendor reply to simulate at Collection: '+label(a.vendorScenario)+'. ':'')+'Demo failure: '+(a.failAt?steps.find(a.failAt).name:'none')+'.',actor);
  return c;
 }
 function stop(c,actor){if(!c.autopilot?.on)throw Error('AUTOPILOT_NOT_STARTED');c.autopilot.on=false;model.event(c,'Autopilot off','Steps are now done by people from the workbench.',actor);return c;}
@@ -1121,12 +1121,21 @@ function tracker(title,steps,foot){
 }
 const figures=items=>`<div class="figures">${items.map(([k,v,tone])=>`<div class="${tone||''}"><span>${k}</span><strong>${v}</strong></div>`).join('')}</div>`;
 
+/** True once the commercial activity has run. Under the autopilot it is its own step; a case moved by hand gets its sales with the programme load. */
+function salesDone(c){const a=c.autopilot;return c.stage>1||!a||!a.on&&!(a.trail||[]).length||(a.trail||[]).some(t=>t.move==='sales'&&t.stage===1);}
+/** Commercial activity: what happens between the programme load (Front Office) and the claim (Back Office). */
+function commercial(c,h){
+ const ok=salesDone(c),rcpt=c.frontOffice?.loadReceipt?.id,unsold=Math.max(0,(Number(c.approved)||0)-(Number(c.sold)||0));
+ return tracker('Commercial activity · simulated · between Front Office and Back Office',[['Programme '+h.esc(c.program)+' loaded in SAP'+(rcpt?' ('+h.esc(rcpt)+')':''),'ok'],[ok?'Sales made against the programme: '+c.sold+' units, invoice '+h.esc(c.invoice):'Sales against the programme: waiting for the commercial simulation',ok?'ok':''],[ok?'Eligible sales handed to Back Office for the claim':'Hand-off to Back Office waits for the sales',ok?'ok':'']],
+  'Ingram\'s own sales against the loaded programme, simulated. Only units sold can be claimed; unsold entitlement is never claimed.')
+  +figures([['Approved in the programme',String(c.approved)],['Sold against it',ok?String(c.sold):'Waiting'],['Not sold, not claimed',ok?String(unsold):'Waiting']]);
+}
 function claim(c,h){
- const sent=c.stage>1||c.outputIssued,docs=h.model.boDocuments(c),bad=h.model.boChecks(c).some(x=>!x.ok);
+ const sent=c.stage>1||c.outputIssued,docs=h.model.boDocuments(c),bad=h.model.boChecks(c).some(x=>!x.ok),ok=salesDone(c);
  const system=h.model.vendorChannel?.(c)==='SYSTEM';
- return tracker('Debit note · simulated',[['Sales pulled from SAP','ok'],['Debit note drafted by AI agent',bad?'bad':'ok'],[sent?'Approved':'Approval pending',sent?'ok':''],[sent?'Emailed to vendor by email agent':'Email not sent yet',sent?'ok':'']],
+ return commercial(c,h)+tracker('Debit note · simulated',[[ok?'Sales pulled from SAP':'Sales not pulled yet',ok?'ok':''],['Debit note drafted by AI agent',bad?'bad':'ok'],[sent?'Approved':'Approval pending',sent?'ok':''],[sent?'Emailed to vendor by email agent':'Email not sent yet',sent?'ok':'']],
   docs.map(d=>`${h.esc(d.id)} · ${d.quantity} units · ${h.money(c,d.amount)}`).join(' &nbsp;|&nbsp; ')+(system?' &nbsp;|&nbsp; This vendor also gets the claim from the system; the email still goes out':''))
-  +figures([['Approved units',String(c.approved)],['Sold (SAP)',String(c.sold)],['Claimable',h.money(c,h.totals(c).claim),'good']]);
+  +figures([['Approved units',String(c.approved)],['Sold (SAP)',ok?String(c.sold):'Waiting'],['Claimable',ok?h.money(c,h.totals(c).claim):'Waiting',ok?'good':'']]);
 }
 function collection(c,h){
  const r=h.model.recovery(c),t=h.totals(c),repl=r.route==='REPLACEMENT',got=repl?c.delivery:t.credit>0;
@@ -1222,10 +1231,13 @@ const AP=()=>root.LifecycleAutopilot;
 const LABEL={agentretry:'Retry the agent',stepretry:'Retry the step',stepmanual:'Do it by hand',acceptchange:'Accept the change',keepcurrent:'Keep current terms',matchcredit:'Match by amount and programme',resubmit:'Contest the claim',writeoff:'Write it off',returnai:'Hand back to the autopilot',resume:'Record correction',apcompare:'Compare and validate',extractionreview:'Confirm the fields'};
 const when=x=>x?new Date(x).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
 function options(list,value,label){return list.map(k=>`<option value="${k}"${k===value?' selected':''}>${label(k)}</option>`).join('');}
+// The vendor's reply is the vendor's own action: it comes after the debit note is emailed, at Collection.
+const replied=c=>c.stage>=2&&!!(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse);
+function vendorLine(c,h){const a=c.autopilot,l=h.model.VENDOR_REPLY_LABELS[a.vendorScenario]||a.vendorScenario;return c.stage<1?'':replied(c)?' Vendor replied: '+l+'.':' Vendor reply to simulate at Collection: '+l+'.';}
 function controls(c,h){
  const a=c.autopilot,steps=h.steps,M=h.model;
  return `<div class="ap-controls"><label>How it runs<select data-apset="stepMode"><option value="auto"${a.stepMode?'':' selected'}>Autopilot</option><option value="step"${a.stepMode?' selected':''}>Step by step</option></select></label>`
-  +`<label>Vendor reply to simulate<select data-apset="vendorScenario"${c.stage>=2&&(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse)?' disabled':''}>${options(M.VENDOR_REPLIES,a.vendorScenario,k=>h.esc(M.VENDOR_REPLY_LABELS[k]))}</select></label>`
+  +(c.stage>=1?`<label>Vendor's reply at Collection (simulated)<select data-apset="vendorScenario"${replied(c)?' disabled':''}>${options(M.VENDOR_REPLIES,a.vendorScenario,k=>h.esc(M.VENDOR_REPLY_LABELS[k]))}</select></label>`:'')
   +`<label>Demo failure<select data-apset="failAt"><option value="">None</option>${options(AP().FAILABLE,a.failAt,k=>h.esc(steps.find(k).name+' · '+h.model.STAGES[steps.find(k).stage]))}</select></label>`
   +(a.on?`<button class="small" data-act="apstop">Pause autopilot</button>`:`<button class="small primary" data-act="apstart">Resume autopilot</button>`)+`</div>`;
 }
@@ -1281,7 +1293,7 @@ function panel(c,h){
  const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
   :['run','Next: '+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(a.stepMode?'. Press Run next step.':move.kind==='AGENT'?' (agent working)':'')];
  const done=(a.trail||[]).length;
- return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded. Simulated vendor reply: ${e(h.model.VENDOR_REPLY_LABELS[a.vendorScenario]||a.vendorScenario)}.</small></div>${c.stage<4?controls(c,h):''}</div>`
+ return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded.${e(vendorLine(c,h))}</small></div>${c.stage<4?controls(c,h):''}</div>`
   +(stepper?`<div class="ap-stepper"><button class="primary" data-act="apnext">Run next step</button><small>Runs ${e(h.steps.find(move.stepId)?.name||move.title||'the next step')} only, then shows what it checked and produced.</small></div>`:'')
   +lastRun(h.lastStep?.(c.id),h)
   +(move.kind==='STOP'?handover(c,move,h):'');
@@ -1813,7 +1825,6 @@ function emailModal(start){
 /** Connected mode: a typed email goes to the server's own intake, the same one Gmail mail uses, and is labelled as from the demo inbox. */
 const DEMO_FROM='pm-gtm.demo@wns.com';
 const demoInbox=c=>[c?.sourceEmail?.messageId,...(c?.sourceEmail?.messages||[]).map(m=>m.messageId),...(c?.messages||[]).map(m=>m.messageId)].some(id=>/^DEMO-INBOX-/.test(id||''));
-const DEMO_OUTCOMES=[['','Not set: the vendor reply is played later'],['credit','Vendor pays in full'],['partial','Vendor pays part'],['split','Vendor sends two credit notes'],['clubbed','One credit note covers several debits'],['dispute','Vendor disputes the debit'],['overpaid','Vendor pays too much'],['wrong-ref','Vendor quotes the wrong invoice'],['rejected','Vendor rejects the claim'],['no-reply','Vendor does not reply']];
 const DEMO_FAILS=[['','No planned failure'],['quality','Programme check fails once'],['sap','SAP load fails once'],['claim','Claim build fails once'],['reconcile','Reconciliation fails once'],['post','AP posting fails once']];
 function demoSamples(){
  const named=id=>SCENARIOS.find(s=>s.id===id)?.name||id,M=root.LifecycleMail;
@@ -1829,16 +1840,15 @@ function demoInboxModal(){
  $('modal').innerHTML='<h2>Receive an email</h2><p>Stands in for the mailbox. The email goes to the same intake as Gmail mail: the AI reads it, checks it against the masters and opens the case. Change any line, such as a quantity, date or rate. Anything that no longer matches the masters is flagged and handed to a person. Nothing is emailed back.</p>'
   +'<label>Reply on a case (optional)<select id="demoReply"><option value="">No, a new email</option>'+open.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.id+' · '+c.vendor+' · '+c.program)+'</option>').join('')+'</select></label>'
   +'<label>Scenario<select id="demoSample">'+groups.map(g=>'<optgroup label="'+esc(g)+'">'+samples.filter(s=>s.group===g).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.label)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'
-  +'<label>Vendor outcome later in the case<select id="demoOutcome">'+opt(DEMO_OUTCOMES,'credit')+'</select></label>'
   +'<label>Planned step failure<select id="demoFail">'+opt(DEMO_FAILS,'')+'</select></label>'
   +'<label>How the case runs<select id="demoRun"><option value="auto">Autopilot: agents run every step by themselves</option><option value="step">Step by step: you press Run next step for each one</option></select></label>'
   +'<label>From<input id="demoFrom" value="'+esc(DEMO_FROM)+'"></label><label>Subject<input id="demoSubject"></label><label>Email<textarea id="demoBody" rows="14"></textarea></label>'
   +'<div class="modal-actions"><button id="cancelModal">Cancel</button><button id="demoSend" class="primary">Receive it</button></div>';
- const tagged=base=>{const o=$('demoOutcome').value,f=$('demoFail').value;return base.replace(/\s*\[[a-z-]+(?::[a-z]+)?\]/gi,'')+(o?' ['+o+']':'')+(f?' [fail:'+f+']':'');};
- const fill=()=>{const r=cases.find(c=>c.id===$('demoReply').value);$('demoSample').disabled=!!r;$('demoOutcome').disabled=!!r;$('demoFail').disabled=!!r;
+ const tagged=base=>{const f=$('demoFail').value;return base.replace(/\s*\[fail:[a-z]+\]/gi,'')+(f?' [fail:'+f+']':'');};
+ const fill=()=>{const r=cases.find(c=>c.id===$('demoReply').value);$('demoSample').disabled=!!r;$('demoFail').disabled=!!r;
   if(r){$('demoSubject').value='Re: '+(r.sourceEmail?.subject||r.messages?.[0]?.subject||'Load '+r.program);$('demoBody').value=demoReplyBody(r);return;}
   const s=samples.find(x=>x.id===$('demoSample').value)||samples[0];$('demoSubject').value=tagged(s.subject);$('demoBody').value=s.body;};
- $('demoReply').onchange=()=>{$('demoRun').disabled=!!$('demoReply').value;fill();};$('demoSample').onchange=fill;$('demoOutcome').onchange=$('demoFail').onchange=()=>{$('demoSubject').value=tagged($('demoSubject').value);};fill();
+ $('demoReply').onchange=()=>{$('demoRun').disabled=!!$('demoReply').value;fill();};$('demoSample').onchange=fill;$('demoFail').onchange=()=>{$('demoSubject').value=tagged($('demoSubject').value);};fill();
  $('modal').showModal();$('cancelModal').onclick=()=>$('modal').close();
  $('demoSend').onclick=async()=>{const button=$('demoSend');button.disabled=true;button.textContent='Reading the email…';
   try{const replyTo=$('demoReply').value||undefined,run=$('demoRun').value,result=await remoteRequest({type:'LIFECYCLE_DEMO_EMAIL',from:$('demoFrom').value,subject:$('demoSubject').value,body:$('demoBody').value,replyTo,run});

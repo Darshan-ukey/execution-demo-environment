@@ -7,12 +7,21 @@ function tracker(title,steps,foot){
 }
 const figures=items=>`<div class="figures">${items.map(([k,v,tone])=>`<div class="${tone||''}"><span>${k}</span><strong>${v}</strong></div>`).join('')}</div>`;
 
+/** True once the commercial activity has run. Under the autopilot it is its own step; a case moved by hand gets its sales with the programme load. */
+function salesDone(c){const a=c.autopilot;return c.stage>1||!a||!a.on&&!(a.trail||[]).length||(a.trail||[]).some(t=>t.move==='sales'&&t.stage===1);}
+/** Commercial activity: what happens between the programme load (Front Office) and the claim (Back Office). */
+function commercial(c,h){
+ const ok=salesDone(c),rcpt=c.frontOffice?.loadReceipt?.id,unsold=Math.max(0,(Number(c.approved)||0)-(Number(c.sold)||0));
+ return tracker('Commercial activity · simulated · between Front Office and Back Office',[['Programme '+h.esc(c.program)+' loaded in SAP'+(rcpt?' ('+h.esc(rcpt)+')':''),'ok'],[ok?'Sales made against the programme: '+c.sold+' units, invoice '+h.esc(c.invoice):'Sales against the programme: waiting for the commercial simulation',ok?'ok':''],[ok?'Eligible sales handed to Back Office for the claim':'Hand-off to Back Office waits for the sales',ok?'ok':'']],
+  'Ingram\'s own sales against the loaded programme, simulated. Only units sold can be claimed; unsold entitlement is never claimed.')
+  +figures([['Approved in the programme',String(c.approved)],['Sold against it',ok?String(c.sold):'Waiting'],['Not sold, not claimed',ok?String(unsold):'Waiting']]);
+}
 function claim(c,h){
- const sent=c.stage>1||c.outputIssued,docs=h.model.boDocuments(c),bad=h.model.boChecks(c).some(x=>!x.ok);
+ const sent=c.stage>1||c.outputIssued,docs=h.model.boDocuments(c),bad=h.model.boChecks(c).some(x=>!x.ok),ok=salesDone(c);
  const system=h.model.vendorChannel?.(c)==='SYSTEM';
- return tracker('Debit note · simulated',[['Sales pulled from SAP','ok'],['Debit note drafted by AI agent',bad?'bad':'ok'],[sent?'Approved':'Approval pending',sent?'ok':''],[sent?'Emailed to vendor by email agent':'Email not sent yet',sent?'ok':'']],
+ return commercial(c,h)+tracker('Debit note · simulated',[[ok?'Sales pulled from SAP':'Sales not pulled yet',ok?'ok':''],['Debit note drafted by AI agent',bad?'bad':'ok'],[sent?'Approved':'Approval pending',sent?'ok':''],[sent?'Emailed to vendor by email agent':'Email not sent yet',sent?'ok':'']],
   docs.map(d=>`${h.esc(d.id)} · ${d.quantity} units · ${h.money(c,d.amount)}`).join(' &nbsp;|&nbsp; ')+(system?' &nbsp;|&nbsp; This vendor also gets the claim from the system; the email still goes out':''))
-  +figures([['Approved units',String(c.approved)],['Sold (SAP)',String(c.sold)],['Claimable',h.money(c,h.totals(c).claim),'good']]);
+  +figures([['Approved units',String(c.approved)],['Sold (SAP)',ok?String(c.sold):'Waiting'],['Claimable',ok?h.money(c,h.totals(c).claim):'Waiting',ok?'good':'']]);
 }
 function collection(c,h){
  const r=h.model.recovery(c),t=h.totals(c),repl=r.route==='REPLACEMENT',got=repl?c.delivery:t.credit>0;

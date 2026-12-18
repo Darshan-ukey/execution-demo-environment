@@ -12,7 +12,7 @@ const STEPS=Object.freeze([
   step('quality','Quality check','AI','AI service did not respond in time'),
   step('verify','Verify','HUMAN'),
   step('sap','Create SAP agreement','SYSTEM','SAP rejected the agreement')],
- [step('sales','Pull eligible sales','SYSTEM','Sales register could not be read'),
+ [step('sales','Commercial activity: pull eligible sales','SYSTEM','Sales register could not be read'),
   step('claim','Build and check the claim','RULE','Sales lines do not match the program'),
   step('claimqa','Review duplicates and returns','AI','AI service did not respond in time'),
   step('approve','Approve debit','HUMAN'),

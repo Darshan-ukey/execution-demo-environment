@@ -5,10 +5,13 @@ const AP=()=>root.LifecycleAutopilot;
 const LABEL={agentretry:'Retry the agent',stepretry:'Retry the step',stepmanual:'Do it by hand',acceptchange:'Accept the change',keepcurrent:'Keep current terms',matchcredit:'Match by amount and programme',resubmit:'Contest the claim',writeoff:'Write it off',returnai:'Hand back to the autopilot',resume:'Record correction',apcompare:'Compare and validate',extractionreview:'Confirm the fields'};
 const when=x=>x?new Date(x).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
 function options(list,value,label){return list.map(k=>`<option value="${k}"${k===value?' selected':''}>${label(k)}</option>`).join('');}
+// The vendor's reply is the vendor's own action: it comes after the debit note is emailed, at Collection.
+const replied=c=>c.stage>=2&&!!(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse);
+function vendorLine(c,h){const a=c.autopilot,l=h.model.VENDOR_REPLY_LABELS[a.vendorScenario]||a.vendorScenario;return c.stage<1?'':replied(c)?' Vendor replied: '+l+'.':' Vendor reply to simulate at Collection: '+l+'.';}
 function controls(c,h){
  const a=c.autopilot,steps=h.steps,M=h.model;
  return `<div class="ap-controls"><label>How it runs<select data-apset="stepMode"><option value="auto"${a.stepMode?'':' selected'}>Autopilot</option><option value="step"${a.stepMode?' selected':''}>Step by step</option></select></label>`
-  +`<label>Vendor reply to simulate<select data-apset="vendorScenario"${c.stage>=2&&(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse)?' disabled':''}>${options(M.VENDOR_REPLIES,a.vendorScenario,k=>h.esc(M.VENDOR_REPLY_LABELS[k]))}</select></label>`
+  +(c.stage>=1?`<label>Vendor's reply at Collection (simulated)<select data-apset="vendorScenario"${replied(c)?' disabled':''}>${options(M.VENDOR_REPLIES,a.vendorScenario,k=>h.esc(M.VENDOR_REPLY_LABELS[k]))}</select></label>`:'')
   +`<label>Demo failure<select data-apset="failAt"><option value="">None</option>${options(AP().FAILABLE,a.failAt,k=>h.esc(steps.find(k).name+' · '+h.model.STAGES[steps.find(k).stage]))}</select></label>`
   +(a.on?`<button class="small" data-act="apstop">Pause autopilot</button>`:`<button class="small primary" data-act="apstart">Resume autopilot</button>`)+`</div>`;
 }
@@ -64,7 +67,7 @@ function panel(c,h){
  const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
   :['run','Next: '+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(a.stepMode?'. Press Run next step.':move.kind==='AGENT'?' (agent working)':'')];
  const done=(a.trail||[]).length;
- return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded. Simulated vendor reply: ${e(h.model.VENDOR_REPLY_LABELS[a.vendorScenario]||a.vendorScenario)}.</small></div>${c.stage<4?controls(c,h):''}</div>`
+ return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded.${e(vendorLine(c,h))}</small></div>${c.stage<4?controls(c,h):''}</div>`
   +(stepper?`<div class="ap-stepper"><button class="primary" data-act="apnext">Run next step</button><small>Runs ${e(h.steps.find(move.stepId)?.name||move.title||'the next step')} only, then shows what it checked and produced.</small></div>`:'')
   +lastRun(h.lastStep?.(c.id),h)
   +(move.kind==='STOP'?handover(c,move,h):'');

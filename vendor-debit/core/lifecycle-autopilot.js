@@ -26,13 +26,13 @@ const PURPOSE=Object.freeze({
  quality:'Have the programme validation agent check the source, dates and pricing before loading.',
  verify:'Confirm the loaded values match the email. Demo policy approves this when every check passes.',
  sap:'Create the programme agreement in SAP (simulated) and keep the load receipt.',
- sales:'Run the commercial simulation: pull the sales made against the programme from SAP (simulated).',
+ sales:'Commercial activity, between Front Office and Back Office: Ingram sells against the loaded programme (simulated), and only the sold units become eligible for the claim.',
  claim:'Build the claim from eligible sales only, and check it against the programme.',
  claimqa:'Have the claim agent look for duplicates, returns and anything that does not match.',
  approve:'Approve the debit. Demo policy approves it when every claim check passes.',
  issue:'Create the debit note and email it to the vendor.',
  send:'Send the debit note and follow up until the vendor replies.',
- response:'Read the vendor reply: credit note, short payment, dispute or no reply.',
+ response:'Read the vendor\'s reply to the debit note (the vendor\'s action, simulated): credit note, short payment, dispute or no reply.',
  match:'Match the credit to the debit note, or settle the difference with the vendor.',
  confirm:'Confirm the claim is fully recovered. Demo policy confirms it when the balance is zero.',
  route:'Hand the matched credit to AP with the exact allocation.',
@@ -71,7 +71,7 @@ function start(c,{actor='Workflow orchestrator',text,stepMode}={}){
   record(c,{id:'classify',stepId:'classify',by:'Intake agent'},{detail:'New programme request from a PM/GTM sender.'});
   record(c,{id:'extract',stepId:'extract',by:'Intake agent'},{detail:'Read '+(c.readLines?.length||c.frontOffice?.requestedLines?.length||0)+' SKU line(s) for '+(c.program||'the programme')+'.'});
  }
- model.event(c,a.stepMode?'Step by step on':'Autopilot on',(a.stepMode?'Each step runs when you press Run next step, under demo policy '+POLICY+'.':'Agents run each step under demo policy '+POLICY+'.')+' A person is asked only when an agent fails or is unsure. Vendor reply to simulate: '+label(a.vendorScenario)+(a.failAt?'. Demo failure planned at: '+steps.find(a.failAt).name:'')+'.',actor);
+ model.event(c,a.stepMode?'Step by step on':'Autopilot on',(a.stepMode?'Each step runs when you press Run next step, under demo policy '+POLICY+'.':'Agents run each step under demo policy '+POLICY+'.')+' A person is asked only when an agent fails or is unsure.'+(c.stage>=1?' Vendor reply to simulate at Collection: '+label(a.vendorScenario)+'.':'')+(a.failAt?' Demo failure planned at: '+steps.find(a.failAt).name+'.':''),actor);
  return c;
 }
 function configure(c,{vendorScenario,failAt,stepMode}={},actor='Workflow orchestrator'){
@@ -81,7 +81,7 @@ function configure(c,{vendorScenario,failAt,stepMode}={},actor='Workflow orchest
  if(vendorScenario===undefined&&failAt===undefined)return c;
  if(vendorScenario!==undefined){if(!model.VENDOR_REPLIES.includes(vendorScenario))throw Error('Unknown vendor reply');if(model.recovery&&c.stage>=2&&(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse))throw Error('The vendor has already replied');a.vendorScenario=vendorScenario;}
  if(failAt!==undefined){if(failAt&&!FAILABLE.includes(failAt))throw Error('Choose a step an agent or connector does');a.failAt=failAt||null;if(failAt)delete a.failed[failAt];}
- model.event(c,'Autopilot settings changed','Vendor reply to simulate: '+label(a.vendorScenario)+'. Demo failure: '+(a.failAt?steps.find(a.failAt).name:'none')+'.',actor);
+ model.event(c,'Autopilot settings changed',(c.stage>=1||vendorScenario!==undefined?'Vendor reply to simulate at Collection: '+label(a.vendorScenario)+'. ':'')+'Demo failure: '+(a.failAt?steps.find(a.failAt).name:'none')+'.',actor);
  return c;
 }
 function stop(c,actor){if(!c.autopilot?.on)throw Error('AUTOPILOT_NOT_STARTED');c.autopilot.on=false;model.event(c,'Autopilot off','Steps are now done by people from the workbench.',actor);return c;}

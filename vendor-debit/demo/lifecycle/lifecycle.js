@@ -358,7 +358,6 @@ function emailModal(start){
 /** Connected mode: a typed email goes to the server's own intake, the same one Gmail mail uses, and is labelled as from the demo inbox. */
 const DEMO_FROM='pm-gtm.demo@wns.com';
 const demoInbox=c=>[c?.sourceEmail?.messageId,...(c?.sourceEmail?.messages||[]).map(m=>m.messageId),...(c?.messages||[]).map(m=>m.messageId)].some(id=>/^DEMO-INBOX-/.test(id||''));
-const DEMO_OUTCOMES=[['','Not set: the vendor reply is played later'],['credit','Vendor pays in full'],['partial','Vendor pays part'],['split','Vendor sends two credit notes'],['clubbed','One credit note covers several debits'],['dispute','Vendor disputes the debit'],['overpaid','Vendor pays too much'],['wrong-ref','Vendor quotes the wrong invoice'],['rejected','Vendor rejects the claim'],['no-reply','Vendor does not reply']];
 const DEMO_FAILS=[['','No planned failure'],['quality','Programme check fails once'],['sap','SAP load fails once'],['claim','Claim build fails once'],['reconcile','Reconciliation fails once'],['post','AP posting fails once']];
 function demoSamples(){
  const named=id=>SCENARIOS.find(s=>s.id===id)?.name||id,M=root.LifecycleMail;
@@ -374,16 +373,15 @@ function demoInboxModal(){
  $('modal').innerHTML='<h2>Receive an email</h2><p>Stands in for the mailbox. The email goes to the same intake as Gmail mail: the AI reads it, checks it against the masters and opens the case. Change any line, such as a quantity, date or rate. Anything that no longer matches the masters is flagged and handed to a person. Nothing is emailed back.</p>'
   +'<label>Reply on a case (optional)<select id="demoReply"><option value="">No, a new email</option>'+open.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.id+' · '+c.vendor+' · '+c.program)+'</option>').join('')+'</select></label>'
   +'<label>Scenario<select id="demoSample">'+groups.map(g=>'<optgroup label="'+esc(g)+'">'+samples.filter(s=>s.group===g).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.label)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'
-  +'<label>Vendor outcome later in the case<select id="demoOutcome">'+opt(DEMO_OUTCOMES,'credit')+'</select></label>'
   +'<label>Planned step failure<select id="demoFail">'+opt(DEMO_FAILS,'')+'</select></label>'
   +'<label>How the case runs<select id="demoRun"><option value="auto">Autopilot: agents run every step by themselves</option><option value="step">Step by step: you press Run next step for each one</option></select></label>'
   +'<label>From<input id="demoFrom" value="'+esc(DEMO_FROM)+'"></label><label>Subject<input id="demoSubject"></label><label>Email<textarea id="demoBody" rows="14"></textarea></label>'
   +'<div class="modal-actions"><button id="cancelModal">Cancel</button><button id="demoSend" class="primary">Receive it</button></div>';
- const tagged=base=>{const o=$('demoOutcome').value,f=$('demoFail').value;return base.replace(/\s*\[[a-z-]+(?::[a-z]+)?\]/gi,'')+(o?' ['+o+']':'')+(f?' [fail:'+f+']':'');};
- const fill=()=>{const r=cases.find(c=>c.id===$('demoReply').value);$('demoSample').disabled=!!r;$('demoOutcome').disabled=!!r;$('demoFail').disabled=!!r;
+ const tagged=base=>{const f=$('demoFail').value;return base.replace(/\s*\[fail:[a-z]+\]/gi,'')+(f?' [fail:'+f+']':'');};
+ const fill=()=>{const r=cases.find(c=>c.id===$('demoReply').value);$('demoSample').disabled=!!r;$('demoFail').disabled=!!r;
   if(r){$('demoSubject').value='Re: '+(r.sourceEmail?.subject||r.messages?.[0]?.subject||'Load '+r.program);$('demoBody').value=demoReplyBody(r);return;}
   const s=samples.find(x=>x.id===$('demoSample').value)||samples[0];$('demoSubject').value=tagged(s.subject);$('demoBody').value=s.body;};
- $('demoReply').onchange=()=>{$('demoRun').disabled=!!$('demoReply').value;fill();};$('demoSample').onchange=fill;$('demoOutcome').onchange=$('demoFail').onchange=()=>{$('demoSubject').value=tagged($('demoSubject').value);};fill();
+ $('demoReply').onchange=()=>{$('demoRun').disabled=!!$('demoReply').value;fill();};$('demoSample').onchange=fill;$('demoFail').onchange=()=>{$('demoSubject').value=tagged($('demoSubject').value);};fill();
  $('modal').showModal();$('cancelModal').onclick=()=>$('modal').close();
  $('demoSend').onclick=async()=>{const button=$('demoSend');button.disabled=true;button.textContent='Reading the email…';
   try{const replyTo=$('demoReply').value||undefined,run=$('demoRun').value,result=await remoteRequest({type:'LIFECYCLE_DEMO_EMAIL',from:$('demoFrom').value,subject:$('demoSubject').value,body:$('demoBody').value,replyTo,run});

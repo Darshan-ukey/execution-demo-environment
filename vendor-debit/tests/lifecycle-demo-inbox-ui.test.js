@@ -21,10 +21,10 @@ test('connected workspace offers Receive an email, sends it to the server intake
  assert.match(m,/Programme already in the master/);assert.match(m,/New programme: checked against the vendor price list/);assert.equal((m.match(/<option value="A:/g)||[]).length,30);assert.match(m,/Nothing is emailed back/);
  // The sample fills an editable email; the outcome tag goes in the subject.
  assert.equal(p.node('demoSubject').value,'Load PRG-AST-1');assert.match(p.node('demoBody').value,/program: PRG-AST-1/);
- p.node('demoOutcome').value='dispute';p.node('demoOutcome').onchange();assert.equal(p.node('demoSubject').value,'Load PRG-AST-1 [dispute]');
+ assert.doesNotMatch(m,/demoOutcome|Vendor outcome/,'the vendor reply is not chosen at Front Office intake');p.node('demoFail').value='sap';p.node('demoFail').onchange();assert.equal(p.node('demoSubject').value,'Load PRG-AST-1 [fail:sap]');
  p.node('demoBody').value=p.node('demoBody').value.replace('quantity 50','quantity 70');p.node('demoFrom').value='pm-gtm.demo@wns.com';
  await p.node('demoSend').onclick();for(let i=0;i<5;i++)await tick();
- const sent=p.posts.find(x=>x.type==='LIFECYCLE_DEMO_EMAIL');assert.equal(sent.subject,'Load PRG-AST-1 [dispute]');assert.match(sent.body,/quantity 70/);assert.equal(sent.replyTo,undefined);
+ const sent=p.posts.find(x=>x.type==='LIFECYCLE_DEMO_EMAIL');assert.equal(sent.subject,'Load PRG-AST-1 [fail:sap]');assert.match(sent.body,/quantity 70/);assert.equal(sent.replyTo,undefined);
  assert.match(p.app(),/VD-demo-1/);assert.match(p.app(),/Demo inbox/);
  // Case 360 and the full case history are tabs on the case screen in the connected workspace too.
  assert.match(p.app(),/data-tab="history"[^>]*>Case 360/);p.click({tab:'history'});
