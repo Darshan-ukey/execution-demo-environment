@@ -52,12 +52,12 @@ async function callModel({prompt,body},{env=process.env,fetchImpl=fetch}={}){
  if(!key||!model)throw Error('LIFECYCLE_PROVIDER_NOT_CONFIGURED');
  if(!['openrouter','gemini'].includes(provider))throw Error('INVALID_PROVIDER');
  if(provider==='openrouter'&&env.OPENROUTER_ENFORCE_MODEL_ALLOWLIST==='true'&&!require('./model-assignments').MODELS.includes(model)&&model!=='openai/gpt-4o-mini')throw Error('LIFECYCLE_MODEL_NOT_ALLOWED');
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ const setting=require('./ai-provider-setting'),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),provider==='gemini'?setting.GEMINI_TIMEOUT_MS:15000);
  try{
   const url=provider==='openrouter'?'https://openrouter.ai/api/v1/chat/completions':'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent';
   const headers=provider==='openrouter'?{'Content-Type':'application/json',Authorization:'Bearer '+key}:{'Content-Type':'application/json','x-goog-api-key':key};
-  const request=provider==='openrouter'?{model,temperature:0,max_tokens:2400,response_format:{type:'json_object'},messages:[{role:'system',content:prompt},{role:'user',content:body}]}:{systemInstruction:{parts:[{text:prompt}]},contents:[{role:'user',parts:[{text:body}]}],generationConfig:{responseMimeType:'application/json',temperature:0,maxOutputTokens:2400}};
-  const response=await fetchImpl(url,{method:'POST',headers,body:JSON.stringify(request),signal:controller.signal});
+  const request=provider==='openrouter'?{model,temperature:0,max_tokens:2400,response_format:{type:'json_object'},messages:[{role:'system',content:prompt},{role:'user',content:body}]}:{systemInstruction:{parts:[{text:prompt}]},contents:[{role:'user',parts:[{text:body}]}],generationConfig:{responseMimeType:'application/json',temperature:0,maxOutputTokens:8192}};
+  const response=provider==='gemini'?await setting.postGemini(fetchImpl,url,{model,headers,request,signal:controller.signal}):await fetchImpl(url,{method:'POST',headers,body:JSON.stringify(request),signal:controller.signal});
   if(!response.ok)throw Error('LIFECYCLE_PROVIDER_HTTP_ERROR');
   const data=await response.json(),text=provider==='openrouter'?data?.choices?.[0]?.message?.content:data?.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');
   let parsed;try{parsed=JSON.parse(String(text||'').replace(/^```(?:json)?\s*|\s*```$/g,''));}catch{throw Error('INVALID_EXTRACTION_JSON');}

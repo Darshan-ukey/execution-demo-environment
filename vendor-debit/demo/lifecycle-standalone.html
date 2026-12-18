@@ -143,7 +143,7 @@ function fixText(code,d={}){
   if(st>=500)return svc+' had a problem on its side (HTTP '+st+'). Retry.';
   return 'Check the AI key and model, then retry.';
  }
- if(k==='PROVIDER_OR_SCHEMA_ERROR')return d?.failure==='TIMEOUT'?svc+' took too long to answer. Retry.':svc+' answered, but not in the format the app needs. Retry once.';
+ if(k==='PROVIDER_OR_SCHEMA_ERROR')return d?.finishReason==='MAX_TOKENS'?svc+' ran out of room before it finished its answer. Retry, and raise the answer limit if it happens again.':d?.failure==='TIMEOUT'?svc+' took too long to answer. Retry.':svc+' answered, but not in the format the app needs. Retry once.';
  if(k==='MODEL_NOT_ALLOWLISTED')return 'Pick a model on the allowed list in the supervisor model settings.';
  if(k==='AGENT_DISABLED')return 'Switch this agent back on in the supervisor model settings.';
  if(k==='AI_DISABLED'||k==='LIFECYCLE_AI_DISABLED')return 'Set AI_ENABLED to true in Vercel and redeploy.';

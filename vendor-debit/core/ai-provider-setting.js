@@ -19,4 +19,28 @@ function providerSetting(env=process.env){
  }
  return {invalid:true};
 }
-module.exports={providerSetting,clean};
+// Gemini thinking: ask for the lowest level each model accepts, so short JSON answers come back fast
+// and thinking does not use up the answer's token room. Gemini 2.5 takes thinkingBudget; Gemini 3 and later take thinkingLevel.
+function geminiThinking(model){
+ const m=String(model||"").toLowerCase().replace(/^models\//,"");
+ const v=m.match(/^gemini-(\d+)(?:\.(\d+))?/);if(!v)return null;
+ const major=Number(v[1]),minor=Number(v[2]||0);
+ if(major<2||(major===2&&minor<5))return null;
+ if(major===2)return m.includes("pro")?{thinkingBudget:128}:{thinkingBudget:0};
+ if(m.includes("flash-lite"))return {thinkingLevel:"minimal"};
+ // Pro models and Flash 3.7 or later reject "minimal"; "low" is their lowest level.
+ if(m.includes("pro")||major>3||minor>=7)return {thinkingLevel:"low"};
+ return {thinkingLevel:"minimal"};
+}
+// Posts a Gemini generateContent request with the lowest thinking level. If Gemini rejects that
+// setting (HTTP 400), it sends the same request once more without it, so an unknown model still answers.
+async function postGemini(fetchImpl,url,{model,headers,request,signal}){
+ const thinking=geminiThinking(model);
+ const send=r=>fetchImpl(url,{method:"POST",headers,body:JSON.stringify(r),signal});
+ if(!thinking)return send(request);
+ const first=await send({...request,generationConfig:{...request.generationConfig,thinkingConfig:thinking}});
+ if(first.status!==400)return first;
+ return send(request);
+}
+const GEMINI_TIMEOUT_MS=35000;
+module.exports={providerSetting,clean,geminiThinking,postGemini,GEMINI_TIMEOUT_MS};
