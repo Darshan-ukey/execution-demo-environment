@@ -147,6 +147,8 @@ function view(c,stage,{blocked=false,waiting=false}={}){
  let currentAt=waiting?list.findIndex(s=>s.id===(stage===0?'completeness':stage===2?'response':stage===3?'post':'claim')):blocked?Math.max(0,list.findIndex(s=>s.kind==='RULE')):humanAt;
  if(stage===3&&!c.posted&&!waiting&&!blocked)currentAt=list.findIndex(s=>s.id==='post');
  if(failedAt>=0)currentAt=failedAt;
+ // A guided intake snapshot says how far the Front Office had got.
+ if(stage===0&&c.stage===0&&Number.isInteger(c.foThrough))currentAt=c.foThrough;
  return list.map((s,i)=>{
   const by=c.manualSteps?.[s.id];
   const status=past?'done':i===failedAt?'failed':i<currentAt?'done':i===currentAt?(waiting?'waiting':'current'):'pending';

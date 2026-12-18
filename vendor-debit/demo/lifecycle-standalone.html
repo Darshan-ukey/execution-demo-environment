@@ -249,6 +249,8 @@ function view(c,stage,{blocked=false,waiting=false}={}){
  let currentAt=waiting?list.findIndex(s=>s.id===(stage===0?'completeness':stage===2?'response':stage===3?'post':'claim')):blocked?Math.max(0,list.findIndex(s=>s.kind==='RULE')):humanAt;
  if(stage===3&&!c.posted&&!waiting&&!blocked)currentAt=list.findIndex(s=>s.id==='post');
  if(failedAt>=0)currentAt=failedAt;
+ // A guided intake snapshot says how far the Front Office had got.
+ if(stage===0&&c.stage===0&&Number.isInteger(c.foThrough))currentAt=c.foThrough;
  return list.map((s,i)=>{
   const by=c.manualSteps?.[s.id];
   const status=past?'done':i===failedAt?'failed':i<currentAt?'done':i===currentAt?(waiting?'waiting':'current'):'pending';
@@ -1016,11 +1018,13 @@ function emailOf(c){
 }
 function lineNo(body,key){const i=String(body).split('\n').findIndex(l=>l.startsWith(key+':'));return i<0?'Email body':'Email line '+(i+1);}
 function intakeFrames(c,scn){
- const e=emailOf(c),f=model.foFacts?model.foFacts(c):{},snap=clone(c);
+ const e=emailOf(c),f=model.foFacts?model.foFacts(c):{};
+ // Each intake frame shows the case as it stood after that step, so the lines, checks and SAP box appear only once their step has run.
+ const snap=n=>Object.assign(clone(c),{foThrough:n});
  return [
-  {stepId:'receive',agent:'Email agent',title:'Email received',summary:'A programme load request lands in the intake mailbox.',checks:[chk('From',e.from,'Mail header','Sender domain is on the intake allow list'),chk('Subject',e.subject,'Mail header','Subject names a programme'),chk('Received','Intake mailbox','Mail server','Not a reply to an open case',R.pass),chk('Attachment','Approval PDF optional','Mail body','Approval PDF is optional for the demo',R.info)],email:e,after:snap},
-  {stepId:'classify',agent:'Intake agent',title:'Case created and classified',summary:'The orchestrator opens case '+c.id+' and the intake agent decides what kind of request it is.',checks:[chk('Case',c.id,'Workflow orchestrator','One case per request'),chk('Request type','Programme load','Email text','Words match a programme load, not a claim or a reply'),chk('Vendor',c.vendor+' ('+c.vendorCode+')','Vendor master','Vendor exists and is active'),chk('Duplicate','None found','Open cases','No open case has the same programme')],after:snap},
-  {stepId:'extract',agent:'Intake agent',title:'Details extracted from the email',summary:'Each value is read from the email and tied to the line it came from.',checks:Object.entries(f).map(([k,v])=>chk(k,v,lineNo(e.body,k),'Value read exactly as written in the email')),after:snap}
+  {stepId:'receive',agent:'Email agent',title:'Email received',summary:'A programme load request lands in the intake mailbox.',checks:[chk('From',e.from,'Mail header','Sender domain is on the intake allow list'),chk('Subject',e.subject,'Mail header','Subject names a programme'),chk('Received','Intake mailbox','Mail server','Not a reply to an open case',R.pass),chk('Attachment','Approval PDF optional','Mail body','Approval PDF is optional for the demo',R.info)],email:e,after:snap(1)},
+  {stepId:'classify',agent:'Intake agent',title:'Case created and classified',summary:'The orchestrator opens case '+c.id+' and the intake agent decides what kind of request it is.',checks:[chk('Case',c.id,'Workflow orchestrator','One case per request'),chk('Request type','Programme load','Email text','Words match a programme load, not a claim or a reply'),chk('Vendor',c.vendor+' ('+c.vendorCode+')','Vendor master','Vendor exists and is active'),chk('Duplicate','None found','Open cases','No open case has the same programme')],after:snap(2)},
+  {stepId:'extract',agent:'Intake agent',title:'Details extracted from the email',summary:'Each value is read from the email and tied to the line it came from.',checks:Object.entries(f).map(([k,v])=>chk(k,v,lineNo(e.body,k),'Value read exactly as written in the email')),after:snap(3)}
  ];
 }
 function checksFor(m,c,prev){
@@ -1259,17 +1263,17 @@ const figures=items=>`<div class="figures">${items.map(([k,v,tone])=>`<div class
 function salesDone(c){const a=c.autopilot;return c.stage>1||!a||!a.on&&!(a.trail||[]).length||(a.trail||[]).some(t=>t.move==='sales'&&t.stage===1);}
 /** Commercial activity: what happens between the programme load (Front Office) and the claim (Back Office). */
 function commercial(c,h){
- const ok=salesDone(c),rcpt=c.frontOffice?.loadReceipt?.id,unsold=Math.max(0,(Number(c.approved)||0)-(Number(c.sold)||0));
+ const ok=salesDone(c)&&(!h.ran||h.ran('sales')),rcpt=c.frontOffice?.loadReceipt?.id,unsold=Math.max(0,(Number(c.approved)||0)-(Number(c.sold)||0));
  return tracker('Commercial activity · simulated · between Front Office and Back Office',[['Programme '+h.esc(c.program)+' loaded in SAP'+(rcpt?' ('+h.esc(rcpt)+')':''),'ok'],[ok?'Sales made against the programme: '+c.sold+' units, invoice '+h.esc(c.invoice):'Sales against the programme: waiting for the commercial simulation',ok?'ok':''],[ok?'Eligible sales handed to Back Office for the claim':'Hand-off to Back Office waits for the sales',ok?'ok':'']],
   'Ingram\'s own sales against the loaded programme, simulated. Only units sold can be claimed; unsold entitlement is never claimed.')
   +figures([['Approved in the programme',String(c.approved)],['Sold against it',ok?String(c.sold):'Waiting'],['Not sold, not claimed',ok?String(unsold):'Waiting']]);
 }
 function claim(c,h){
- const sent=c.stage>1||c.outputIssued,docs=h.model.boDocuments(c),bad=h.model.boChecks(c).some(x=>!x.ok),ok=salesDone(c);
+ const sent=c.stage>1||c.outputIssued,ok=salesDone(c)&&(!h.ran||h.ran('sales')),built=ok&&(!h.ran||h.ran('claim')),docs=built?h.model.boDocuments(c):[],bad=built&&h.model.boChecks(c).some(x=>!x.ok);
  const system=h.model.vendorChannel?.(c)==='SYSTEM';
- return commercial(c,h)+tracker('Debit note · simulated',[[ok?'Sales pulled from SAP':'Sales not pulled yet',ok?'ok':''],['Debit note drafted by AI agent',bad?'bad':'ok'],[sent?'Approved':'Approval pending',sent?'ok':''],[sent?'Emailed to vendor by email agent':'Email not sent yet',sent?'ok':'']],
+ return commercial(c,h)+tracker('Debit note · simulated',[[ok?'Sales pulled from SAP':'Sales not pulled yet',ok?'ok':''],[built?'Debit note drafted by AI agent':'Debit note not drafted yet',bad?'bad':built?'ok':''],[sent?'Approved':'Approval pending',sent?'ok':''],[sent?'Emailed to vendor by email agent':'Email not sent yet',sent?'ok':'']],
   docs.map(d=>`${h.esc(d.id)} · ${d.quantity} units · ${h.money(c,d.amount)}`).join(' &nbsp;|&nbsp; ')+(system?' &nbsp;|&nbsp; This vendor also gets the claim from the system; the email still goes out':''))
-  +figures([['Approved units',String(c.approved)],['Sold (SAP)',ok?String(c.sold):'Waiting'],['Claimable',ok?h.money(c,h.totals(c).claim):'Waiting',ok?'good':'']]);
+  +figures([['Approved units',String(c.approved)],['Sold (SAP)',ok?String(c.sold):'Waiting'],['Claimable',built?h.money(c,h.totals(c).claim):ok?'After step 2':'Waiting',built?'good':'']]);
 }
 function collection(c,h){
  const r=h.model.recovery(c),t=h.totals(c),repl=r.route==='REPLACEMENT',got=repl?c.delivery:t.credit>0;
@@ -1900,7 +1904,7 @@ function groupedFields(html){
 function keyFacts(c,st){
  const t=totals(c),f=model.fo(c);let rows;
  if(st===0){const n=c.stage>0?9:foShown(c,'').n;rows=[['Vendor',c.vendor],[f.pricingMode==='RETURN'?'Return reference':'Program',c.program],['Quantity',n<3?'After step 3':c.approved+' units'],['Unit value',n<3?'After step 3':priceBasisPending(c)?'Pending':c.origin==='EMAIL'?'Per line':money(c,c.rate)],['Total funding',n<5?'After step 5':priceBasisPending(c)||(c.origin==='EMAIL'&&c.failure)?'Pending':money(c,t.authorized)]];}
- else if(st===1)rows=[['Invoice',c.invoice],['Eligible quantity',c.sold+' units'],['Unit value',c.origin==='EMAIL'?'Per line':money(c,c.rate)],['Claim amount',money(c,t.claim)]];
+ else if(st===1){const ran=ranIn(c,1,'',false);rows=[['Invoice',ran('sales')?c.invoice:'After step 1'],['Eligible quantity',ran('sales')?c.sold+' units':'After step 1'],['Unit value',c.origin==='EMAIL'?'Per line':money(c,c.rate)],['Claim amount',ran('claim')?money(c,t.claim):'After step 2']];}
  else rows=[['Claimed',money(c,t.claim)],['Credited',money(c,t.credit)],['Adjustment',money(c,t.adjustment)],['Open balance',money(c,t.residual)]];
  return `<dl class="key-facts">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
@@ -1917,10 +1921,16 @@ function readLineTable(c){const f=model.fo(c),src=f.requestedLines||[];if(!src.l
  return `<div class="lines"><div class="eyebrow">SKU lines · as read from the email</div><div class="table-scroll"><table><thead><tr><th>SKU / reseller</th><th>Qty</th><th>Cost</th><th>Discount type</th></tr></thead><tbody>${src.map(l=>`<tr><td><strong>${esc(l.sku)}</strong><small>${esc(l.reseller)}</small></td><td>${l.quantity}</td><td>${f.pricingMode==='RETURN'||l.base==null?'—':money(c,l.base)}</td><td>${rule(l)}</td></tr>`).join('')}</tbody></table></div><small>Net cost and line funding are worked out at step 5.</small></div>`;}
 /** How far the Front Office had got, as a step number from 0 to 9: the picked tile's step when one is open,
  * otherwise the last finished step. The lines, checks and SAP box below show the case as it stood then. */
-function foShown(c,picked){const AP=root.LifecycleAutopilot,list=c.autopilot&&AP?AP.view(c,0):root.LifecycleSteps.view(c,0);
- if(c.stage>0&&!picked)return {n:list.length,verifyNext:false,stopped:false};const p=picked?list.findIndex(s=>s.id===picked):-1;
- let n=0;list.forEach((s,i)=>{if(s.status==='done')n=i+1;});if(p>=0)n=Math.min(n,p+1);if(p>=0&&c.stage>0)n=p+1;
- return {n,verifyNext:p<0&&list[n]?.id==='verify'&&list[n].status!=='done',stopped:list.some(s=>s.status==='failed')};}
+function stageShown(c,stage,picked){const AP=root.LifecycleAutopilot,list=c.autopilot&&AP?AP.view(c,stage):root.LifecycleSteps.view(c,stage);
+ if(c.stage>stage&&!picked)return {n:list.length,list,verifyNext:false,stopped:false};const p=picked?list.findIndex(s=>s.id===picked):-1;
+ let n=0;list.forEach((s,i)=>{if(s.status==='done')n=i+1;});if(p>=0)n=Math.min(n,p+1);if(p>=0&&c.stage>stage)n=p+1;
+ return {n,list,verifyNext:p<0&&list[n]?.id==='verify'&&list[n].status!=='done',stopped:list.some(s=>s.status==='failed')};}
+const foShown=(c,picked)=>stageShown(c,0,picked);
+/** Back Office, Collection and AP: whether a step had run in the case as shown (the picked tile, or the latest step).
+ * Cases moved by hand, stopped cases and cases that need a person show everything. */
+function ranIn(c,stage,picked,urgent){const a=c.autopilot;if(urgent||!a?.on&&!(a?.trail||[]).length)return ()=>true;const x=stageShown(c,stage,picked);if(x.stopped)return ()=>true;
+ return id=>{const i=x.list.findIndex(s=>s.id===id);return i<0||i<x.n;};}
+const BELOW_AFTER={1:'claim',2:'response',3:'reconcile'};
 function lineTable(c){const f=model.fo(c),src=f.requestedLines||[],prep=f.preparedLines||[],pending=priceBasisPending(c);if(!src.length&&!c.readLines?.length)return '';
  const unread=(c.failure?c.readLines||[]:[]).filter(l=>!src.some(x=>x.sku===l.sku)).map(l=>`<tr><td><strong>${esc(l.sku)}</strong></td><td>${l.quantity}</td><td>—</td><td>${esc(l.rule)}</td><td>—</td><td><strong>Not calculated</strong></td><td>${pill('!','amber')}</td></tr>`).join('');
  const cost=l=>f.pricingMode==='PERCENT'?Number(c.basis||l.base):Number(l.base),rule=l=>l.discountLabel?l.discountLabel:f.pricingMode==='PERCENT'?`${c.percent}% off MRP ${pending?'(to confirm)':money(c,cost(l))}`:f.pricingMode==='NEW_COST'?`New net cost`:f.pricingMode==='RETURN'?'Return value':'Fixed amount';
@@ -2062,8 +2072,8 @@ function foBelow(c,shown,fieldsHtml,urgent){const x=foShown(c,stepFocus[c.id+':0
  return (n>=5?lineTable(shown):n>=3?readLineTable(shown):'')+(c.closedEarly?'':n>=7||x.verifyNext?sapPanel(c):'')+(urgent?'':n>=4?fieldsHtml:'');}
 function caseScreen(c){const st=c.viewStage??c.stage,displayStage=c.closedEarly?0:Math.min(st,3),shown=st<c.stage&&c.snapshots?.[st]?{...c.snapshots[st],history:c.history,readOnly:true}:{...c,readOnly:st<c.stage},t=tat(c),current=st===c.stage;
  const notice=c.closedEarly?`<div class="notice amber">Closed early: ${esc(c.closedEarly.reason)}.<p>${esc(c.closedEarly.note||'No agreement, claim or posting was created.')}</p></div>`:c.stage===4?'<div class="notice green">✓ Recovery and simulated clearing are complete.</div>':c.clarificationPending&&c.origin!=='EMAIL'?`<div class="notice amber">Waiting for the source to confirm unresolved information.<p>${esc(c.pendingClarification?.body||'Please confirm the approved price basis. Reply to this email; the same case resumes.')}</p><small>${c.pendingClarification?.status==='SENT'?'Sent; provider receipt recorded.':c.pendingClarification?.status==='SENT_SIMULATED'?'Simulated request recorded.':'Queued; delivery not confirmed.'}</small></div>`:'';
- const fieldsHtml=shown.operational?'':shown.origin==='EMAIL'&&displayStage===0?emailChecks(shown):groupedFields(fields(shown,displayStage)),urgent=fieldsHtml.includes('Needs attention');
- const work=shown.operational?operationalPanel(shown,displayStage):`${current&&!viewingRun&&root.LifecycleAutopilotUI?root.LifecycleAutopilotUI.panel(c,screenHelpers()):''}${current?keyFacts(c,c.closedEarly?0:st):''}${c.closedEarly&&displayStage>0?'':root.LifecycleScreens.stepStrip(current?c:shown,displayStage,{...screenHelpers(),picked:stepFocus[c.id+':'+displayStage]||''},current&&c.stage<4)}${current&&apRunning?.caseId===c.id?runningNote(c):''}${root.LifecycleStepOutput&&!c.closedEarly?root.LifecycleStepOutput.panel(c,displayStage,screenHelpers(),stepFocus[c.id+':'+displayStage]||''):''}${mailHolds(c)}${notice}${displayStage?root.LifecycleScreens.stagePanel(current?c:shown,displayStage,workbenchName(c,st),screenHelpers()):''}${urgent?fieldsHtml:''}${displayStage===0?foBelow(c,shown,fieldsHtml,urgent):(urgent?'':fieldsHtml)}${displayStage?calculation(shown,displayStage):''}`;
+ const fieldsHtml=shown.operational?'':shown.origin==='EMAIL'&&displayStage===0?emailChecks(shown):groupedFields(fields(shown,displayStage)),urgent=fieldsHtml.includes('Needs attention'),ran=displayStage?ranIn(current?c:shown,displayStage,stepFocus[c.id+':'+displayStage]||'',urgent):()=>true;
+ const work=shown.operational?operationalPanel(shown,displayStage):`${current&&!viewingRun&&root.LifecycleAutopilotUI?root.LifecycleAutopilotUI.panel(c,screenHelpers()):''}${current?keyFacts(c,c.closedEarly?0:st):''}${c.closedEarly&&displayStage>0?'':root.LifecycleScreens.stepStrip(current?c:shown,displayStage,{...screenHelpers(),picked:stepFocus[c.id+':'+displayStage]||''},current&&c.stage<4)}${current&&apRunning?.caseId===c.id?runningNote(c):''}${root.LifecycleStepOutput&&!c.closedEarly?root.LifecycleStepOutput.panel(c,displayStage,screenHelpers(),stepFocus[c.id+':'+displayStage]||''):''}${mailHolds(c)}${notice}${displayStage?root.LifecycleScreens.stagePanel(current?c:shown,displayStage,workbenchName(c,st),{...screenHelpers(),ran}):''}${urgent?fieldsHtml:''}${displayStage===0?foBelow(c,shown,fieldsHtml,urgent):(urgent||!ran(BELOW_AFTER[displayStage])?'':fieldsHtml)}${displayStage&&ran(BELOW_AFTER[displayStage])?calculation(shown,displayStage):''}`;
  return `<div class="case-bar"><button class="small" data-act="back">← Queue</button><div class="case-id"><h2>${c.id} · ${esc(c.vendor)}</h2><small>${demoInbox(c)?'<span class="pill blue demo-inbox">Demo inbox</span> ':''}${c.scenario} · ${esc(c.name)} · ${esc(c.program)} · ${esc(c.country)} / ${esc(c.currency)} · ${esc(c.owner)}</small></div><div class="case-clock">${tatBadge(c)}<small>${TAT_LABEL[t.type]} TAT · received ${hhmm(t.received)} · ${c.stage===4?'closed':span(t.inQueue)+' in queue'}</small></div><button class="small" data-act="mode">${c.mode} ⇄</button><button class="small" data-act="assign">Reassign</button></div><div class="flow slim">${STAGES.map((n,i)=>`<button data-stage="${i}" class="${st===i?'current':''} ${i<c.stage&&!c.closedEarly?'done':''}" ${i>c.stage?'disabled':''}>${i<c.stage&&!c.closedEarly?'✓':i+1} ${n}</button>`).join('')}</div><div class="view-tabs">${[['work','Case'],['history','Case 360'],['agents','Agent work'],['output','Outputs']].map(([k,n])=>`<button data-tab="${k}" class="${tab===k?'active':''}">${n}</button>`).join('')}<span class="split-tools">${[['source','Wider source'],['even','Equal'],['work','Wider work']].map(([k,n])=>`<button data-split="${k}" class="small ${splitMode===k?'active':''}">${n}</button>`).join('')}</span></div>${tab==='history'?root.LifecycleScreens.case360(c,screenHelpers())+history(c):tab==='agents'?agents(c):tab==='output'?output(c):`<div class="split ${splitMode} ${sourceClosed?'nosource':''}">${sourceClosed?'<button class="source-rail" data-panel="source" title="Show case source">› <span>Case source</span></button>':source(shown,displayStage)}<div class="panel work-pane"><div class="panel-head"><h3>${workbenchName(c,st)}</h3>${pill('v'+(c.version+1),'grey')}</div><div class="panel-body">${work}</div></div></div>${current&&c.stage<4?handoffBrief(c):actions(c,st)}`}`;}
 
 function highlightSource(c,body){if(!focusedField)return esc(body);const key=focusedField==='mode'?'pricingMode':focusedField,found=c.extraction?.fields?.[key],facts=model.foFacts(c),term=found?.source?.quote??String(facts[key]??({invoice:c.invoice}[key])??'');let i=found?.source?body.indexOf(term):body.indexOf(key+': '+term);if(!found?.source&&i>=0)i+=key.length+2;if(i<0&&term)i=body.indexOf(term);if(!term||i<0)return '<div class="source-locator">This check uses the approval/system reference pane; no matching phrase in this email.</div>'+esc(body);const locator=found?.source?.messageId?'<div class="source-locator">Email '+esc(found.source.messageId)+' · exact cited text</div>':'';return locator+esc(body.slice(0,i))+'<mark class="source-hit">'+esc(term)+'</mark>'+esc(body.slice(i+term.length));}

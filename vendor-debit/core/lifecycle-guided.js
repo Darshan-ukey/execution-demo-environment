@@ -31,11 +31,13 @@ function emailOf(c){
 }
 function lineNo(body,key){const i=String(body).split('\n').findIndex(l=>l.startsWith(key+':'));return i<0?'Email body':'Email line '+(i+1);}
 function intakeFrames(c,scn){
- const e=emailOf(c),f=model.foFacts?model.foFacts(c):{},snap=clone(c);
+ const e=emailOf(c),f=model.foFacts?model.foFacts(c):{};
+ // Each intake frame shows the case as it stood after that step, so the lines, checks and SAP box appear only once their step has run.
+ const snap=n=>Object.assign(clone(c),{foThrough:n});
  return [
-  {stepId:'receive',agent:'Email agent',title:'Email received',summary:'A programme load request lands in the intake mailbox.',checks:[chk('From',e.from,'Mail header','Sender domain is on the intake allow list'),chk('Subject',e.subject,'Mail header','Subject names a programme'),chk('Received','Intake mailbox','Mail server','Not a reply to an open case',R.pass),chk('Attachment','Approval PDF optional','Mail body','Approval PDF is optional for the demo',R.info)],email:e,after:snap},
-  {stepId:'classify',agent:'Intake agent',title:'Case created and classified',summary:'The orchestrator opens case '+c.id+' and the intake agent decides what kind of request it is.',checks:[chk('Case',c.id,'Workflow orchestrator','One case per request'),chk('Request type','Programme load','Email text','Words match a programme load, not a claim or a reply'),chk('Vendor',c.vendor+' ('+c.vendorCode+')','Vendor master','Vendor exists and is active'),chk('Duplicate','None found','Open cases','No open case has the same programme')],after:snap},
-  {stepId:'extract',agent:'Intake agent',title:'Details extracted from the email',summary:'Each value is read from the email and tied to the line it came from.',checks:Object.entries(f).map(([k,v])=>chk(k,v,lineNo(e.body,k),'Value read exactly as written in the email')),after:snap}
+  {stepId:'receive',agent:'Email agent',title:'Email received',summary:'A programme load request lands in the intake mailbox.',checks:[chk('From',e.from,'Mail header','Sender domain is on the intake allow list'),chk('Subject',e.subject,'Mail header','Subject names a programme'),chk('Received','Intake mailbox','Mail server','Not a reply to an open case',R.pass),chk('Attachment','Approval PDF optional','Mail body','Approval PDF is optional for the demo',R.info)],email:e,after:snap(1)},
+  {stepId:'classify',agent:'Intake agent',title:'Case created and classified',summary:'The orchestrator opens case '+c.id+' and the intake agent decides what kind of request it is.',checks:[chk('Case',c.id,'Workflow orchestrator','One case per request'),chk('Request type','Programme load','Email text','Words match a programme load, not a claim or a reply'),chk('Vendor',c.vendor+' ('+c.vendorCode+')','Vendor master','Vendor exists and is active'),chk('Duplicate','None found','Open cases','No open case has the same programme')],after:snap(2)},
+  {stepId:'extract',agent:'Intake agent',title:'Details extracted from the email',summary:'Each value is read from the email and tied to the line it came from.',checks:Object.entries(f).map(([k,v])=>chk(k,v,lineNo(e.body,k),'Value read exactly as written in the email')),after:snap(3)}
  ];
 }
 function checksFor(m,c,prev){

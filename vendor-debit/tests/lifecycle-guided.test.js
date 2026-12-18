@@ -100,3 +100,16 @@ test('pause holds the run at the person step and the button still works by hand'
  p.click({guided:'toggle'});assert.ok(!t.some(x=>x.fn),'nothing scheduled while paused');assert.match(p.app(),/reviewing the evidence/);
  p.click({guided:'decide'});assert.ok(!/gd-hand/.test(p.app()),'pressing by hand moves on');
 });
+
+test('the case view follows the steps: lines, funding, SAP box and checks appear only once their step has run',()=>{
+ const p=page();p.click({nav:'guided'});p.click({guided:'run',gid:'G01'});
+ const seen=[];let n=0,last='';
+ while(!/<span class="on">Back Office/.test(p.app())&&n++<300){const a=p.app();if(a!==last){seen.push(a);last=a;}p.click({guided:'step'});}
+ const intake=seen.filter(a=>/Front Office steps · [0-2] of|Steps · [0-2] of/.test(a));
+ assert.ok(intake.length,'saw the first intake steps');
+ for(const a of intake){assert.doesNotMatch(a,/discount calculated per line/);assert.doesNotMatch(a,/SAP agreement · simulated/);assert.doesNotMatch(a,/checks passed/);}
+ const read=seen.find(a=>/Steps · 3 of/.test(a));assert.ok(read,'saw step 3 done');assert.match(read,/as read from the email/);assert.doesNotMatch(read,/discount calculated per line/);
+ const bo=p.app();assert.match(bo,/Debit note not drafted yet/);assert.doesNotMatch(bo,/Debit note drafted by AI agent/);
+ n=0;while(!/Debit note drafted by AI agent/.test(p.app())&&n++<200)p.click({guided:'step'});
+ assert.match(p.app(),/Debit note drafted by AI agent/);
+});
