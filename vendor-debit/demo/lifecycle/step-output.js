@@ -104,16 +104,26 @@ function facts(c,stepId,h){
   case 'issue':{
    const notes=arr(c.debitNotes).length?arr(c.debitNotes):arr(r.documents);
    if(notes.length)S.push({title:'Debit notes',table:{head:['Debit note','Units','Amount','Status'],rows:notes.map(d=>[e(d.id),e(d.quantity),money(d.amount),e(d.status)])}});
-   else S.push({text:'No debit note issued yet.'});
+   const claimLines=notes.flatMap(d=>arr(d.lines).filter(l=>l.eligible!==false).map(l=>[e(d.id),e(l.sku),e(l.invoice),e(l.quantity),money(l.rate),money(Math.round(l.quantity*l.rate*100)/100)]));
+   if(claimLines.length)S.push({title:'Claim lines',table:{head:['Debit note','SKU','Invoice','Units','Rate','Line amount'],rows:claimLines}});
+   if(!notes.length)S.push({text:'No debit note issued yet.'});
+   const sent=c.debitNoteEmail;if(sent?.body)S.push({title:'Debit note email',rows:[['To',sent.to],['Subject',sent.subject]],pre:String(sent.body).slice(0,4000)});
    break;}
   case 'send':{
    const mail=c.debitNoteEmail;
-   if(mail)S.push({title:'Email to the vendor',rows:[['From',mail.from],['To',mail.to],['Subject',mail.subject],['Status',mail.status==='SENT_SIMULATED'?'Sent (simulated)':mail.status]],pre:String(mail.body||'').slice(0,1500)});
+   if(mail)S.push({title:'Email to the vendor',rows:[['From',mail.from],['To',mail.to],['Subject',mail.subject],['Status',mail.status==='SENT_SIMULATED'?'Sent (simulated)':mail.status]],pre:String(mail.body||'').slice(0,4000)});
    const f=arr(r.followups);if(f.length)S.push({title:'Follow-ups',table:{head:['When','Note'],rows:f.map(x=>[when(x.at),e(x.note||x.reason||x.id)])}});
    if(!mail&&!f.length)S.push({text:'Nothing sent to the vendor yet.'});
    break;}
   case 'response':case 'match':{
    const cr=arr(r.credits);
+   // The vendor's reply itself, in the working pane: the simulated email if one was written, otherwise what the vendor sent.
+   if(stepId==='response'){const sim=arr(c.history).filter(x=>x.simulatedReply&&/^Vendor reply/.test(x.title||'')).at(-1)?.simulatedReply;
+    const vendorAddr='claims@'+String(c.vendorCode||'vendor').toLowerCase()+'.example.test';
+    if(sim)S.push({title:'Vendor reply email',rows:[['From',sim.from||vendorAddr],['Subject',sim.subject],['Written by',sim.writtenBy]],pre:String(sim.body||'').slice(0,4000)});
+    else if(cr.length||r.dispute){const refs=arr(r.documents).map(d=>d.id).join(', ');
+     const lines=[...cr.map(x=>'Credit note '+x.id+' for '+money(x.amount)+' ('+e(x.quantity)+' units), quoting debit note '+(arr(x.debitRefs).join(', ')||x.quotedRef||refs)+'.'+(arr(x.lines).length?'\n'+x.lines.map(l=>'  '+l.sku+': '+l.quantity+' units, '+money(l.amount)).join('\n'):'')),...(r.dispute?['We dispute '+e(r.dispute.disputedUnits)+' units ('+money(r.dispute.amount)+'). Reason: '+e(r.dispute.reason)]:[])];
+     S.push({title:'Vendor reply',rows:[['From',vendorAddr],['Subject','Re: Vendor debit note '+refs]],pre:'Dear Vendor Debit team,\n\n'+lines.join('\n\n')+'\n\nRegards,\n'+(c.vendor||'The vendor')+' claims team'});}}
    if(cr.length)S.push({title:'Vendor credit notes',table:{head:['Credit note','Quotes debit note','Units','Amount','Matched'],rows:cr.map(x=>[e(x.id),e(arr(x.debitRefs).join(', ')||x.quotedRef),e(x.quantity),money(x.amount),x.matched?'Yes':'No'])}});
    if(r.dispute)S.push({title:'Vendor dispute',rows:[['Dispute',r.dispute.id],['Units disputed',e(r.dispute.disputedUnits)],['Amount',money(r.dispute.amount)],['Reason',r.dispute.reason]]});
    if(r.noResponse)S.push({text:'The vendor has not replied.'});

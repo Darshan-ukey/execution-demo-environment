@@ -70,6 +70,11 @@ function current(c,move,r){
  return !!last&&last.stepId===r.stepId&&last.stage===r.stage;
 }
 /** Between Front Office and Back Office: the simulated commercial activity, shown plainly before Start Back Office. */
+/** The summary that closes a workbench: every step ticked, then the Start button for the next one. */
+function workbenchDone(c,move,h){const S=root.LifecycleSteps,P=root.LifecycleAutopilot;if(!S?.STEPS||!P?.view)return '';
+ const stage=S.STEPS.findIndex(l=>l.some(s=>s.id===move.stepId)),prev=move.to==='Closed'?stage:stage-1;if(prev<0)return '';
+ const list=P.view({...c,pastView:prev<c.stage||c.pastView},prev).filter(s=>prev<c.stage||s.id!==move.stepId),done=list.filter(s=>s.status==='done').length;
+ return `<section class="ap-complete"><strong>✓ ${h.esc(move.from)} complete</strong><span>${done} of ${list.length} steps done${done===list.length?'':' (the rest were skipped)'}. Nothing moves on until you press ${h.esc(move.button)}.</span></section>`;}
 function commercialActivity(c,move,h){
  if(move.before!=='sales'||c.operational)return '';const e=h.esc;let claim='';try{claim=h.money(c,h.totals(c).claim);}catch{}
  return `<div class="ap-activity" role="status"><div class="eyebrow">Commercial activity simulated</div><strong>${e(String(c.sold))} units sold under ${e(c.program)}${claim?', '+e(claim)+' claimable':''}</strong>`
@@ -86,7 +91,7 @@ function panel(c,h){
  return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded.${e(vendorLine(c,h))}</small></div>${c.stage<4?controls(c,h):''}</div>`
   +(stepper?`<div class="ap-stepper"><button class="primary" data-act="apnext">Run next step</button><small>Runs ${e(h.steps.find(move.stepId)?.name||move.title||'the next step')} only, then shows what it checked and produced.</small></div>`:'')
   +((r=>r&&current(c,move,r)&&(r.ok!==false||move.failed)?lastRun(r,h):'')(h.lastStep?.(c.id)))
-  +(move.kind==='HANDOVER'?commercialActivity(c,move,h)+`<div class="ap-stepper ap-start"><button class="primary" data-act="aphandover">${e(move.button)}</button><small>${e(move.title+'. '+move.reason)}</small></div>`:'')
+  +(move.kind==='HANDOVER'?workbenchDone(c,move,h)+commercialActivity(c,move,h)+`<div class="ap-stepper ap-start"><button class="primary" data-act="aphandover">${e(move.button)}</button><small>${e(move.title+'. '+move.reason)}</small></div>`:'')
   +(move.kind==='STOP'&&move.paused&&held(c)?.kind==='HANDOVER'?`<div class="ap-stepper ap-start"><button class="primary" data-act="aphandover">${e(held(c).button)}</button><small>${e(held(c).from+' is done. Start '+held(c).to+' and do its steps by hand, or hand the case back to the autopilot.')}</small></div>`:'')
   +(move.kind==='STOP'?handover(c,move,h):'');
 }

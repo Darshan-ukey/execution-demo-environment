@@ -137,3 +137,15 @@ test('looking back at the Front Office shows step 9 ticked, and the handover sho
  assert.match(html,/claimable/);
  assert.match(html,/Start Back Office/);
 });
+
+test('the debit note email lists the claim line by line, and Collection step 2 shows the vendor reply in the working pane',()=>{
+ const M=require('../core/lifecycle-model.js'),P=require('../core/lifecycle-autopilot.js');
+ const all=M.makeCases(),c=all.find(x=>x.id==='LC-S01')||all[0];P.start(c,{actor:'A',stepMode:true});
+ for(let i=0;i<40;i++){const m=P.nextMove(c);if(m.kind==='HANDOVER'){if(c.stage>=2)break;P.handover(c,'A');continue;}if(!['ACT','AGENT','FAIL'].includes(m.kind))break;P.step(c,{expected:m.id,actor:'A',simulateAgents:true});}
+ const body=M.debitNoteEmail(c).body;
+ assert.match(body,/^Dear /);assert.doesNotMatch(body,/Hello, .* claims/);
+ assert.match(body,/units x [\d.]+ \w+ = [\d.]+ \w+/,'each claim line shows units, rate and line amount');
+ assert.match(body,/Total claim: \d+ units/);
+ const src=fs.readFileSync(path.join(__dirname,'../demo/lifecycle/step-output.js'),'utf8');
+ assert.match(src,/title:'Claim lines'/);assert.match(src,/title:'Vendor reply email'/);assert.match(src,/slice\(0,4000\)/);
+});
