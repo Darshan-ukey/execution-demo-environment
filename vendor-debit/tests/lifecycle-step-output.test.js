@@ -5,11 +5,12 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const FILES=['../core/lifecycle-steps.js','../core/lifecycle-model.js','../core/lifecycle-mail.js','../core/lifecycle-autopilot.js','../core/lifecycle-guided.js','../demo/lifecycle/lifecycle-screens.js','../demo/lifecycle/autopilot-ui.js','../demo/lifecycle/step-output.js','../demo/lifecycle/guided-ui.js','../demo/lifecycle/lifecycle.js'];
 function harness(){
  const nodes=new Map(),listeners={},store=new Map();
- const node=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:'',style:{},focus(){},setSelectionRange(){},showModal(){this.open=true;},close(){this.open=false;}});return nodes.get(id);};
- const ctx={document:{getElementById:node,addEventListener:(k,fn)=>listeners[k]=fn,querySelector:()=>null,activeElement:null},localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},window:null,console,Intl,Date,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){},Blob,URL,location:{hash:'',protocol:'https:'}};
+ const node=id=>{if(!nodes.has(id))nodes.set(id,{children:[],appendChild(){},setAttribute(){},querySelector:()=>({}),innerHTML:'',textContent:'',value:'',style:{},focus(){},setSelectionRange(){},showModal(){this.open=true;},close(){this.open=false;}});return nodes.get(id);};
+ const el=()=>({children:[],querySelector:()=>({}),setAttribute(){},appendChild(){},remove(){},addEventListener(){},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{}});
+ const ctx={document:{createElement:el,body:el(),getElementById:node,addEventListener:(k,fn)=>listeners[k]=fn,querySelector:()=>null,activeElement:null},localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},window:null,console,Intl,Date,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){},Blob,URL,location:{hash:'',protocol:'https:'}};
  ctx.window=ctx;ctx.scrollTo=()=>{};vm.createContext(ctx);
  for(const f of FILES)vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),ctx);
- return {ctx,store,app:()=>node('app').innerHTML,click:d=>listeners.click({target:{closest:()=>({dataset:d})}}),change:t=>listeners.change({target:t})};
+ return {ctx,store,toast:()=>node('toast').textContent,app:()=>node('app').innerHTML,click:d=>listeners.click({target:{closest:()=>({dataset:d})}}),change:t=>listeners.change({target:t})};
 }
 const wait=()=>new Promise(r=>setImmediate(r));
 const panelOf=html=>{const i=html.indexOf('class="step-output');assert.ok(i>=0,'the step output panel is on screen');return html.slice(i);};
@@ -57,4 +58,42 @@ test('pace and new-case run mode are kept in this browser and shown on screen',(
  assert.match(h.app(),/data-appace="1"/);assert.match(h.app(),/<option value="8" selected>Presenter/);
  h.change({dataset:{appace:'1'},value:'15'});assert.equal(h.store.get('vd-ap-pace'),'15');assert.match(h.app(),/<option value="15" selected>Slow/);
  assert.match(h.app(),/stays on screen about 15 s/);
+});
+
+const barOf=html=>{const i=html.indexOf('<section class="decision-bar');assert.ok(i>=0,'the decision bar is on screen');return html.slice(i,html.indexOf('</section>',i));};
+test('step by step: the decision bar offers a decision only when its own step is next, in every workbench',async()=>{
+ const h=harness();h.ctx.LifecycleDemo.openCase('VD-011');h.click({act:'apstartstep'});
+ const P=h.ctx.LifecycleAutopilot,S=h.ctx.LifecycleSteps,get=()=>h.ctx.LifecycleDemo.getCases().find(x=>x.id==='VD-011');
+ const asks={0:/Verify &amp; create SAP agreement|Create SAP agreement for/,1:/Issue a debit/,2:/recovery for allocation/,3:/Post .* to AP|Clear and close/};
+ const seen={ahead:0,decision:0};
+ for(let n=0;n<80&&get().stage<4;n++){
+  const c=get(),mv=P.nextMove(c),bar=barOf(h.app());const human=S.find(mv.stepId)?.kind==='HUMAN';
+  if(['ACT','AGENT'].includes(mv.kind)&&!human){
+   seen.ahead++;
+   assert.match(bar,/class="decision-bar ahead"/,'step '+mv.stepId+' is not a decision');
+   assert.match(bar,new RegExp('Next: step \\d of \\d, '+S.find(mv.stepId).name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+   assert.match(bar,/data-act="apnext"/);
+   assert.doesNotMatch(bar,asks[c.stage],'no decision is offered before step '+mv.stepId);
+   assert.doesNotMatch(bar,/data-act="submit"|data-act="openap"/);
+  }else if(human){seen.decision++;assert.doesNotMatch(bar,/decision-bar ahead/,'the decision is offered at '+mv.stepId);assert.match(bar,/Your decision/);}
+  h.click({act:'apnext'});await wait();await wait();
+ }
+ assert.equal(get().stage,4);assert.ok(seen.ahead>=12,'steps before decisions were checked: '+seen.ahead);assert.ok(seen.decision>=1,'a decision step was reached');
+});
+test('with the autopilot off, the decision bar is the usual one',()=>{
+ const h=harness();h.ctx.LifecycleDemo.openCase('VD-011');
+ const bar=barOf(h.app());assert.doesNotMatch(bar,/decision-bar ahead/);assert.match(bar,/Your decision/);
+});
+test('a received email that names a sample programme is labelled from how the email was read, and steps through classify and extract',()=>{
+ const h=harness(),S=h.ctx.LifecycleScreens,P=h.ctx.LifecycleAutopilot;
+ const c=h.ctx.LifecycleModel.makeCases().find(x=>x.id==='VD-011');
+ c.sourceEmail={messageId:'DEMO-INBOX-1-ab',subject:'PRG-AST-1 delta programme',body:'Programme PRG-AST-1',sender:'pm@example.com'};
+ c.extraction={execution:{mode:'LIVE_MODEL',model:'gemini-test'}};
+ const strip=S.stepStrip(c,0,{model:h.ctx.LifecycleModel,blockers:h.ctx.LifecycleModel.blockers,status:h.ctx.LifecycleModel.status,steps:h.ctx.LifecycleSteps,esc:x=>String(x),money:(a,v)=>String(v),totals:h.ctx.LifecycleModel.totals,STAGES:h.ctx.LifecycleModel.STAGES,picked:''},true);
+ assert.doesNotMatch(strip,/Sample case/);assert.match(strip,/Email read by AI \(gemini-test\)/);
+ P.start(c,{actor:'QA',stepMode:true});
+ assert.deepEqual(Array.from(c.autopilot.trail,t=>t.move),['receive']);
+ assert.equal(P.nextMove(c).id,'classify');
+ const sample=h.ctx.LifecycleModel.makeCases().find(x=>x.id==='VD-011');
+ assert.match(S.stepStrip(sample,0,{model:h.ctx.LifecycleModel,blockers:h.ctx.LifecycleModel.blockers,status:h.ctx.LifecycleModel.status,steps:h.ctx.LifecycleSteps,esc:x=>String(x),money:(a,v)=>String(v),totals:h.ctx.LifecycleModel.totals,STAGES:h.ctx.LifecycleModel.STAGES,picked:''},true),/Sample case: system, rule and AI steps are simulated/);
 });

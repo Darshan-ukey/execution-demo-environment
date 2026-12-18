@@ -55,6 +55,8 @@ function tags(text){
  }
  return out;
 }
+// A case opened by a received email, including one that named a sample programme.
+const mailed=c=>c.origin==='EMAIL'||!!c.sourceEmail?.messageId;
 function subjectOf(c){return [c.sourceEmail?.subject,c.messages?.[0]?.subject].filter(Boolean).join(' ');}
 function note(c,kind,title,text){const a=c.autopilot;a.notices=(a.notices||[]).slice(-9);a.notices.push({id:c.id+'-'+(a.trail.length+1)+'-'+kind,kind,title,text,stage:c.stage,at:now()});}
 function record(c,move,{by,title,detail,taskId,stage=c.stage,stepId=move.stepId}={}){
@@ -74,7 +76,7 @@ function start(c,{actor='Workflow orchestrator',text,stepMode}={}){
  a.on=true;if(stepMode!==undefined)a.stepMode=!!stepMode;a.vendorScenario=t.vendorScenario||a.vendorScenario||'CREDIT_NOTE';if(t.failAt)a.failAt=t.failAt;a.startedAt=a.startedAt||now();
  // Work done before the autopilot started stays on the record as done.
  // Step by step records only the opened case, so each later step, reading and checks included, gets its own press.
- if(c.stage===0&&!a.trail.length&&c.origin==='EMAIL'){
+ if(c.stage===0&&!a.trail.length&&mailed(c)){
   record(c,{id:'receive',stepId:'receive',by:'Email agent'},{detail:'Email saved and case '+c.id+' opened.'});
   if(!a.stepMode){record(c,INTAKE.classify,{detail:classifyText(c)});record(c,INTAKE.extract,{detail:extractText(c)});}
  }
@@ -115,7 +117,7 @@ function settle(c){
 }
 function sequence(c){
  const s=c.stage;
- if(s===0)return [...(c.origin==='EMAIL'?[{kind:'ACT',...INTAKE.classify},{kind:'ACT',...INTAKE.extract}]:[]),{kind:'ACT',id:'completeness',stepId:'completeness',by:'Program validation agent'},{kind:'ACT',id:'calculate',stepId:'calculate',by:'Program validation agent'},{kind:'AGENT',id:'quality',stepId:'quality',by:'Program validation agent'},{kind:'ACT',id:'verify',stepId:'verify',by:'Program validation agent',policy:true},{kind:'ACT',id:'sap',stepId:'sap',by:'SAP connector'}];
+ if(s===0)return [...(mailed(c)?[{kind:'ACT',...INTAKE.classify},{kind:'ACT',...INTAKE.extract}]:[]),{kind:'ACT',id:'completeness',stepId:'completeness',by:'Program validation agent'},{kind:'ACT',id:'calculate',stepId:'calculate',by:'Program validation agent'},{kind:'AGENT',id:'quality',stepId:'quality',by:'Program validation agent'},{kind:'ACT',id:'verify',stepId:'verify',by:'Program validation agent',policy:true},{kind:'ACT',id:'sap',stepId:'sap',by:'SAP connector'}];
  if(s===1)return [{kind:'ACT',id:'sales',stepId:'sales',by:'SAP connector'},{kind:'ACT',id:'claim',stepId:'claim',by:'Claim agent'},{kind:'AGENT',id:'claimqa',stepId:'claimqa',by:'Claim agent'},{kind:'ACT',id:'approve',stepId:'approve',by:'Claim agent',policy:true},{kind:'ACT',id:'issue',stepId:'issue',by:'Email agent'}];
  if(s===2)return [{kind:'ACT',id:'response',stepId:'response',by:'Vendor · simulated'},{kind:'AGENT',id:'review',stepId:'response',by:'Collection agent'},{kind:'SETTLE',id:'settle',stepId:'match'},{kind:'ACT',id:'confirm',stepId:'confirm',by:'Collection agent',policy:true},{kind:'ACT',id:'route',stepId:'route',by:'AP connector'}];
  if(s===3)return [{kind:'AGENT',id:'reconcile',stepId:'reconcile',by:'Reconciliation agent'},{kind:'AGENT',id:'postqa',stepId:'postqa',by:'Quality check agent'},{kind:'ACT',id:'post',stepId:'post',by:'AP connector'},{kind:'ACT',id:'clear',stepId:'clear',by:'Reconciliation agent',policy:true},{kind:'ACT',id:'close',stepId:'close',by:'Quality check agent'}];
@@ -131,6 +133,8 @@ function nextMove(c){
  if(c.control==='HUMAN')return halt(first.stepId,'You took over this case. The autopilot waits until you hand it back.',{paused:true,actions:[['returnai','Hand back to the autopilot']]});
  if(c.paused)return halt(first.stepId,'The case was returned for rework. Record the correction to continue.',{actions:[['resume','Record correction']]});
  const f=steps.failureOf(c);
+ // A busy or slow AI service gets one automatic retry before a person is asked (and rules finish it if that fails too).
+ if(f&&f.taskId){const last=(c.agentWorkflow?.tasks||[]).at(-1),m=last?.taskId===f.taskId&&last.status==='FAILED'&&(last.attempt||1)<2&&steps.transient(last)&&sequence(c).find(x=>x.stepId===f.stepId&&x.kind==='AGENT');if(m)return {...m,retry:true,retryOf:f.taskId};}
  if(f)return halt(f.stepId,f.reason,{failed:true,agent:f.agent||null,taskId:f.taskId||null,asked:f.asked||'',fix:f.fix||'',byHand:f.byHand||'',ran:f.ran||'',actions:f.taskId?[['agentretry','Retry the agent'],['stepmanual','Do it by hand']]:[['stepretry','Retry the step'],['stepmanual','Do it by hand']]});
  if(c.pendingChange)return halt(first.stepId||'extract','A reply from the requester changes the terms. Accept the change or keep the current terms.',{lowConfidence:true,actions:[['acceptchange','Accept the change'],['keepcurrent','Keep current terms']]});
  if(c.clarificationPending)return halt('completeness','Waiting for the requester to answer the clarification email. The case resumes when the reply arrives.',{waiting:true,actions:[]});

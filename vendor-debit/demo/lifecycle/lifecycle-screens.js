@@ -54,9 +54,14 @@ const KIND={SYSTEM:'System',AI:'AI',RULE:'Rule',HUMAN:'Person'};
 const MARK={done:'✓',current:'●',waiting:'…',failed:'✕',pending:'○'};
 /** Says what really ran. Sample cases are simulated; only an email read by a model is labelled AI. */
 function labels(c){
- if(c.origin!=='EMAIL')return {kind:s=>KIND[s.kind]+(s.kind==='HUMAN'?'':' · simulated'),note:'Sample case: system, rule and AI steps are simulated.'};
- const run=c.extractionRun||{},ai=run.mode==='AI_READER';
- return {kind:s=>s.kind==='AI'?(ai&&s.id==='extract'?'AI':'Rule'):KIND[s.kind],note:ai?`Email read by AI (${run.model}); checks and amounts by rules.`:`Email read by rules, AI not used${run.fallbackReason?': '+run.fallbackReason.replaceAll('_',' ').toLowerCase():''}.`};
+ // A case opened by a received email (Gmail or the demo inbox) is labelled from how that email was read,
+ // also when the email named a sample programme.
+ if(c.origin!=='EMAIL'&&!c.sourceEmail?.messageId)return {kind:s=>KIND[s.kind]+(s.kind==='HUMAN'?'':' · simulated'),note:'Sample case: system, rule and AI steps are simulated.'};
+ const run=c.extractionRun||{},ex=c.extraction?.execution||{},ai=run.mode==='AI_READER'||ex.mode==='LIVE_MODEL',model=run.model||ex.model||'';
+ const live=(c.agentWorkflow?.tasks||[]).some(t=>['AI_PROPOSAL','LIVE_MODEL'].includes(t.execution?.mode)&&['COMPLETED','MANUAL'].includes(t.status)),why=run.fallbackReason||ex.fallbackReason;
+ const ruled=(c.agentWorkflow?.tasks||[]).some(t=>t.execution?.mode==='RULES_FALLBACK'&&t.status==='COMPLETED');
+ const agents=(live?' Agent checks run on the AI model.':'')+(ruled?' When the AI service was unavailable, a check ran by rules.':'');
+ return {kind:s=>s.kind==='AI'?(ai&&s.id==='extract'?'AI':s.id==='quality'||s.id==='claimqa'||s.id==='response'||s.id==='postqa'?(live?'AI':'Rule'):'Rule'):KIND[s.kind],note:(ai?`Email read by AI${model?' ('+model+')':''}; checks and amounts by rules.`:`Email read by rules, AI not used${why?': '+String(why).replaceAll('_',' ').toLowerCase():''}.`)+agents};
 }
 // What a person taking over a failed step needs: what the agents did, what failed and where, and what is left.
 function handover(c,list,failed,h){
@@ -103,7 +108,7 @@ function case360(c,h){
  for(const x of r?.credits||[])docs.push(['Vendor credit note',e(x.id),money(x.amount)+(x.matched?' · matched':' · not matched')]);
  if(r?.ap?.ack)docs.push(['AP posting',e(r.ap.ack.id),'Simulated']);
  return summary+table('Journey',['Stage','Position','Reached'],journey,'')
-  +table('Emails and messages',['When','Direction','Who','Subject'],mails,c.origin==='EMAIL'?'No messages recorded.':'Sample case: see Case source for its program email.')
+  +table('Emails and messages',['When','Direction','Who','Subject'],mails,c.origin==='EMAIL'||c.sourceEmail?.messageId?'No messages recorded.':'Sample case: see Case source for its program email.')
   +table('Documents',['Type','Reference','Detail'],docs,'No documents yet.')+(root.LifecycleAutopilotUI?root.LifecycleAutopilotUI.trailTable(c,h):'');
 }
 const API={stagePanel,stepStrip,teamLoad,tracker,case360};

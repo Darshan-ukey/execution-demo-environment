@@ -52,7 +52,7 @@ async function callModel({prompt,body},{env=process.env,fetchImpl=fetch}={}){
  if(!key||!model)throw Error('LIFECYCLE_PROVIDER_NOT_CONFIGURED');
  if(!['openrouter','gemini'].includes(provider))throw Error('INVALID_PROVIDER');
  if(provider==='openrouter'&&env.OPENROUTER_ENFORCE_MODEL_ALLOWLIST==='true'&&!require('./model-assignments').MODELS.includes(model)&&model!=='openai/gpt-4o-mini')throw Error('LIFECYCLE_MODEL_NOT_ALLOWED');
- const setting=require('./ai-provider-setting'),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),provider==='gemini'?setting.GEMINI_TIMEOUT_MS:15000);
+ const setting=require('./ai-provider-setting'),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),provider==='gemini'?setting.GEMINI_READ_TIMEOUT_MS:15000);
  try{
   const url=provider==='openrouter'?'https://openrouter.ai/api/v1/chat/completions':'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent';
   const headers=provider==='openrouter'?{'Content-Type':'application/json',Authorization:'Bearer '+key}:{'Content-Type':'application/json','x-goog-api-key':key};

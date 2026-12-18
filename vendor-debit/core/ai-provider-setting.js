@@ -37,10 +37,16 @@ function geminiThinking(model){
 async function postGemini(fetchImpl,url,{model,headers,request,signal}){
  const thinking=geminiThinking(model);
  const send=r=>fetchImpl(url,{method:"POST",headers,body:JSON.stringify(r),signal});
- if(!thinking)return send(request);
+ const plain=()=>{const {responseSchema,...rest}=request.generationConfig||{};return {...request,generationConfig:rest};};
+ // A model that rejects the answer schema (HTTP 400) is asked once more without it; the app still checks the answer's shape.
+ const fallback=async()=>{const r=await send(request);return r.status===400&&request.generationConfig?.responseSchema?send(plain()):r;};
+ if(!thinking)return fallback();
  const first=await send({...request,generationConfig:{...request.generationConfig,thinkingConfig:thinking}});
  if(first.status!==400)return first;
- return send(request);
+ return fallback();
 }
-const GEMINI_TIMEOUT_MS=35000;
-module.exports={providerSetting,clean,geminiThinking,postGemini,GEMINI_TIMEOUT_MS};
+// Vercel stops these functions at 60 s; 45 s for the AI leaves time to save the result.
+const GEMINI_TIMEOUT_MS=45000;
+// The email reader keeps 35 s: one mail sync can read more than one email inside the same 60 s.
+const GEMINI_READ_TIMEOUT_MS=35000;
+module.exports={providerSetting,clean,geminiThinking,postGemini,GEMINI_TIMEOUT_MS,GEMINI_READ_TIMEOUT_MS};

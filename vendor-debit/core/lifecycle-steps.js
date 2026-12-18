@@ -51,11 +51,11 @@ function fixText(code,d={}){
   if(st===401||st===403)return svc+' refused the key (HTTP '+st+'). Check the API key and that the API is enabled for it.';
   if(st===404)return svc+' does not know the model '+(d.model||'')+' (HTTP 404). Check the model name.';
   if(st===402)return svc+' says the account has no credit (HTTP 402).';
-  if(st===429)return svc+' hit its quota or rate limit (HTTP 429). Wait a minute and retry, or check the plan.';
-  if(st>=500)return svc+' had a problem on its side (HTTP '+st+'). Retry.';
+  if(st===429)return svc+' hit its quota or rate limit (HTTP 429). The app waits and tries again; if it keeps happening, wait a minute or check the plan.';
+  if(st>=500)return svc+' was busy (HTTP '+st+'). The app waits and tries again, then checks the step by rules. You can also retry.';
   return 'Check the AI key and model, then retry.';
  }
- if(k==='PROVIDER_OR_SCHEMA_ERROR')return d?.finishReason==='MAX_TOKENS'?svc+' ran out of room before it finished its answer. Retry, and raise the answer limit if it happens again.':d?.failure==='TIMEOUT'?svc+' took too long to answer. Retry.':svc+' answered, but not in the format the app needs. Retry once.';
+ if(k==='PROVIDER_OR_SCHEMA_ERROR')return d?.finishReason==='MAX_TOKENS'?svc+' ran out of room before it finished its answer. Retry, and raise the answer limit if it happens again.':d?.failure==='TIMEOUT'?'Retry. The app retries once by itself and then checks the step by rules.':d?.failure==='NETWORK'?'Check the connection to '+svc+', then retry.':'Retry once. The app retries once by itself and then checks the step by rules.';
  if(k==='MODEL_NOT_ALLOWLISTED')return 'Pick a model on the allowed list in the supervisor model settings.';
  if(k==='AGENT_DISABLED')return 'Switch this agent back on in the supervisor model settings.';
  if(k==='AI_DISABLED'||k==='LIFECYCLE_AI_DISABLED')return 'Set AI_ENABLED to true in Vercel and redeploy.';
@@ -67,7 +67,20 @@ function fixText(code,d={}){
 function ranOn(t){const x=t?.execution||{},d=t?.diagnostic||{},p=x.provider||d.provider,m=x.model||d.model;const name=p==='gemini'?'Gemini':p==='openrouter'?'OpenRouter':p||'';return name||m?[name,m].filter(Boolean).join(' · '):'';}
 function reasonText(code){const k=String(code||'').replace(/^AGENT_/,'');return REASONS[k]?REASONS[k]+' ('+code+')':String(code||'no result');}
 /** The failed agent task in plain words: why, what it was asked to check, what would fix it, how to do it by hand. */
-function explain(t){if(!t)return null;const why=t.status==='STALE'?'The case changed while the agent was working':reasonText(t.error);return {why,asked:TASK_ASKED[t.stepId]||'',fix:t.status==='STALE'?'Retry the agent so it reads the case as it is now.':fixText(t.error,t.diagnostic),byHand:TASK_BY_HAND[t.stepId]||'Check this step yourself, then choose Do it by hand and say what you did.',ran:ranOn(t),code:t.error||null,runId:t.execution?.runId||null};}
+/** Busy, too slow or an unreadable answer: worth one automatic retry, then rules. A bad key or setting is not. */
+function transient(t){const k=String(t?.error||'').replace(/^AGENT_/,''),st=Number(t?.diagnostic?.httpStatus)||0;return k==='PROVIDER_OR_SCHEMA_ERROR'||k==='HANDOFF_SCHEMA_INVALID'||k==='INTERRUPTED_NO_RESULT'||(k==='PROVIDER_HTTP_ERROR'&&(st===429||st>=500));}
+/** The reason in plain words, naming which kind of failure it was when the server recorded it. */
+function whyText(t){
+ const k=String(t?.error||'').replace(/^AGENT_/,''),d=t?.diagnostic||{},svc=d.provider==='openrouter'?'OpenRouter':d.provider==='gemini'?'Gemini':'The AI service',n=Number(d.attempts)||0,tries=n>1?' after '+n+' tries':'',secs=Number(d.timeoutMs)?Math.round(d.timeoutMs/1000)+' seconds':'the time allowed';
+ if(k==='PROVIDER_OR_SCHEMA_ERROR'){
+  const f=d.finishReason==='MAX_TOKENS'?'MAX_TOKENS':d.failure;
+  const w=f==='TIMEOUT'?svc+' did not answer within '+secs:f==='MAX_TOKENS'?svc+' ran out of room before it finished its answer':f==='NETWORK'?'The app could not reach '+svc:f==='UNREADABLE_ANSWER'||f==='SCHEMA_OR_NETWORK'?svc+' answered, but not in the format the app needs':f==='UNREADABLE_RESPONSE'?svc+' sent a reply the app could not read':null;
+  if(w)return w+' ('+t.error+')';
+ }
+ if(k==='PROVIDER_HTTP_ERROR'){const st=Number(d.httpStatus)||0;if(st===429)return svc+' is over its rate limit (HTTP 429'+tries+') ('+t.error+')';if(st>=500)return svc+' is busy or had a problem on its side (HTTP '+st+tries+') ('+t.error+')';}
+ return reasonText(t?.error);
+}
+function explain(t){if(!t)return null;const why=t.status==='STALE'?'The case changed while the agent was working':whyText(t);return {why,asked:TASK_ASKED[t.stepId]||'',fix:t.status==='STALE'?'Retry the agent so it reads the case as it is now.':fixText(t.error,t.diagnostic),byHand:TASK_BY_HAND[t.stepId]||'Check this step yourself, then choose Do it by hand and say what you did.',ran:ranOn(t),code:t.error||null,runId:t.execution?.runId||null};}
 const find=id=>{for(let stage=0;stage<STEPS.length;stage++){const s=STEPS[stage].find(x=>x.id===id);if(s)return {...s,stage};}return null;};
 // Server agent task ids mapped onto the step the user sees.
 const TASK_STEP=Object.freeze({'source-extraction':'extract','clarification':'completeness','human-review-brief':'quality','program-validation':'quality','claim-preparation':'claimqa','collection-review':'response','dispute-investigation':'response','fo-correction-review':'response','reconciliation':'postqa','closure-quality':'postqa'});
@@ -118,6 +131,6 @@ function view(c,stage,{blocked=false,waiting=false}={}){
   return {id:s.id,name:s.name,kind:s.kind,by:OWNER[s.id]||'',status,note:i===failedAt?f.reason:by?'Done by '+by.by+': '+by.reason:''};
  });
 }
-const API={STEPS,find,failureOf,fail,retry,manual,view,AGENT_NAMES,OWNER,TASK_STEP,agentName,reasonText,explain,fixText,TASK_ASKED,TASK_BY_HAND};
+const API={STEPS,find,failureOf,transient,whyText,fail,retry,manual,view,AGENT_NAMES,OWNER,TASK_STEP,agentName,reasonText,explain,fixText,TASK_ASKED,TASK_BY_HAND};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleSteps=API;
 })(typeof window!=='undefined'?window:globalThis);

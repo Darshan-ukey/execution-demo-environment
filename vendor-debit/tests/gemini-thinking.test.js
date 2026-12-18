@@ -40,7 +40,8 @@ test('a cut-off Gemini answer is named in plain words',async()=>{
  assert.equal(out.reason,'PROVIDER_OR_SCHEMA_ERROR');
  assert.equal(out.diagnostic.finishReason,'MAX_TOKENS');
  assert.match(steps.fixText('PROVIDER_OR_SCHEMA_ERROR',out.diagnostic),/ran out of room/);
- assert.match(steps.fixText('PROVIDER_OR_SCHEMA_ERROR',{failure:'TIMEOUT'}),/took too long/);
+ assert.match(steps.whyText({error:'AGENT_PROVIDER_OR_SCHEMA_ERROR',diagnostic:{failure:'TIMEOUT',timeoutMs:45000}}),/did not answer within 45 seconds/);
+ assert.match(steps.fixText('PROVIDER_OR_SCHEMA_ERROR',{failure:'TIMEOUT'}),/retries once by itself/);
 });
 
 test('reading the email on Gemini also asks for low thinking and more room',async()=>{

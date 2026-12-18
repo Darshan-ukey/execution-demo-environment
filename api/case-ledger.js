@@ -134,7 +134,8 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
      if(!env.VD_FINANCE_REVIEWER_TOKEN||env.VD_FINANCE_REVIEWER_TOKEN===env.DEMO_OPERATOR_TOKEN||access.ROLES.some(role=>env[access.ENV_NAMES[role]]===env.VD_FINANCE_REVIEWER_TOKEN))return res.status(503).json({error:"INDEPENDENT_FINANCE_REVIEWER_NOT_CONFIGURED"});
      if(!tokenEquals(req.headers?.["x-demo-finance-token"],env.VD_FINANCE_REVIEWER_TOKEN))return res.status(403).json({error:"FINANCE_REVIEWER_AUTH_REQUIRED"});
     }
-    return res.status(200).json(await continueEligible(await service.act({caseId:body.caseId,expectedVersion:body.expectedVersion,key:body.key,action},ownerApproves?"Demo mailbox owner (also approving as finance)":financial?(env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"):principal.actor)));
+    const acted=async r=>action.type==='MANUAL_STEP'||action.type==='RETURN_TO_AI'?require("../vendor-debit/core/lifecycle-autopilot-runner").recordManual(service,r.id,{env}).catch(()=>r):r;
+    return res.status(200).json(await continueEligible(await acted(await service.act({caseId:body.caseId,expectedVersion:body.expectedVersion,key:body.key,action},ownerApproves?"Demo mailbox owner (also approving as finance)":financial?(env.VD_FINANCE_REVIEWER_LABEL||"Authorized Demo Finance Reviewer"):principal.actor))));
    }
    if(body.type==="AUTHORIZE_POSTING"){
     if(!allowed("posting"))return denied();

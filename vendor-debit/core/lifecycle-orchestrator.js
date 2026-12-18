@@ -2,6 +2,7 @@
 /** Durable, bounded specialist proposals. Operational/financial transitions retain their existing controls. */
 const crypto=require('node:crypto');
 const model=require('./lifecycle-model');
+const steps=require('./lifecycle-steps');
 const digest=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const WORKFLOW=Object.freeze([
  {id:'program-validation',stage:0,agent:'policy_analysis',objective:'Validate the applicable program or inherited return authorization, source, dates and pricing checks. Do not create a promotional loading step for RETURN context.'},
@@ -51,7 +52,14 @@ function fitHandoff(objective,input){
 }
 // A failure keeps its own code (UNSUPPORTED_PROVIDER, MODEL_NOT_ALLOWLISTED, ...) so the step can say why in plain words.
 function failureCode(e){const m=String(e?.message||'');if(/^(AGENT_|LIFECYCLE_|INVALID_)[A-Z0-9_]{1,80}$/.test(m))return m;if(/^[A-Z][A-Z0-9_]{2,60}$/.test(m))return 'AGENT_'+m;return 'AGENT_EXECUTION_FAILED';}
-function safeDiagnostic(d){if(!d||typeof d!=='object')return null;const out={};for(const k of ['stage','provider','model','httpStatus','providerCode','failure','missing']){const v=d[k];if(typeof v==='number'&&Number.isFinite(v))out[k]=v;else if(typeof v==='string'&&/^[A-Za-z0-9_./:-]{1,80}$/.test(v))out[k]=v;}return Object.keys(out).length?out:null;}
+// When the AI service stays unavailable (busy, too slow, or an answer it could not read) on a second try, the step is
+// finished by the same rule checks the screen shows, and says so. If any rule check fails, the step stays with a person.
+function rulesResult(c){
+ const checks=c.stage===0?model.foChecks(c).map(x=>({ok:x.status==='VALID',reason:x.reason})):c.stage===1?model.boChecks(c):model.recoveryChecks(c,{posting:c.stage===3});
+ const bad=checks.filter(x=>!x.ok);
+ return {ok:!bad.length,proposal:{summary:'The AI service was unavailable twice, so this step was checked by rules: '+(checks.length-bad.length)+' of '+checks.length+' checks pass.',findings:(bad.length?bad:checks).slice(0,6).map(x=>String(x.reason||'').slice(0,300)).filter(Boolean),nextActions:bad.length?['A person checks this step and does it by hand.']:['Continue to the next step.']}};
+}
+function safeDiagnostic(d){if(!d||typeof d!=='object')return null;const out={};for(const k of ['stage','provider','model','httpStatus','providerCode','failure','missing','finishReason','attempts','elapsedMs','timeoutMs']){const v=d[k];if(typeof v==='number'&&Number.isFinite(v))out[k]=v;else if(typeof v==='string'&&/^[A-Za-z0-9_./:-]{1,80}$/.test(v))out[k]=v;}return Object.keys(out).length?out:null;}
 function validateResult(result){
  if(result?.mode!=='AI_PROPOSAL')throw Error('AGENT_'+(String(result?.reason||'PROVIDER_UNAVAILABLE').replace(/[^A-Z0-9_]/g,'').slice(0,80)));
  const p=result.proposal;if(!p||typeof p.summary!=='string'||p.summary.length>2000||!['findings','nextActions'].every(k=>Array.isArray(p[k])&&p[k].length<=12&&p[k].every(s=>typeof s==='string'&&s.length<=1000)))throw Error('AGENT_HANDOFF_SCHEMA_INVALID');
@@ -90,6 +98,7 @@ class LifecycleOrchestrator{
  stored.finishedAt=new Date(this.clock()).toISOString();stored.status=error?'FAILED':changed?'STALE':step.id==='clarification'?'WAITING_INFORMATION':step.id==='human-review-brief'||c.extraction?.reviewRequired?'WAITING_HUMAN':'COMPLETED';stored.error=error||(changed?'INPUT_CHANGED_DURING_INFERENCE':null);if(outcome){stored.output=outcome.proposal;stored.execution={mode:outcome.mode,provider:outcome.provider||outcome.execution?.provider,model:outcome.model||outcome.execution?.model,requestedModel:outcome.requestedModel||outcome.execution?.requestedModel||null,runId:outcome.runId||null};}
  else if(raw){stored.execution={mode:raw.mode||null,provider:raw.diagnostic?.provider||null,model:raw.diagnostic?.model||null,requestedModel:null,runId:raw.runId||null};}
  if(error)stored.diagnostic=safeDiagnostic(raw?.diagnostic)||(error==='AGENT_EXECUTION_FAILED'?{failure:thrown}:null);
+ if(error&&step.kind!=='EXTRACTION'&&stored.attempt>=2&&this.env.VD_AGENT_RULES_FALLBACK!=='false'&&steps.transient(stored)){const r=rulesResult(c);if(r.ok){stored.status=changed?'STALE':'COMPLETED';stored.fallbackFrom=stored.error;stored.error=changed?'INPUT_CHANGED_DURING_INFERENCE':null;stored.output=r.proposal;stored.execution={...(stored.execution||{}),mode:'RULES_FALLBACK',provider:stored.diagnostic?.provider||null,model:stored.diagnostic?.model||null};}}
  model.event(c,'Agent '+stored.status.toLowerCase(),step.agent+': '+(stored.error||stored.output?.summary||''),actor,{taskId:task.taskId});await this.ledger._event(db,caseId,'LIFECYCLE_AGENT_FINISHED',actor,caseId+':AGENT:'+task.taskId+':END',{taskId:task.taskId,status:stored.status,error:stored.error});return c;
  });return this.service.get(caseId);
  }
