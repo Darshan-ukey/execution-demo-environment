@@ -67,4 +67,28 @@ async function extract({body,reference},{env=process.env,fetchImpl=fetch}={}){
  const started=Date.now(),{raw,provider,model,requestedModel,configRevision,usage}=await callModel({prompt,body},{env,fetchImpl});
  return {...validateExtraction(raw,body,reference),execution:{mode:'LIVE_MODEL',provider,model,requestedModel,promptVersion:'lifecycle-extract-3',configRevision,durationMs:Date.now()-started,usage}};
 }
-module.exports={FIELD_SCHEMA,validateExtraction,callModel,extract};
+/** Reads "field: value" lines without a model. Used when the model is off, unreachable or gives an answer that fails the checks. */
+function rulesExtract({body,reference}){
+ if(typeof body!=='string'||!body.trim()||body.length>24000)throw Error('INVALID_SOURCE_BODY');
+ const fields={};
+ for(const m of body.matchAll(/^[ \t]*([A-Za-z]+)[ \t]*:[ \t]*(.+?)[ \t]*$/gm)){
+  const key=m[1],def=FIELD_SCHEMA[key];if(!def||fields[key])continue;
+  const raw=m[2],quote=m[0].trim();let value=raw;
+  if(!['string','date'].includes(def.type)){value=Number(raw.replace(/,/g,''));if(!Number.isFinite(value)||value<0||(def.type==='integer'&&!Number.isSafeInteger(value)))continue;}
+  else if(def.type==='date'&&!/^\d{4}-\d{2}-\d{2}$/.test(raw))continue;
+  fields[key]={value,quote,confidence:0.9};
+ }
+ return validateExtraction({fields},body,reference);
+}
+/** Errors that mean the model could not give a usable reading of the email; the email itself is fine. */
+const MODEL_ERROR=/^(LIFECYCLE_AI_DISABLED|LIFECYCLE_INTAKE_AGENT_DISABLED|LIFECYCLE_PROVIDER_|LIFECYCLE_MODEL_NOT_ALLOWED|INVALID_PROVIDER|INVALID_EXTRACTION_|INVALID_MONEY_PRECISION)/;
+/** The model first; if it cannot give a valid reading, the same checks run on a reading by rules, and the case says so. */
+async function extractWithFallback(input,options={}){
+ const env=options.env||process.env;
+ try{return await extract(input,options);}
+ catch(e){
+  if(env.VD_LIFECYCLE_RULES_FALLBACK==='false'||!MODEL_ERROR.test(String(e?.message)))throw e;
+  return {...rulesExtract(input),execution:{mode:'RULES_FALLBACK',fallbackReason:String(e.message),promptVersion:'lifecycle-rules-1'}};
+ }
+}
+module.exports={FIELD_SCHEMA,validateExtraction,callModel,extract,rulesExtract,extractWithFallback};
