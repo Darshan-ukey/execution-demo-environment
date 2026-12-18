@@ -7,7 +7,8 @@ const when=x=>x?new Date(x).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2
 function options(list,value,label){return list.map(k=>`<option value="${k}"${k===value?' selected':''}>${label(k)}</option>`).join('');}
 function controls(c,h){
  const a=c.autopilot,steps=h.steps,M=h.model;
- return `<div class="ap-controls"><label>Vendor reply to simulate<select data-apset="vendorScenario"${c.stage>=2&&(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse)?' disabled':''}>${options(M.VENDOR_REPLIES,a.vendorScenario,k=>h.esc(M.VENDOR_REPLY_LABELS[k]))}</select></label>`
+ return `<div class="ap-controls"><label>How it runs<select data-apset="stepMode"><option value="auto"${a.stepMode?'':' selected'}>Autopilot</option><option value="step"${a.stepMode?' selected':''}>Step by step</option></select></label>`
+  +`<label>Vendor reply to simulate<select data-apset="vendorScenario"${c.stage>=2&&(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse)?' disabled':''}>${options(M.VENDOR_REPLIES,a.vendorScenario,k=>h.esc(M.VENDOR_REPLY_LABELS[k]))}</select></label>`
   +`<label>Demo failure<select data-apset="failAt"><option value="">None</option>${options(AP().FAILABLE,a.failAt,k=>h.esc(steps.find(k).name+' · '+h.model.STAGES[steps.find(k).stage]))}</select></label>`
   +(a.on?`<button class="small" data-act="apstop">Pause autopilot</button>`:`<button class="small primary" data-act="apstart">Resume autopilot</button>`)+`</div>`;
 }
@@ -17,7 +18,7 @@ function handover(c,move,h){
  const trail=(c.autopilot?.trail||[]).filter(t=>t.stage===c.stage);
  const task=(c.agentWorkflow?.tasks||[]).filter(t=>(t.stage??c.stage)===c.stage).at(-1);
  const evidence=[];
- if(move.failed&&move.agent)evidence.push(`<p><strong>${e(move.agent)}</strong> ${e(move.reason)}</p>`);
+ 
  if(task?.output?.summary)evidence.push(`<p><strong>${e(h.steps.agentName(task.agentId))}</strong> ${e(task.output.summary)}</p>`);
  if(move.compare)evidence.push(`<p>Open <strong>Compare and validate</strong> to see the source and our record side by side.</p>`);
  const after=list.slice(i+1).map(x=>x.name+' ('+(x.kind==='HUMAN'?'demo policy':h.steps.OWNER[x.id]||'agent')+')');
@@ -25,20 +26,47 @@ function handover(c,move,h){
  const acts=(move.actions||[]).map(([k,l])=>`<button class="small${k==='apcompare'?' primary':''}" data-act="${k}">${e(l||LABEL[k]||k)}</button>`).join('');
  return `<div class="ap-handover ${move.failed?'failed':'review'}"><strong>Step ${i+1} of ${list.length} · ${e(s.name)} · ${head}</strong>`
   +`<dl class="handover"><dt>Why it stopped</dt><dd>${e(move.reason)}</dd>`
-  +`<dt>What this step does</dt><dd>${e(AP().PURPOSE[s.id]||s.name)}</dd>`
+  +(move.failed&&move.asked?`<dt>What the agent was asked to check</dt><dd>${e(move.asked)}${move.ran?` <small>Ran on ${e(move.ran)}.</small>`:''}</dd>`:`<dt>What this step does</dt><dd>${e(AP().PURPOSE[s.id]||s.name)}</dd>`)
+  +(move.failed&&move.fix?`<dt>How to fix it</dt><dd>${e(move.fix)}</dd>`:'')
+  +(move.failed&&move.byHand?`<dt>To do it by hand</dt><dd>${e(move.byHand)}</dd>`:'')
   +`<dt>Done so far</dt><dd>${trail.length?trail.map(t=>`<p><strong>${e(t.title)}</strong> · ${e(t.by)}${t.detail?': '+e(t.detail):''}</p>`).join(''):'Earlier workbenches are done. Nothing on this one yet.'}</dd>`
   +(evidence.length?`<dt>Evidence</dt><dd>${evidence.join('')}</dd>`:'')
   +`<dt>After you</dt><dd>${after.length?e(after.join(' → '))+'. The autopilot carries on by itself.':'The case moves to the next workbench by itself.'}</dd></dl>`
   +(acts?`<div class="ap-actions">${acts}</div>`:'')+`</div>`;
 }
+/** What one press of Run next step did: the step, who did it, what it was asked to check and what it produced, or why it failed. */
+function describe(before,after,did,steps){
+ const known=new Set((before?.agentWorkflow?.tasks||[]).map(t=>t.taskId+':'+t.status)),at=new Date().toISOString();
+ const task=(after?.agentWorkflow?.tasks||[]).filter(t=>!known.has(t.taskId+':'+t.status)&&t.status!=='RUNNING').at(-1);
+ if(task){const x=steps.explain(task),s=steps.find(steps.TASK_STEP[task.stepId]),ok=!['FAILED','STALE'].includes(task.status);
+  return {at,ok,step:s?.name||task.stepId,by:steps.agentName(task.agentId),ran:x.ran||'',asked:x.asked,status:ok?(task.status==='COMPLETED'?'done':task.status.replace(/_/g,' ').toLowerCase()):'failed',summary:ok?task.output?.summary||'':x.why,findings:ok?(task.output?.findings||[]):[],next:ok?(task.output?.nextActions||[]):[],fix:ok?'':x.fix,byHand:ok?'':x.byHand};}
+ if(did&&did.kind!=='AGENT_RUN'){const t=(after?.autopilot?.trail||[]).at(-1),s=steps.find(did.stepId),by=t?.by||did.by||'';
+  return {at,ok:!(did.kind==='FAIL'),step:s?.name||did.title||did.id,by,ran:s?.kind==='RULE'?'Rules (no AI call)':s?.kind==='SYSTEM'?'Connector':s?.kind==='HUMAN'?'Demo policy':/agent/i.test(by)?'Recorded by the demo (no AI call)':'',status:did.kind==='FAIL'?'failed':'done',summary:[t?.title&&t.title!==s?.name?t.title:'',t?.detail||''].filter(Boolean).join('. ')||did.title||'',findings:[],next:[]};}
+ if(did?.kind==='AGENT_RUN')return {at,ok:false,step:steps.find(did.stepId)?.name||did.id,by:did.by||'',ran:'',status:'not run',summary:did.note?steps.reasonText(did.note):'The agent did not start.',findings:[],next:[]};
+ return null;
+}
+function lastRun(r,h){
+ if(!r)return '';const e=h.esc,list=x=>`<ul>${x.map(v=>`<li>${e(v)}</li>`).join('')}</ul>`;
+ return `<div class="ap-handover ${r.ok?'review':'failed'} ap-last"><strong>What just happened · ${e(r.step)} · ${e(r.status)}</strong><dl class="handover">`
+  +`<dt>Done by</dt><dd>${e(r.by||'—')}${r.ran?` <small>${e(r.ran)}</small>`:''}</dd>`
+  +(r.asked?`<dt>What it was asked to check</dt><dd>${e(r.asked)}</dd>`:'')
+  +`<dt>${r.ok?'What it produced':'Why'}</dt><dd>${e(r.summary||'—')}</dd>`
+  +(r.findings?.length?`<dt>What it found</dt><dd>${list(r.findings)}</dd>`:'')
+  +(r.next?.length?`<dt>What it suggests next</dt><dd>${list(r.next)}</dd>`:'')
+  +(r.fix?`<dt>How to fix it</dt><dd>${e(r.fix)}</dd>`:'')
+  +(r.byHand?`<dt>To do it by hand</dt><dd>${e(r.byHand)}</dd>`:'')
+  +`</dl></div>`;
+}
 function panel(c,h){
  if(!AP()||c.operational)return '';
- if(!c.autopilot)return c.stage<4?`<div class="ap-bar off"><div><strong>Autopilot</strong><small>Agents run every step to AP close. A person is asked only when an agent fails or is unsure.</small></div><button class="primary" data-act="apstart">Run on autopilot</button></div>`:'';
- const move=AP().nextMove(c),e=h.esc,a=c.autopilot;
+ if(!c.autopilot)return c.stage<4?`<div class="ap-bar off"><div><strong>Autopilot</strong><small>Agents run every step to AP close. A person is asked only when an agent fails or is unsure. Step by step runs one step each time you press Run next step and shows what it did.</small></div><div class="ap-controls"><button class="primary" data-act="apstart">Run on autopilot</button><button data-act="apstartstep">Run step by step</button></div></div>`:'';
+ const move=AP().nextMove(c),e=h.esc,a=c.autopilot,stepper=a.on&&a.stepMode&&c.stage<4&&['ACT','AGENT','FAIL'].includes(move.kind);
  const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
-  :['run','Next: '+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(move.kind==='AGENT'?' (agent working)':'')];
+  :['run','Next: '+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(a.stepMode?'. Press Run next step.':move.kind==='AGENT'?' (agent working)':'')];
  const done=(a.trail||[]).length;
- return `<div class="ap-bar ${state[0]}"><div><strong>Autopilot · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded. Simulated vendor reply: ${e(h.model.VENDOR_REPLY_LABELS[a.vendorScenario]||a.vendorScenario)}.</small></div>${c.stage<4?controls(c,h):''}</div>`
+ return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded. Simulated vendor reply: ${e(h.model.VENDOR_REPLY_LABELS[a.vendorScenario]||a.vendorScenario)}.</small></div>${c.stage<4?controls(c,h):''}</div>`
+  +(stepper?`<div class="ap-stepper"><button class="primary" data-act="apnext">Run next step</button><small>Runs ${e(h.steps.find(move.stepId)?.name||move.title||'the next step')} only, then shows what it checked and produced.</small></div>`:'')
+  +lastRun(h.lastStep?.(c.id),h)
   +(move.kind==='STOP'?handover(c,move,h):'');
 }
 /** The step list on autopilot: who did each step and what it produced. */
@@ -75,6 +103,6 @@ function notify(doc,n,c){
  box.appendChild(card);while(box.children.length>4)box.firstChild.remove();
  root.setTimeout(()=>card.remove(),12000);
 }
-const API={panel,stepItems,compare,trailTable,notify,LABEL};
+const API={panel,stepItems,compare,trailTable,notify,describe,lastRun,LABEL};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleAutopilotUI=API;
 })(typeof window!=='undefined'?window:globalThis);

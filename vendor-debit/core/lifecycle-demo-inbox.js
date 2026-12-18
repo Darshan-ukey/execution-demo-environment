@@ -33,7 +33,7 @@ async function receive(store,raw,env=process.env,{processMessage=require("./life
  if(!replyTo&&!programMail)throw Error("DEMO_INBOX_NOT_A_PROGRAM_EMAIL");
  const result=await store.ingestMessage({source:SOURCE,messageId,vendor,subject,body,threadId,sentAt:now().toISOString(),vendorSource,senderAddress:from.slice(0,254),refs,attachments:[]});
  // Same lifecycle processing as Gmail, with the clarification auto-send switched off for this message.
- const quiet={...env,VD_LIFECYCLE_AUTO_EMAIL:"false"};
+ const quiet={...env,VD_LIFECYCLE_AUTO_EMAIL:"false",...(raw?.run==="step"?{VD_LIFECYCLE_STEP_MODE:"true"}:{})};
  try{result.lifecycle=await processMessage(store,{...result,body,subject},quiet);}
  catch(e){result.lifecycle={status:"PROCESSING_HELD",reason:/^(LIFECYCLE_|INVALID_EXTRACTION_)/.test(e.message||"")?e.message:"LIFECYCLE_PROCESSING_UNCONFIRMED"};}
  return {source:SOURCE,messageId,caseId:result.lifecycle?.caseId||result.caseId,decision:result.decision,lifecycle:result.lifecycle};

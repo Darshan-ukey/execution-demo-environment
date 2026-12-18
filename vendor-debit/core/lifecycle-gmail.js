@@ -1,8 +1,9 @@
 'use strict';
-/** With autonomy on, every new case runs on autopilot from the moment its email is read. A failed start never undoes the intake. */
+/** With autonomy on, every new case runs on autopilot from the moment its email is read. A failed start never undoes the intake.
+    VD_LIFECYCLE_STEP_MODE (set per message by the demo inbox) starts it step by step and runs no agent ahead of the person. */
 async function autoStart(service,c,env){
  if(env.VD_LIFECYCLE_AUTONOMY!=='true'||!c?.id||c.autopilot||c.operational||c.postCloseNotice||c.stage>=4)return c;
- try{return await service.act({caseId:c.id,expectedVersion:c.version,key:'autopilot-start',action:{type:'AUTOPILOT_START'}},'Workflow orchestrator',{automated:true});}catch{return await service.get(c.id)||c;}
+ try{return await service.act({caseId:c.id,expectedVersion:c.version,key:'autopilot-start',action:{type:'AUTOPILOT_START',...(env.VD_LIFECYCLE_STEP_MODE==='true'?{stepMode:true}:{})}},'Workflow orchestrator',{automated:true});}catch{return await service.get(c.id)||c;}
 }
 /** Opt-in adapter: the existing indexed Gmail case retains its identity and evidence. */
 const {LifecycleStore}=require('./lifecycle-store');
@@ -31,7 +32,7 @@ async function processMessage(ledger,message,env,{service=new LifecycleStore(led
   let sentNow=false;
   if(c.pendingClarification?.status==='PREPARED_NOT_SENT'&&env.VD_LIFECYCLE_AUTO_EMAIL==='true'&&env.GMAIL_OUTBOUND_ENABLED==='true'){c=await service.sendClarification(c.id,'Configured lifecycle clarification policy');sentNow=!!c.clarificationSentNow;}
   // With autonomy on, the next specialist agent starts as soon as the email is read. Its failure never undoes the intake.
-  if(env.VD_LIFECYCLE_AUTONOMY==='true'&&env.AI_ENABLED==='true'&&!c.postCloseNotice&&!c.pendingChange&&!c.clarificationPending&&c.stage<4){try{c=await require('./lifecycle-auto-coordinator').drain(service,c.id,{maxSteps:1});}catch{c=await service.get(c.id)||c;}}
+  if(env.VD_LIFECYCLE_AUTONOMY==='true'&&env.AI_ENABLED==='true'&&env.VD_LIFECYCLE_STEP_MODE!=='true'&&!c.postCloseNotice&&!c.pendingChange&&!c.clarificationPending&&c.stage<4){try{c=await require('./lifecycle-auto-coordinator').drain(service,c.id,{maxSteps:1});}catch{c=await service.get(c.id)||c;}}
   c=await autoStart(service,c,env);
   const status=c.postCloseNotice?'CLOSED_CASE_FLAGGED':c.pendingChange?'CHANGE_HELD_FOR_PERSON':c.clarificationPending?'WAITING_INFORMATION':c.failure?'SOURCE_REVIEW_REQUIRED':'FIELDS_VALIDATED';
   return {status,caseId:c.id,stage:c.stage,modelUsed:c.extractionRun?.mode==='AI_READER',reader:c.extractionRun?.mode||null,clarification:c.pendingClarification?.status||null,sentNow};
@@ -42,7 +43,7 @@ async function processMessage(ledger,message,env,{service=new LifecycleStore(led
  if(message.decision==='DUPLICATE_DELIVERY'&&current.sourceEmail?.messageId!==message.messageId&&current.sourceEmail?.messages?.some(m=>m.messageId===message.messageId))return {status:'ALREADY_PROCESSED',caseId:current.id,stage:current.stage};
  let result=await service.extractSource({caseId:message.caseId,messageId:message.messageId},'Lifecycle intake agent');
  if(result.pendingClarification&&env.VD_LIFECYCLE_AUTO_EMAIL==='true'&&env.GMAIL_OUTBOUND_ENABLED==='true')result=await service.sendClarification(result.id,'Configured lifecycle clarification policy');
- if(env.VD_LIFECYCLE_AUTONOMY==='true'&&env.AI_ENABLED==='true'){
+ if(env.VD_LIFECYCLE_AUTONOMY==='true'&&env.AI_ENABLED==='true'&&env.VD_LIFECYCLE_STEP_MODE!=='true'){
   const sentNow=!!result.clarificationSentNow;
   result=await require('./lifecycle-auto-coordinator').drain(service,result.id,{maxSteps:1});
   result={...result,clarificationSentNow:sentNow};

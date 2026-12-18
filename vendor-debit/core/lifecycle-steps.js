@@ -36,8 +36,38 @@ const OWNER=Object.freeze({receive:'Email agent',classify:'Intake agent',extract
  reconcile:'Reconciliation agent',postqa:'Reconciliation agent',post:'AP connector',clear:'You',close:'Quality check agent'});
 const agentName=id=>AGENT_NAMES[id]||String(id||'Agent').replace(/_/g,' ');
 // Agent gateway reasons in plain words, for the person who takes over.
-const REASONS=Object.freeze({PROVIDER_NOT_CONFIGURED:'No AI key is set for this agent',PROVIDER_HTTP_ERROR:'The AI service returned an error (often no credit or a bad key)',PROVIDER_OR_SCHEMA_ERROR:'The AI service did not answer in time, or its answer could not be read',INVALID_INPUT:'The case was too large to hand to the agent',MODEL_NOT_ALLOWLISTED:'The chosen model is not on the allowed list',AGENT_DISABLED:'This agent is switched off in model settings',AI_DISABLED:'AI is switched off for this app',CONFIG_STORE_UNAVAILABLE:'Model settings could not be read',HANDOFF_SCHEMA_INVALID:'The agent answered in the wrong format',INTERRUPTED_NO_RESULT:'The agent stopped before it answered',EXECUTION_FAILED:'The agent run failed',INPUT_CHANGED_DURING_INFERENCE:'The case changed while the agent was working'});
+const REASONS=Object.freeze({PROVIDER_NOT_CONFIGURED:'No AI key is set for this agent',PROVIDER_HTTP_ERROR:'The AI service returned an error (often no credit or a bad key)',PROVIDER_OR_SCHEMA_ERROR:'The AI service did not answer in time, or its answer could not be read',INVALID_INPUT:'The case was too large to hand to the agent',MODEL_NOT_ALLOWLISTED:'The chosen model is not on the allowed list',AGENT_DISABLED:'This agent is switched off in model settings',AI_DISABLED:'AI is switched off for this app',CONFIG_STORE_UNAVAILABLE:'Model settings could not be read',HANDOFF_SCHEMA_INVALID:'The agent answered in the wrong format',INTERRUPTED_NO_RESULT:'The agent stopped before it answered',EXECUTION_FAILED:'The agent run failed',INPUT_CHANGED_DURING_INFERENCE:'The case changed while the agent was working',UNSUPPORTED_PROVIDER_SETTING:'The AI provider setting (LIFECYCLE_AI_PROVIDER) is not one the app can use',UNSUPPORTED_PROVIDER:'This agent is set to an AI provider the app does not support',UNKNOWN_AGENT:'The app does not know this agent',PROVIDER_SELECTION_FAILED:'The app could not work out which AI service to use',LIFECYCLE_SOURCE_NOT_FOUND:'The case has no source email to read',LIFECYCLE_AI_DISABLED:'AI is switched off for this app',LIFECYCLE_AGENT_EXPLICIT_RETRY_REQUIRED:'The last try failed. Press Retry the agent to try again',LIFECYCLE_AGENT_RETRY_LIMIT:'The agent has been tried three times. Do it by hand',LIFECYCLE_AGENT_HUMAN_CONTROL:'A person has control of this case',LIFECYCLE_AGENT_RUNNING_REVIEW_REQUIRED:'The agent is still working on this step',STALE_LIFECYCLE_VERSION:'The case changed on another screen. Try again'});
+// What each agent task was asked to check, and how a person does the same work by hand.
+const TASK_ASKED=Object.freeze({'source-extraction':'Read the programme email and pull out each field with an exact quote from the email.','program-validation':'Check the programme before it is loaded to SAP: the source email, the programme dates, the SKUs and the discount per line.','human-review-brief':'Prepare a short brief that compares the email with the fields that need a person to decide.','clarification':'Prepare an unsent request to the sender, limited to the fields that are missing.','claim-preparation':'Check the eligible sales, that the source is complete, that nothing is claimed twice, and the claim calculation.','collection-review':'Check the vendor reply and the recovery evidence.','dispute-investigation':'Compare the debit, the vendor credit and the programme source, and list the differences.','fo-correction-review':'Prepare a brief on whether the programme source should be corrected or contested.','reconciliation':'Check how the credit was applied, the balance left and the AP acknowledgement.','closure-quality':'Review the case evidence and any open controls before the case is closed.'});
+const TASK_BY_HAND=Object.freeze({'source-extraction':'Open the email, check each field in Compare and validate against the email text, then choose Do it by hand and say what you checked.','program-validation':'Open Compare and validate. Check the vendor, the programme dates, each SKU and its discount against the email, then choose Do it by hand and say what you checked.','human-review-brief':'Open Compare and validate, confirm or correct the fields marked for review, then choose Do it by hand.','clarification':'Write to the sender yourself about the missing fields, then choose Do it by hand.','claim-preparation':'Check the sales lines against the programme and look for lines claimed before, then choose Do it by hand and say what you checked.','collection-review':'Read the vendor reply and match it to the debit note, then choose Do it by hand.','dispute-investigation':'Compare the vendor reply with the debit note and the programme, then choose Do it by hand and note the differences.','fo-correction-review':'Decide whether the programme source needs a correction, then choose Do it by hand and say why.','reconciliation':'Check the credit against the open balance and the AP acknowledgement, then choose Do it by hand.','closure-quality':'Check that every step has its evidence, then choose Do it by hand.'});
+/** What would fix the failure, from its code and the short diagnostic the server keeps. Plain words, no secrets. */
+function fixText(code,d={}){
+ const k=String(code||'').replace(/^AGENT_/,''),st=Number(d?.httpStatus)||0,svc=d?.provider==='openrouter'?'OpenRouter':d?.provider==='gemini'?'Gemini':'The AI service';
+ if(k==='UNSUPPORTED_PROVIDER_SETTING')return 'In Vercel, set LIFECYCLE_AI_PROVIDER to gemini or openrouter and redeploy.';
+ if(k==='UNSUPPORTED_PROVIDER')return 'Choose Gemini or OpenRouter for this agent in the supervisor model settings, or set LIFECYCLE_AI_PROVIDER to gemini.';
+ if(k==='PROVIDER_NOT_CONFIGURED')return d?.missing&&d.missing!=='MODEL'?'Add '+d.missing+' in Vercel and redeploy.':'Add the AI key and model for this agent in Vercel and redeploy.';
+ if(k==='PROVIDER_HTTP_ERROR'){
+  if(st===400)return svc+' refused the request (HTTP 400'+(d.providerCode?', '+d.providerCode:'')+'). With Gemini this usually means the API key is not valid. Check GEMINI_API_KEY.';
+  if(st===401||st===403)return svc+' refused the key (HTTP '+st+'). Check the API key and that the API is enabled for it.';
+  if(st===404)return svc+' does not know the model '+(d.model||'')+' (HTTP 404). Check the model name.';
+  if(st===402)return svc+' says the account has no credit (HTTP 402).';
+  if(st===429)return svc+' hit its quota or rate limit (HTTP 429). Wait a minute and retry, or check the plan.';
+  if(st>=500)return svc+' had a problem on its side (HTTP '+st+'). Retry.';
+  return 'Check the AI key and model, then retry.';
+ }
+ if(k==='PROVIDER_OR_SCHEMA_ERROR')return d?.failure==='TIMEOUT'?svc+' took too long to answer. Retry.':svc+' answered, but not in the format the app needs. Retry once.';
+ if(k==='MODEL_NOT_ALLOWLISTED')return 'Pick a model on the allowed list in the supervisor model settings.';
+ if(k==='AGENT_DISABLED')return 'Switch this agent back on in the supervisor model settings.';
+ if(k==='AI_DISABLED'||k==='LIFECYCLE_AI_DISABLED')return 'Set AI_ENABLED to true in Vercel and redeploy.';
+ if(k==='CONFIG_STORE_UNAVAILABLE')return 'The database did not answer. Retry in a moment.';
+ if(k==='HANDOFF_SCHEMA_INVALID'||k==='INTERRUPTED_NO_RESULT')return 'Retry once.';
+ if(k==='EXECUTION_FAILED')return 'Something unexpected broke while the agent ran. Retry once, and if it fails again, do it by hand.';
+ return '';
+}
+function ranOn(t){const x=t?.execution||{},d=t?.diagnostic||{},p=x.provider||d.provider,m=x.model||d.model;const name=p==='gemini'?'Gemini':p==='openrouter'?'OpenRouter':p||'';return name||m?[name,m].filter(Boolean).join(' · '):'';}
 function reasonText(code){const k=String(code||'').replace(/^AGENT_/,'');return REASONS[k]?REASONS[k]+' ('+code+')':String(code||'no result');}
+/** The failed agent task in plain words: why, what it was asked to check, what would fix it, how to do it by hand. */
+function explain(t){if(!t)return null;const why=t.status==='STALE'?'The case changed while the agent was working':reasonText(t.error);return {why,asked:TASK_ASKED[t.stepId]||'',fix:t.status==='STALE'?'Retry the agent so it reads the case as it is now.':fixText(t.error,t.diagnostic),byHand:TASK_BY_HAND[t.stepId]||'Check this step yourself, then choose Do it by hand and say what you did.',ran:ranOn(t),code:t.error||null,runId:t.execution?.runId||null};}
 const find=id=>{for(let stage=0;stage<STEPS.length;stage++){const s=STEPS[stage].find(x=>x.id===id);if(s)return {...s,stage};}return null;};
 // Server agent task ids mapped onto the step the user sees.
 const TASK_STEP=Object.freeze({'source-extraction':'extract','clarification':'completeness','human-review-brief':'quality','program-validation':'quality','claim-preparation':'claimqa','collection-review':'response','dispute-investigation':'response','fo-correction-review':'response','reconciliation':'postqa','closure-quality':'postqa'});
@@ -48,7 +78,8 @@ function failureOf(c){
  const last=c.agentWorkflow?.tasks?.at(-1);
  if(last&&['FAILED','STALE'].includes(last.status)&&(last.stage??c.stage)===c.stage){
   const s=find(TASK_STEP[last.stepId]||'quality');
-  return {stepId:s.id,stage:c.stage,reason:last.status==='STALE'?'The case changed while the agent was working':agentName(last.agentId)+' failed: '+reasonText(last.error),attempts:last.attempt||1,at:last.finishedAt,taskId:last.taskId,agent:agentName(last.agentId)};
+  const x=explain(last);
+  return {stepId:s.id,stage:c.stage,reason:last.status==='STALE'?x.why:agentName(last.agentId)+' failed: '+x.why,attempts:last.attempt||1,at:last.finishedAt,taskId:last.taskId,agent:agentName(last.agentId),asked:x.asked,fix:x.fix,byHand:x.byHand,ran:x.ran};
  }
  return null;
 }
@@ -87,6 +118,6 @@ function view(c,stage,{blocked=false,waiting=false}={}){
   return {id:s.id,name:s.name,kind:s.kind,by:OWNER[s.id]||'',status,note:i===failedAt?f.reason:by?'Done by '+by.by+': '+by.reason:''};
  });
 }
-const API={STEPS,find,failureOf,fail,retry,manual,view,AGENT_NAMES,OWNER,TASK_STEP,agentName,reasonText};
+const API={STEPS,find,failureOf,fail,retry,manual,view,AGENT_NAMES,OWNER,TASK_STEP,agentName,reasonText,explain,fixText,TASK_ASKED,TASK_BY_HAND};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleSteps=API;
 })(typeof window!=='undefined'?window:globalThis);

@@ -114,7 +114,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
      try{return await require("../vendor-debit/core/lifecycle-auto-coordinator").drain(service,result.id,{maxSteps:1});}
      catch{return result;} // committed business event remains authoritative; recovery can resume
     };
-    if(body.type==="LIFECYCLE_DEMO_EMAIL")return res.status(200).json(await require("../vendor-debit/core/lifecycle-demo-inbox").receive(store,{from:body.from,subject:body.subject,body:body.body,replyTo:body.replyTo},env));
+    if(body.type==="LIFECYCLE_DEMO_EMAIL")return res.status(200).json(await require("../vendor-debit/core/lifecycle-demo-inbox").receive(store,{from:body.from,subject:body.subject,body:body.body,replyTo:body.replyTo,run:body.run==="step"?"step":"auto"},env));
     if(body.type==="LIFECYCLE_RESET"){if(!["supervisor","demo_legacy","mailbox_owner"].includes(principal.role))return denied();return res.status(200).json(await service.reset(principal.actor));}
     if(body.type==="LIFECYCLE_AGENT_NEXT")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-orchestrator").LifecycleOrchestrator)(service).next({caseId:body.caseId,expectedVersion:body.expectedVersion,retry:body.retry===true,autoStageZeroOnly:true},principal.actor));
     if(body.type==="LIFECYCLE_AUTOPILOT")return res.status(200).json(await require("../vendor-debit/core/lifecycle-autopilot-runner").tick(service,String(body.caseId||""),{env}));

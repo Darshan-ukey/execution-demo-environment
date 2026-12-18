@@ -55,9 +55,12 @@ function handover(c,list,failed,h){
  const left=list.slice(list.indexOf(failed)+1).filter(s=>s.status!=='done').map(s=>s.name+(s.by?' ('+s.by+')':''));
  return `<div class="step-failed"><strong>${e(failed.name)} failed · handed to you</strong><p>${e(failed.note)}</p>`
   +`<dl class="handover"><dt>Failed at</dt><dd>${e(failed.name)}${failed.by?' · '+e(failed.by):''} · attempt ${f.attempts||1} of 3${f.at?' · '+e(new Date(f.at).toLocaleTimeString('en-GB')):''}</dd>`
+  +(f.asked?`<dt>What the agent was asked to check</dt><dd>${e(f.asked)}${f.ran?` <small>Ran on ${e(f.ran)}.</small>`:''}</dd>`:'')
+  +(f.fix?`<dt>How to fix it</dt><dd>${e(f.fix)}</dd>`:'')
+  +(f.byHand?`<dt>To do it by hand</dt><dd>${e(f.byHand)}</dd>`:'')
   +`<dt>Done so far</dt><dd>${done.length?done.map(t=>`<p><strong>${e(h.steps.agentName(t.agentId))}</strong> ${e(t.output?.summary||'')}</p>`).join(''):'Steps above marked done. No AI agent result yet on this case.'}</dd>`
   +`<dt>Still to do</dt><dd>${left.length?e(left.join(' → ')):'Nothing else on this stage.'}</dd></dl>`
-  +`<small>Retry the step, or do it by hand and say what you did. Full inputs and outputs are under Agent work.</small></div>`;
+  +`<small>Retry the step, or do it by hand and say what you did. Every agent run, with what it checked and produced, is under Agent work.</small></div>`;
 }
 function stepStrip(c,stage,h,live){
  const label=labels(c);

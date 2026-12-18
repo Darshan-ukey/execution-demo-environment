@@ -60,22 +60,25 @@ function note(c,kind,title,text){const a=c.autopilot;a.notices=(a.notices||[]).s
 function record(c,move,{by,title,detail,taskId,stage=c.stage,stepId=move.stepId}={}){
  c.autopilot.trail.push({move:move.id,stage,stepId,by:by||move.by,title:title||steps.find(stepId)?.name||move.id,detail:detail||'',taskId:taskId||null,at:now()});
 }
-function start(c,{actor='Workflow orchestrator',text}={}){
+function start(c,{actor='Workflow orchestrator',text,stepMode}={}){
  if(c.stage===4)throw Error('Closed case is read-only');
  if(c.operational)throw Error('AUTOPILOT_NOT_SUPPORTED');
  const t=tags(text??subjectOf(c)),a=c.autopilot=c.autopilot||{policy:POLICY,trail:[],failed:{},notices:[]};
- a.on=true;a.vendorScenario=t.vendorScenario||a.vendorScenario||'CREDIT_NOTE';if(t.failAt)a.failAt=t.failAt;a.startedAt=a.startedAt||now();
+ a.on=true;if(stepMode!==undefined)a.stepMode=!!stepMode;a.vendorScenario=t.vendorScenario||a.vendorScenario||'CREDIT_NOTE';if(t.failAt)a.failAt=t.failAt;a.startedAt=a.startedAt||now();
  // Work done before the autopilot started stays on the record as done.
  if(c.stage===0&&!a.trail.length&&c.origin==='EMAIL'){
   record(c,{id:'receive',stepId:'receive',by:'Email agent'},{detail:'Email saved and case '+c.id+' opened.'});
   record(c,{id:'classify',stepId:'classify',by:'Intake agent'},{detail:'New programme request from a PM/GTM sender.'});
   record(c,{id:'extract',stepId:'extract',by:'Intake agent'},{detail:'Read '+(c.readLines?.length||c.frontOffice?.requestedLines?.length||0)+' SKU line(s) for '+(c.program||'the programme')+'.'});
  }
- model.event(c,'Autopilot on','Agents run each step under demo policy '+POLICY+'. A person is asked only when an agent fails or is unsure. Vendor reply to simulate: '+label(a.vendorScenario)+(a.failAt?'. Demo failure planned at: '+steps.find(a.failAt).name:'')+'.',actor);
+ model.event(c,a.stepMode?'Step by step on':'Autopilot on',(a.stepMode?'Each step runs when you press Run next step, under demo policy '+POLICY+'.':'Agents run each step under demo policy '+POLICY+'.')+' A person is asked only when an agent fails or is unsure. Vendor reply to simulate: '+label(a.vendorScenario)+(a.failAt?'. Demo failure planned at: '+steps.find(a.failAt).name:'')+'.',actor);
  return c;
 }
-function configure(c,{vendorScenario,failAt}={},actor='Workflow orchestrator'){
+function configure(c,{vendorScenario,failAt,stepMode}={},actor='Workflow orchestrator'){
  const a=c.autopilot;if(!a)throw Error('AUTOPILOT_NOT_STARTED');
+ // Step by step: the same steps, but each one runs only when a person presses Run next step.
+ if(stepMode!==undefined&&!!stepMode!==!!a.stepMode){a.stepMode=!!stepMode;model.event(c,a.stepMode?'Step by step on':'Step by step off',a.stepMode?'Each step now runs when you press Run next step.':'The autopilot runs each step by itself again.',actor);}
+ if(vendorScenario===undefined&&failAt===undefined)return c;
  if(vendorScenario!==undefined){if(!model.VENDOR_REPLIES.includes(vendorScenario))throw Error('Unknown vendor reply');if(model.recovery&&c.stage>=2&&(c.recovery?.credits?.length||c.recovery?.dispute||c.recovery?.noResponse))throw Error('The vendor has already replied');a.vendorScenario=vendorScenario;}
  if(failAt!==undefined){if(failAt&&!FAILABLE.includes(failAt))throw Error('Choose a step an agent or connector does');a.failAt=failAt||null;if(failAt)delete a.failed[failAt];}
  model.event(c,'Autopilot settings changed','Vendor reply to simulate: '+label(a.vendorScenario)+'. Demo failure: '+(a.failAt?steps.find(a.failAt).name:'none')+'.',actor);
@@ -121,7 +124,7 @@ function nextMove(c){
  if(c.control==='HUMAN')return halt(first.stepId,'You took over this case. The autopilot waits until you hand it back.',{paused:true,actions:[['returnai','Hand back to the autopilot']]});
  if(c.paused)return halt(first.stepId,'The case was returned for rework. Record the correction to continue.',{actions:[['resume','Record correction']]});
  const f=steps.failureOf(c);
- if(f)return halt(f.stepId,f.reason,{failed:true,agent:f.agent||null,taskId:f.taskId||null,actions:f.taskId?[['agentretry','Retry the agent'],['stepmanual','Do it by hand']]:[['stepretry','Retry the step'],['stepmanual','Do it by hand']]});
+ if(f)return halt(f.stepId,f.reason,{failed:true,agent:f.agent||null,taskId:f.taskId||null,asked:f.asked||'',fix:f.fix||'',byHand:f.byHand||'',ran:f.ran||'',actions:f.taskId?[['agentretry','Retry the agent'],['stepmanual','Do it by hand']]:[['stepretry','Retry the step'],['stepmanual','Do it by hand']]});
  if(c.pendingChange)return halt(first.stepId||'extract','A reply from the requester changes the terms. Accept the change or keep the current terms.',{lowConfidence:true,actions:[['acceptchange','Accept the change'],['keepcurrent','Keep current terms']]});
  if(c.clarificationPending)return halt('completeness','Waiting for the requester to answer the clarification email. The case resumes when the reply arrives.',{waiting:true,actions:[]});
  const reviewField=c.extraction?.reviewRequired||Object.values(c.frontOffice?.fieldReviews||{}).some(x=>x.status==='REVIEW');

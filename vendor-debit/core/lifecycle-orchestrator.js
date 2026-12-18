@@ -32,6 +32,9 @@ function fitHandoff(objective,input){
  while(size(out)>HANDOFF_LIMIT&&upstream.length){upstream=upstream.slice(1);out={...input,upstream,upstreamTrimmed:true};}
  return out;
 }
+// A failure keeps its own code (UNSUPPORTED_PROVIDER, MODEL_NOT_ALLOWLISTED, ...) so the step can say why in plain words.
+function failureCode(e){const m=String(e?.message||'');if(/^(AGENT_|LIFECYCLE_|INVALID_)[A-Z0-9_]{1,80}$/.test(m))return m;if(/^[A-Z][A-Z0-9_]{2,60}$/.test(m))return 'AGENT_'+m;return 'AGENT_EXECUTION_FAILED';}
+function safeDiagnostic(d){if(!d||typeof d!=='object')return null;const out={};for(const k of ['stage','provider','model','httpStatus','providerCode','failure','missing']){const v=d[k];if(typeof v==='number'&&Number.isFinite(v))out[k]=v;else if(typeof v==='string'&&/^[A-Za-z0-9_./:-]{1,80}$/.test(v))out[k]=v;}return Object.keys(out).length?out:null;}
 function validateResult(result){
  if(result?.mode!=='AI_PROPOSAL')throw Error('AGENT_'+(String(result?.reason||'PROVIDER_UNAVAILABLE').replace(/[^A-Z0-9_]/g,'').slice(0,80)));
  const p=result.proposal;if(!p||typeof p.summary!=='string'||p.summary.length>2000||!['findings','nextActions'].every(k=>Array.isArray(p[k])&&p[k].length<=12&&p[k].every(s=>typeof s==='string'&&s.length<=1000)))throw Error('AGENT_HANDOFF_SCHEMA_INVALID');
@@ -60,16 +63,18 @@ class LifecycleOrchestrator{
  tasks.push(task);await this.ledger._event(db,caseId,'LIFECYCLE_AGENT_STARTED',actor,caseId+':AGENT:'+task.taskId+':START',{taskId:task.taskId,agent:step.agent,inputHash});return {task,step};
  });
  if(claimed.done){const c=claimed.case;if(allowAutoAdvance&&(!autoStageZeroOnly||c.stage===0)&&c.stage<4&&c.mode==='Touchless'&&this.env.VD_LIFECYCLE_AUTO_POLICY==='DEMO-AUTO-001'&&!model.blockers(c).length&&!c.extraction?.reviewRequired)return this.service.act({caseId,expectedVersion:c.version,key:'agent-route-'+c.stage+'-'+digest(inputFor(c)).slice(0,40),action:{type:'RUN_NEXT'}},actor,{automated});return c;}
- const {task,step}=claimed;let outcome,error;
+ const {task,step}=claimed;let outcome,error,raw,thrown=null;
  try{
  if(step.kind==='EXTRACTION'){const current=await this.service.get(caseId);if(!current.sourceEmail?.messageId)throw Error('LIFECYCLE_SOURCE_NOT_FOUND');const extracted=await this.service.extractSource({caseId,messageId:current.sourceEmail.messageId},actor);outcome={mode:'LIVE_MODEL',execution:extracted.extraction.execution,proposal:{summary:'Typed source extraction completed; field checks retained.',findings:Object.entries(extracted.extraction.fields).map(([k,f])=>k+': '+f.status),nextActions:extracted.extraction.reviewRequired?['Request source correction or human confidence review.']:['Continue program validation.']}};}
- else{outcome=await this.invoke(step.agent,JSON.stringify({objective:step.objective,handoff:task.input}),{env:this.env});outcome={...outcome,proposal:validateResult(outcome)};}
- }catch(e){error=/^(AGENT_|LIFECYCLE_|INVALID_)/.test(e.message)?e.message:'AGENT_EXECUTION_FAILED';}
+ else{raw=await this.invoke(step.agent,JSON.stringify({objective:step.objective,handoff:task.input}),{env:this.env});outcome={...raw,proposal:validateResult(raw)};}
+ }catch(e){outcome=null;error=failureCode(e);thrown=/^[A-Za-z]{1,40}$/.test(String(e?.name))?e.name:'Error';}
  await this.update(caseId,async(c,db)=>{const stored=c.agentWorkflow.tasks.find(t=>t.taskId===task.taskId);if(stored.status!=='RUNNING')throw Error('LIFECYCLE_AGENT_TASK_CONFLICT');
  const changed=step.kind!=='EXTRACTION'&&digest(inputFor(c))!==task.inputHash;
  stored.finishedAt=new Date(this.clock()).toISOString();stored.status=error?'FAILED':changed?'STALE':step.id==='clarification'?'WAITING_INFORMATION':step.id==='human-review-brief'||c.extraction?.reviewRequired?'WAITING_HUMAN':'COMPLETED';stored.error=error||(changed?'INPUT_CHANGED_DURING_INFERENCE':null);if(outcome){stored.output=outcome.proposal;stored.execution={mode:outcome.mode,provider:outcome.provider||outcome.execution?.provider,model:outcome.model||outcome.execution?.model,requestedModel:outcome.requestedModel||outcome.execution?.requestedModel||null,runId:outcome.runId||null};}
+ else if(raw){stored.execution={mode:raw.mode||null,provider:raw.diagnostic?.provider||null,model:raw.diagnostic?.model||null,requestedModel:null,runId:raw.runId||null};}
+ if(error)stored.diagnostic=safeDiagnostic(raw?.diagnostic)||(error==='AGENT_EXECUTION_FAILED'?{failure:thrown}:null);
  model.event(c,'Agent '+stored.status.toLowerCase(),step.agent+': '+(stored.error||stored.output?.summary||''),actor,{taskId:task.taskId});await this.ledger._event(db,caseId,'LIFECYCLE_AGENT_FINISHED',actor,caseId+':AGENT:'+task.taskId+':END',{taskId:task.taskId,status:stored.status,error:stored.error});return c;
  });return this.service.get(caseId);
  }
 }
-module.exports={LifecycleOrchestrator,WORKFLOW,plan,inputFor,validateResult,fitHandoff,HANDOFF_LIMIT};
+module.exports={LifecycleOrchestrator,failureCode,WORKFLOW,plan,inputFor,validateResult,fitHandoff,HANDOFF_LIMIT};
