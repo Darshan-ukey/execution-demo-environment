@@ -365,6 +365,117 @@ function applyEdits(c,stepId,values,actor){
  model.event(c,'Edited by a person',changes.map(x=>x.label+': '+x.from+' → '+x.to).join('; '),actor,{stepId,edits:clone(changes)});
  return changes;
 }
-const API={form,applyEdits,POLICY,SCENARIO_TAGS,FAILABLE,AGENT_TASKS,PURPOSE,CHECKPOINTS,tags,start,configure,stop,nextMove,step,view,agentReady,manualBy,handover,byHand,settle};
+/* ---- Simulated replies from people outside the company ----
+   Wherever a case waits on the requester, the vendor or AP, one button plays their reply. The rules choose what the
+   reply says (an outcome the programme allows, with the real references and amounts), an AI agent may word it, and the
+   wording is checked against those facts before it is used. If the AI is off, fails or writes something that does not
+   match, a varied template is used instead. Nothing is sent outside the app. */
+const SIM_VENDOR_MIX=[['CREDIT_NOTE',5],['PARTIAL_CREDIT',1],['SPLIT_CREDIT',1],['CLUBBED_CREDIT_NOTE',1],['WRONG_REFERENCE',1],['OVERPAYMENT',1],['REJECTED',0.5]];
+const SIM_VENDOR_PLANNED={short:['DISPUTE'],dup:['CREDIT_NOTE','SPLIT_CREDIT'],rtv:['CREDIT_NOTE']};
+function simWaits(c){
+ const out=[];if(!c||c.stage>=4||c.closedEarly||c.operational||c.pendingChange||c.postCloseNotice)return out;
+ const f=model.fo(c);
+ if(c.stage===0&&f.amendmentVariant?.state==='WAIT_SOURCE')out.push({kind:'amendment',who:'The requester',stepId:'completeness',label:'Simulate the requester\u2019s reply'});
+ else if(c.stage===0&&c.clarificationPending)out.push({kind:'clarification',who:'The requester',stepId:'completeness',label:'Simulate the requester\u2019s reply',email:c.origin==='EMAIL'||!!c.requiresExtraction});
+ if(c.stage===2){const r=model.recovery(c);
+  if(r.route==='CREDIT'&&!r.credits.length&&!r.dispute)out.push({kind:'vendor',who:c.vendor,stepId:'response',label:'Simulate the vendor\u2019s reply'});
+  if(r.route==='REPLACEMENT'&&!c.delivery&&!r.credits.length)out.push({kind:'delivery',who:c.vendor,stepId:'response',label:'Simulate the vendor\u2019s delivery proof'});
+  if(r.shortPayment?.state==='OPEN'&&r.followups?.length)out.push({kind:'balance',who:c.vendor,stepId:'response',label:'Simulate the vendor\u2019s answer on the balance'});
+  if(r.dispute?.state==='RESUBMITTED')out.push({kind:'supplement',who:c.vendor,stepId:'response',label:'Simulate the vendor\u2019s answer to the resubmission'});
+ }
+ return out;
+}
+const simPick=(list,rnd)=>{const total=list.reduce((s,x)=>s+x[1],0);let n=rnd()*total;for(const [v,w] of list){if((n-=w)<0)return v;}return list[0][0];};
+const simVendorKey=c=>{const V=mailApi()?.VENDORS||{};return Object.keys(V).find(k=>V[k].name===c.vendor||String(c.vendorCode||'').toUpperCase().includes(k))||null;};
+function mailApi(){return node?require('./lifecycle-mail'):root.LifecycleMail;}
+/** Chooses what the outside party says. Only outcomes the programme and the case allow are chosen. */
+function simPlan(c,kind,rnd=Math.random){
+ const w=simWaits(c).find(x=>x.kind===kind)||simWaits(c)[0];if(!w)throw Error('LIFECYCLE_NOTHING_TO_REPLY');
+ const plan={kind:w.kind,who:w.who,stepId:w.stepId,email:!!w.email};
+ if(w.kind==='vendor'){
+  const allowed=SIM_VENDOR_MIX.filter(([s])=>{if(['PARTIAL_CREDIT','SPLIT_CREDIT'].includes(s)&&c.sold<2)return false;if(s==='CLUBBED_CREDIT_NOTE'&&model.recovery(c).documents.length<2)return false;return true;});
+  const planned=SIM_VENDOR_PLANNED[c.issue];plan.outcome=planned?planned[Math.floor(rnd()*planned.length)]:simPick(allowed,rnd);
+ }
+ if(w.kind==='balance')plan.outcome=rnd()<0.6?'BALANCE_CREDIT':'BALANCE_REFUSED';
+ if(w.kind==='clarification'&&w.email){
+  const fields=(c.pendingClarification?.fields||[]).filter(k=>k!=='approvalPdf'),key=simVendorKey(c),V=key?mailApi().VENDORS[key]:null,values={};
+  for(const k of fields){
+   if(k==='reseller'&&V)values.Reseller=V.resellers[Math.floor(rnd()*V.resellers.length)];
+   else if(k==='validFrom'||k==='validTo'||k==='valid')values.Valid=(model.fo(c).validFrom||'2026-12-01')+' to '+(model.fo(c).validTo||'2026-12-31');
+   else if(k==='vendor'&&V)values.Vendor=V.name;
+   else if(k==='program'&&c.program)values.Program=c.program;
+   else if(k==='approval')values.Approval=c.approval||('APR-'+(key||'VND')+'-'+(100+Math.floor(rnd()*900)));
+   else if(k==='tat'&&V)values.TAT=V.tat;
+  }
+  plan.values=values;plan.unanswered=fields.filter(k=>!['reseller','validFrom','validTo','valid','vendor','program','approval','tat'].includes(k)||(k==='reseller'&&!V));
+  if((c.pendingClarification?.fields||[]).includes('approvalPdf'))plan.unanswered.push('approvalPdf');
+ }
+ return plan;
+}
+const simClone=x=>JSON.parse(JSON.stringify(x));
+/** Applies the planned reply to a copy of the case so the wording can quote exactly what the rules will record. */
+function simFacts(c,plan){
+ const t=simClone(c),before=(t.history||[]).length;
+ if(plan.kind==='clarification'&&!plan.email)model.reply(t);
+ else if(plan.kind==='amendment')model.amendmentReply(t,'Simulated reply');
+ else if(plan.kind==='vendor')model.vendorReply(t,plan.outcome,'Simulated reply');
+ else if(plan.kind==='delivery')model.receiveDelivery(t,'Simulated reply');
+ else if(plan.kind==='balance')(plan.outcome==='BALANCE_CREDIT'?model.balanceCredit:model.refuseBalance)(t,'Simulated reply');
+ else if(plan.kind==='supplement')model.receiveCredit(t,{supplement:true});
+ const r=t.stage>=2?model.recovery(t):null,old=c.stage>=2?model.recovery(c).credits.map(x=>x.id):[];
+ const credits=r?r.credits.filter(x=>!old.includes(x.id)).map(x=>({id:x.id,amount:x.amount,quotes:x.wrongRef?[x.quotedRef]:x.debitRefs||[]})):[];
+ return {program:c.program,vendor:c.vendor,currency:c.currency,claim:c.stage>=2?model.totals(c).claim:null,debitNotes:c.stage>=2?model.recovery(c).documents.map(d=>d.id):[],
+  credits,dispute:r?.dispute&&!model.recovery(c).dispute?{amount:r.dispute.amount,reason:r.dispute.reason}:null,
+  values:plan.values||null,basis:plan.kind==='clarification'&&!plan.email?{basis:c.basis,percent:c.percent,base:c.base}:null,
+  events:(t.history||[]).slice(before).map(e=>e.title+': '+(e.detail||'')).slice(0,4)};
+}
+const simMoney=v=>Number(v).toFixed(2);
+const simHas=(body,v)=>{const b=String(body).replace(/,(?=\d{3}\b)/g,'');return b.includes(simMoney(v))||b.includes(String(v));};
+/** The wording must carry every reference and amount the rules will record, and nothing that looks like a link. */
+function simCheck(plan,facts,mail){
+ if(!mail||typeof mail.subject!=='string'||typeof mail.body!=='string')return 'no subject or body';
+ if(!mail.subject.trim()||mail.subject.length>200||mail.body.length<20||mail.body.length>2500)return 'length out of range';
+ if(/https?:\/\/|www\./i.test(mail.body))return 'contains a link';
+ for(const x of facts.credits){if(!mail.body.includes(x.id))return 'credit note '+x.id+' missing';if(!simHas(mail.body,x.amount))return 'amount '+x.amount+' missing';}
+ if(facts.dispute&&!simHas(mail.body,facts.dispute.amount))return 'disputed amount missing';
+ if(plan.kind==='vendor'&&!facts.credits.length&&!facts.dispute)return null;
+ if(facts.values){const read=mailApi().read(mail.subject,mail.body);for(const [k,v] of Object.entries(facts.values)){if(k==='Valid'){if(read.fields.validFrom?.value!==v.slice(0,10))return 'dates not readable';}else if(!mail.body.includes(v))return k+' missing';}if(facts.values.Reseller&&read.fields.reseller?.value!==facts.values.Reseller)return 'reseller not readable';}
+ if(facts.basis&&!mail.body.includes(String(facts.basis.percent)))return 'discount percentage missing';
+ return null;
+}
+const SIM_PROMPT='You write one short, realistic business email reply for a demo of a vendor debit process. Write as the party named in "from". Use only the facts given. Quote every reference and amount exactly as given, with two decimals for amounts. Do not invent other numbers, references, dates or links. Keep "Label: value" lines exactly as given when "values" are present. Vary the tone and wording using "style". Return JSON only: {"subject":"...","body":"..."}';
+function simPromptBody(c,plan,facts,rnd=Math.random){
+ const styles=['brief and formal','friendly and apologetic for the delay','matter-of-fact','polite but firm','busy, two or three lines'];
+ return JSON.stringify({from:plan.kind==='clarification'||plan.kind==='amendment'?'the programme manager who sent the original request':'the accounts receivable team at '+c.vendor,to:'Vendor Debit team',about:plan.kind,outcome:plan.outcome||null,style:styles[Math.floor(rnd()*styles.length)],facts});
+}
+/** A varied reply worded by rules, used when the AI is off or its wording fails the check. */
+function simTemplate(c,plan,facts,rnd=Math.random){
+ const pick=a=>a[Math.floor(rnd()*a.length)],cur=c.currency,greet=pick(['Hello','Hi','Dear Vendor Debit team,','Good day']),sign=plan.kind==='clarification'||plan.kind==='amendment'?pick(['Regards,\nProduct manager','Thanks,\nPM / GTM team','Best,\nProgramme manager']):pick(['Regards,\nAccounts receivable, '+c.vendor,'Thanks,\n'+c.vendor+' finance','Kind regards,\nCredit control, '+c.vendor]);
+ const notes=facts.debitNotes.join(', '),cn=x=>x.id+' for '+simMoney(x.amount)+' '+cur;let subject,lines=[];
+ if(plan.kind==='clarification'&&plan.email){subject='Re: '+(c.sourceEmail?.subject||('Price support program '+c.program)).replace(/^\s*re\s*:\s*/i,'');lines=[pick(['Sorry, I left this out.','Apologies, here is the missing detail.','Here you go, sorry for the gap.']),'',...Object.entries(facts.values||{}).map(([k,v])=>k+': '+v)];if(plan.unanswered?.length)lines.push('',pick(['I will send the rest separately.','The other item follows in a separate mail.']));}
+ else if(plan.kind==='clarification'){subject='Re: Price basis for '+c.program;lines=[pick(['Confirming the price basis for','To confirm, for','As requested, for'])+' '+c.program+': the discount is '+facts.basis.percent+'% off '+(Number.isFinite(Number(facts.basis.basis))?'a list price of '+facts.basis.basis+' '+cur:'the '+(facts.basis.basis||'list price'))+(facts.basis.base?', with a base cost of '+facts.basis.base+' '+cur:'')+'.',pick(['Please go ahead.','You can load it now.','Let me know if anything else is missing.'])];}
+ else if(plan.kind==='amendment'){subject='Re: Amendment for '+c.program;lines=[pick(['Confirming the authorised amendment for','Here is the authorised revision for'])+' '+c.program+'.',pick(['The cap stays as approved.','Please use this revision going forward.'])];}
+ else if(plan.kind==='delivery'){subject='Replacement delivered: '+c.program;lines=[pick(['The replacement units for','We have delivered the replacement stock for'])+' '+c.program+' '+pick(['were delivered this week.','are now with you.']),'Our reference: '+notes+'.'];}
+ else if(facts.dispute){subject=pick(['Re: Debit note ','Re: Your claim ','Dispute: '])+notes;lines=[pick(['We cannot accept this claim in full.','We are disputing this debit.','Our team has reviewed the debit and does not agree.']),'Disputed amount: '+simMoney(facts.dispute.amount)+' '+cur+'.',pick(['Our reason: ','Reason given: '])+String(facts.dispute.reason||'').replace(/^Vendor /,'')+'.'];}
+ else if(facts.credits.length){subject=pick(['Credit note for ','Re: Debit note ','Payment advice: '])+notes;lines=[facts.credits.length>1?pick(['We have issued these credit notes:','Please find our credit notes below:']):pick(['We have issued credit note','Please find attached credit note','Our credit note is'])+' '+cn(facts.credits[0])+'.',...(facts.credits.length>1?facts.credits.map(x=>'- '+cn(x)+(x.quotes.length?' (against '+x.quotes.join(', ')+')':'')):[facts.credits[0].quotes.length?'It refers to '+facts.credits[0].quotes.join(', ')+'.':'']),plan.outcome==='PARTIAL_CREDIT'?pick(['This is what we can credit for now.','The rest is under review on our side.']):plan.outcome==='OVERPAYMENT'?'Please check the total on your side.':''];}
+ else{subject='Re: '+notes;lines=[pick(['We have received your debit note.','Noted, thank you.'])];}
+ return {from:plan.kind==='clarification'||plan.kind==='amendment'?(c.sourceEmail?.sender||'pm-gtm@example.test'):'ar@'+String(c.vendor||'vendor').toLowerCase().replace(/[^a-z]+/g,'')+'.example.test',subject,body:greet+'\n\n'+lines.filter(x=>x!==undefined).join('\n').replace(/\n{3,}/g,'\n\n')+'\n\n'+sign};
+}
+/** Records the reply on the case exactly as the rules planned it. */
+function simApply(c,plan,mail,actor='Simulated reply'){
+ if(plan.kind==='clarification'&&plan.email)throw Error('LIFECYCLE_EMAIL_REPLY_REQUIRED');
+ const recordOn=c=>model.event(c,(plan.kind==='clarification'||plan.kind==='amendment'?'Requester':'Vendor')+' reply received · simulated',mail.subject+'\n\n'+mail.body,actor,{simulatedReply:{from:mail.from||null,subject:mail.subject,body:mail.body,writtenBy:mail.writtenBy||'template',outcome:plan.outcome||null}});
+ recordOn(c);
+ if(plan.kind==='clarification')model.reply(c);
+ else if(plan.kind==='amendment')model.amendmentReply(c,actor);
+ else if(plan.kind==='vendor'&&c.autopilot?.on){c.autopilot.vendorScenario=plan.outcome;byHand(c,{stepId:'response',actor,reason:'Vendor reply simulated: '+String(model.VENDOR_REPLY_LABELS[plan.outcome]||plan.outcome).toLowerCase(),values:{vendorReply:plan.outcome}});}
+ else if(plan.kind==='vendor'){model.vendorReply(c,plan.outcome,actor);if(c.autopilot)c.autopilot.vendorScenario=plan.outcome;}
+ else if(plan.kind==='delivery')model.receiveDelivery(c,actor);
+ else if(plan.kind==='balance')(plan.outcome==='BALANCE_CREDIT'?model.balanceCredit:model.refuseBalance)(c,actor);
+ else if(plan.kind==='supplement')model.receiveCredit(c,{supplement:true});
+ return c;
+}
+
+const API={simWaits,simPlan,simFacts,simCheck,simTemplate,simApply,simPromptBody,SIM_PROMPT,form,applyEdits,POLICY,SCENARIO_TAGS,FAILABLE,AGENT_TASKS,PURPOSE,CHECKPOINTS,tags,start,configure,stop,nextMove,step,view,agentReady,manualBy,handover,byHand,settle};
 if(node)module.exports=API;root.LifecycleAutopilot=API;
 })(typeof window!=='undefined'?window:globalThis);

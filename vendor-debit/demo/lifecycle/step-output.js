@@ -163,6 +163,8 @@ function panel(c,stage,h,focus){
   body=top.join('')+render(facts(c,picked.id,h),h);
   if(hist.length)body+=`<details class="so-hist"><summary>Recorded on the case · ${hist.length}</summary><ul>${hist.map(x=>`<li><strong>${e(x.title)}</strong> ${e(x.detail||'')} <small>${e(x.actor||'')} · ${e(when(x.at))}</small></li>`).join('')}</ul></details>`;
  }
+ const AP=root.LifecycleAutopilot,waits=AP?.simWaits&&stage===c.stage&&picked.status!=='done'&&!h.viewingRun?AP.simWaits(c).filter(w=>w.stepId===picked.id&&(h.remote||!w.email)):[];
+ if(waits.length)body=`<section class="so-sec so-sim"><h4>Waiting on ${e(waits[0].who)}</h4>${waits.map(w=>`<button class="primary" data-act="simreply" data-kind="${e(w.kind)}">${e(w.label)}</button>`).join(' ')}<small>An agent writes a fresh reply within this programme\u2019s rules.</small></section>`+body;
  const by=last?.by||picked.by||'',at=last?.at||task?.finishedAt||hist.at(-1)?.at;
  return `<div class="step-output" data-step-output="${e(picked.id)}"><div class="so-head"><div><span class="eyebrow">${e(h.STAGES[stage])} · step ${i+1} of ${list.length}</span><h3>${e(picked.name)}</h3><small>${e(STATUS[picked.status]||picked.status)}${by?' · '+e(by):''}${at?' · '+e(when(at)):''}</small></div>`
   +`<div class="so-nav">${i>0?`<button class="small" data-stepout="${e(list[i-1].id)}">← Step ${i}</button>`:''}${i<list.length-1?`<button class="small" data-stepout="${e(list[i+1].id)}">Step ${i+2} →</button>`:''}${focus?`<button class="small" data-stepout="">Follow the latest step</button>`:'<span class="so-follow">Following the latest step</span>'}</div></div>${body}</div>`;

@@ -105,7 +105,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
    }
    if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
    if(JSON.stringify(body).length>260000)return res.status(413).json({error:"REQUEST_TOO_LARGE",hint:"Send subsequent messages in separate batches"});
-   if(["LIFECYCLE_CREATE","LIFECYCLE_BO_ADMIT","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_AUTOPILOT","LIFECYCLE_FO_REPLAY","LIFECYCLE_FO_CONFIRM","LIFECYCLE_RESET","LIFECYCLE_DEMO_EMAIL"].includes(body.type)){
+   if(["LIFECYCLE_CREATE","LIFECYCLE_BO_ADMIT","LIFECYCLE_ACTION","LIFECYCLE_EXTRACT","LIFECYCLE_CLARIFY_SEND","LIFECYCLE_AGENT_NEXT","LIFECYCLE_AUTOPILOT","LIFECYCLE_FO_REPLAY","LIFECYCLE_FO_CONFIRM","LIFECYCLE_RESET","LIFECYCLE_DEMO_EMAIL","LIFECYCLE_SIMULATE_REPLY"].includes(body.type)){
     const needed=["LIFECYCLE_CREATE","LIFECYCLE_BO_ADMIT","LIFECYCLE_DEMO_EMAIL"].includes(body.type)?"ingest":(body.type==="LIFECYCLE_EXTRACT"||body.type==="LIFECYCLE_CLARIFY_SEND"||body.type==="LIFECYCLE_AGENT_NEXT"||body.type==="LIFECYCLE_AUTOPILOT"||body.type==="LIFECYCLE_FO_REPLAY")?"agent":"task";
     if(!allowed(needed))return denied();
     const service=new (require("../vendor-debit/core/lifecycle-store").LifecycleStore)(store,{env});
@@ -114,6 +114,7 @@ function createHandler({env=process.env,storeFactory=database,schedulerSweep=req
      try{return await require("../vendor-debit/core/lifecycle-auto-coordinator").drain(service,result.id,{maxSteps:1});}
      catch{return result;} // committed business event remains authoritative; recovery can resume
     };
+    if(body.type==="LIFECYCLE_SIMULATE_REPLY")return res.status(200).json(await service.simulateReply(String(body.caseId||""),String(body.kind||""),principal.actor));
     if(body.type==="LIFECYCLE_DEMO_EMAIL")return res.status(200).json(await require("../vendor-debit/core/lifecycle-demo-inbox").receive(store,{from:body.from,subject:body.subject,body:body.body,replyTo:body.replyTo,run:body.run==="step"?"step":"auto"},env));
     if(body.type==="LIFECYCLE_RESET"){if(!["supervisor","demo_legacy","mailbox_owner"].includes(principal.role))return denied();return res.status(200).json(await service.reset(principal.actor));}
     if(body.type==="LIFECYCLE_AGENT_NEXT")return res.status(200).json(await new (require("../vendor-debit/core/lifecycle-orchestrator").LifecycleOrchestrator)(service).next({caseId:body.caseId,expectedVersion:body.expectedVersion,retry:body.retry===true,autoStageZeroOnly:true},principal.actor));
