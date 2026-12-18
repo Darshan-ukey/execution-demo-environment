@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const EVERY=60*1000;
-/** ctx: fetch, headers() , connected(), refresh(), show(text) */
+/** ctx: fetch, headers() , connected(), refresh(), show(text), run() → 'step' or 'auto' for new cases */
 function create(ctx){
  let timer=null,busy=false,mailbox='';
  const clock=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
@@ -14,7 +14,7 @@ function create(ctx){
   if(busy||!ctx.connected())return;busy=true;
   try{
    if(!mailbox){const s=await call('status');mailbox=s.mailbox||s.mailboxes?.[0]?.mailbox||'';if(!mailbox)throw Object.assign(Error('GMAIL_NOT_CONNECTED'),{status:401});}
-   const data=await call('sync',{mailbox,max:20});
+   const data=await call('sync',{mailbox,max:20,...(ctx.run?{run:ctx.run()}:{})});
    const held=(data.results||[]).filter(x=>x.status==='INGEST_FAILED'||x.lifecycle?.status==='PROCESSING_HELD').length;
    await ctx.refresh();
    ctx.show('Mail checked '+clock()+(held?' · '+held+' not added, see Pull emails':' · every minute'));

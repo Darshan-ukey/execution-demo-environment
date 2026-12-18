@@ -13,6 +13,7 @@ function controls(c,h){
  return `<div class="ap-controls"><label>How it runs<select data-apset="stepMode"><option value="auto"${a.stepMode?'':' selected'}>Autopilot</option><option value="step"${a.stepMode?' selected':''}>Step by step</option></select></label>`
   +(c.stage>=1?`<label>Vendor's reply at Collection (simulated)<select data-apset="vendorScenario"${replied(c)?' disabled':''}>${options(M.VENDOR_REPLIES,a.vendorScenario,k=>h.esc(M.VENDOR_REPLY_LABELS[k]))}</select></label>`:'')
   +`<label>Demo failure<select data-apset="failAt"><option value="">None</option>${options(AP().FAILABLE,a.failAt,k=>h.esc(steps.find(k).name+' · '+h.model.STAGES[steps.find(k).stage]))}</select></label>`
+  +(a.stepMode?'':`<label>Pace<select data-appace="1">${[[3,'Fast · about 3 s a step'],[8,'Presenter · about 8 s a step'],[15,'Slow · about 15 s a step']].map(([v,l])=>`<option value="${v}"${(h.pace||8)===v?' selected':''}>${l}</option>`).join('')}</select></label>`)
   +(a.on?`<button class="small" data-act="apstop">Pause autopilot</button>`:`<button class="small primary" data-act="apstart">Resume autopilot</button>`)+`</div>`;
 }
 /** The handover: the step that needs a person, what it is for, what was done before it, the evidence, and what happens after. */
@@ -65,7 +66,7 @@ function panel(c,h){
  if(!c.autopilot)return c.stage<4?`<div class="ap-bar off"><div><strong>Autopilot</strong><small>Agents run every step to AP close. A person is asked only when an agent fails or is unsure. Step by step runs one step each time you press Run next step and shows what it did.</small></div><div class="ap-controls"><button class="primary" data-act="apstart">Run on autopilot</button><button data-act="apstartstep">Run step by step</button></div></div>`:'';
  const move=AP().nextMove(c),e=h.esc,a=c.autopilot,stepper=a.on&&a.stepMode&&c.stage<4&&['ACT','AGENT','FAIL'].includes(move.kind);
  const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
-  :['run','Next: '+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(a.stepMode?'. Press Run next step.':move.kind==='AGENT'?' (agent working)':'')];
+  :['run','Next: '+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(a.stepMode?'. Press Run next step.':(move.kind==='AGENT'?' (agent working)':'')+'. Each result stays on screen about '+(h.pace||8)+' s.')];
  const done=(a.trail||[]).length;
  return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded.${e(vendorLine(c,h))}</small></div>${c.stage<4?controls(c,h):''}</div>`
   +(stepper?`<div class="ap-stepper"><button class="primary" data-act="apnext">Run next step</button><small>Runs ${e(h.steps.find(move.stepId)?.name||move.title||'the next step')} only, then shows what it checked and produced.</small></div>`:'')
@@ -75,7 +76,8 @@ function panel(c,h){
 /** The step list on autopilot: who did each step and what it produced. */
 function stepItems(c,stage,h){
  const v=AP().view(c,stage),MARK={done:'✓',current:'●',waiting:'…',failed:'✕',pending:'○'};
- return {list:v,html:`<ol class="ap-steps">${v.map((s,i)=>`<li class="${s.status}"><i>${MARK[s.status]}</i><span>${i+1}. ${h.esc(s.name)}</span><b class="by">${h.esc(s.by)}</b>${s.note?`<small>${h.esc(s.note)}</small>`:''}</li>`).join('')}</ol>`};
+ const pick=h.picked||'';
+ return {list:v,html:`<ol class="ap-steps">${v.map((s,i)=>`<li class="${s.status}${pick===s.id?' picked':''}"><button class="step-tile" data-stepout="${h.esc(s.id)}" title="Show what this step did"><i>${MARK[s.status]}</i><span>${i+1}. ${h.esc(s.name)}</span><b class="by">${h.esc(s.by)}</b>${s.note?`<small>${h.esc(s.note)}</small>`:''}</button></li>`).join('')}</ol>`};
 }
 /** Dual screen: the source on the left, our record on the right, for a person to validate. */
 function compare(c,move,h){

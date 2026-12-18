@@ -33,10 +33,13 @@ test('with AI on and no key the agent step fails, a person does it by hand, and 
  const env={...BASE,AI_ENABLED:'true'},{db,ledger,service}=await setup(env),{tick}=require('../core/lifecycle-autopilot-runner'),ap=require('../core/lifecycle-autopilot');
  try{
   const out=await email(ledger,service,env,'Load PRG-AST-301','ap-2');let c=await service.get(out.caseId);
-  let r=await tick(service,c.id,{env});c=r.case;
+  // Completeness and funding are steps of their own now; the agent step comes after them.
+  let r,n=0;do{r=await tick(service,c.id,{env});n++;}while(['ACT','AGENT'].includes(r.next.kind)&&n<10);c=r.case;
   assert.equal(r.next.kind,'STOP');assert.equal(r.next.failed,true);assert.match(r.next.reason,/No AI key is set/);
   c=await service.act({caseId:c.id,expectedVersion:c.version,key:'manual-1',action:{type:'MANUAL_STEP',reason:'Checked programme against the email'}},'Asha');
-  r=await tick(service,c.id,{env});assert.equal(r.did.id,'quality');assert.equal(r.case.autopilot.trail.at(-1).by,'Asha');
+  // The checks and the funding still go on the record, each as its own step, before the step done by hand.
+  const did=[];do{r=await tick(service,c.id,{env});did.push(r.did.id);}while(r.did.id!=='quality'&&did.length<5);
+  assert.deepEqual(did,['completeness','calculate','quality']);assert.equal(r.case.autopilot.trail.at(-1).by,'Asha');
   assert.equal(ap.view(r.case,0).find(s=>s.id==='quality').status,'done');
  }finally{await db.close();}
 });

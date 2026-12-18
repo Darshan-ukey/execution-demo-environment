@@ -81,6 +81,10 @@ body.in-case header,body.in-case footer{display:none}body.in-case main{padding:1
 .gd-hand button.gd-pressed{background:#1f7a44;border-color:#1f7a44;transform:translateY(1px);box-shadow:inset 0 2px 4px rgba(0,0,0,.25)}
 
 .lib-notes{margin:0;font-size:13px;display:grid;grid-template-columns:auto 1fr;gap:4px 10px}.lib-notes dt{font-weight:600;color:var(--ink,#1f2937)}.lib-notes dd{margin:0;color:var(--muted)}.lib-seq{font-size:12px}.lib-seq summary{cursor:pointer;font-weight:600}.lib-seq ol{margin:6px 0;padding-left:18px}.lib-seq li{margin:3px 0;line-height:1.45}.lib-person,.lib-hand{background:#fff4d6;border-radius:4px;padding:0 3px}.lib-hand{font-weight:600}.lib-live{font-size:12px;margin:0}.lib-foot{display:flex;gap:8px;align-items:center;justify-content:space-between}.lib-card p{flex:0}
+.steps li:has(>.step-tile),.ap-steps li:has(>.step-tile){display:block;padding:0}.step-tile{width:100%;height:100%;border:0;border-radius:inherit;background:transparent;color:inherit;font:inherit;font-weight:inherit;text-align:left;cursor:pointer}.steps .step-tile{display:grid;grid-template-columns:16px 1fr;gap:0 4px;align-content:start;padding:4px 8px}.ap-steps .step-tile{display:grid;grid-template-columns:22px 1fr auto;gap:2px 8px;align-items:baseline;padding:6px 8px}.steps .step-tile:hover,.ap-steps .step-tile:hover{background:rgba(20,118,100,.07);color:inherit}.steps li.picked,.ap-steps li.picked{box-shadow:0 0 0 2px var(--green);border-color:var(--green)}.steps li.picked .step-tile,.ap-steps li.picked .step-tile{background:rgba(20,118,100,.06)}
+.step-output{background:#fff;border:1px solid var(--line);border-left:4px solid var(--green);border-radius:9px;padding:14px 18px;margin:0 0 16px}.step-output.pending{border-left-color:#9bb3bd}.step-output.failed{border-left-color:#c0392b}.step-output.waiting{border-left-color:#d99a2b}.so-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.so-head h3{margin:2px 0 4px;font-size:15px;color:var(--ink)}.so-head p{margin:0;font-size:12px;color:var(--muted)}.so-nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.so-nav button{padding:5px 10px;font-size:11px}.so-nav button:hover{background:#edf5f3;color:var(--ink)}.so-follow{font-size:11px;color:var(--green);font-weight:600}.so-said{margin:10px 0 0;font-size:13px}.so-empty{margin:10px 0 0;color:var(--muted);font-size:13px}
+.so-sec{margin-top:14px}.so-sec h4{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--green)}.so-rows{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:3px 14px;margin:0;font-size:12px}.so-rows dt{color:var(--muted)}.so-rows dd{margin:0;color:var(--ink);word-break:break-word}.so-table{width:100%;border-collapse:collapse;font-size:12px}.so-table th{text-align:left;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line);padding:4px 8px 4px 0}.so-table td{border-bottom:1px solid #eef3f4;padding:4px 8px 4px 0;vertical-align:top}.so-checks{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:12px}.so-checks li::before{display:inline-block;width:18px;font-weight:700}.so-checks li.ok::before{content:'✓';color:var(--green)}.so-checks li.na::before{content:'–';color:var(--muted)}.so-checks li.bad::before{content:'✕';color:#c0392b}.so-checks li.na{color:var(--muted)}.so-checks small{color:var(--muted)}.so-pre{white-space:pre-wrap;background:#f6f9fa;border:1px solid var(--line);border-radius:7px;padding:10px 12px;font:12px/1.5 ui-monospace,Menlo,monospace;max-height:260px;overflow:auto;margin:0}.so-agent{background:#f2faf6;border:1px solid #c8ded5;border-radius:8px;padding:10px 12px}.so-agent ul{margin:4px 0 0;padding-left:18px;font-size:12px}.so-hist summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--green)}.so-hist ol{margin:6px 0 0;padding-left:18px;font-size:12px}.so-hist li small{display:block;color:var(--muted)}
+.run-pref{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);margin-right:6px}.run-pref select{padding:6px 8px;font-size:12px}
 </style></head>
 <body><div class="shell"><aside class="sidebar"><button class="menu-toggle" data-panel="menu" title="Collapse or expand menu" aria-label="Collapse or expand menu">‹</button><div class="brand"><span class="mark">▥</span><div>execution<span>lab</span><small>VENDOR DEBIT OPERATIONS</small></div></div><div class="nav-label">YOUR WORKSPACE</div><nav id="navigation"></nav><div class="sidebar-bottom"><div class="avatar">AS</div><div><strong id="personName">Aisha Shah</strong><small id="personRole">Operations processor</small></div></div><div class="environment"><span id="environmentMode">Demo data</span><br>Simulated ERP &amp; AP<br><a href="/vendor-debit/demo/communications.html">Mailbox · pull emails</a><br><a href="/vendor-debit/demo/workbench.html">Earlier workbench</a></div></aside><div class="body"><header><div><small>Execution Lab / Vendor Debit</small><h1 id="pageTitle">My work queue</h1></div><div class="header-actions"><span class="date" id="today"></span><label>Workspace role<select id="persona"><option value="processor">Processor · Aisha Shah</option><option value="supervisor">Supervisor · Morgan Lee</option></select></label><span id="mailStatus" class="mail-status"></span><a class="mail-link" href="/vendor-debit/demo/communications.html">Pull emails</a><a class="mail-link" id="reconnectGmail" href="/api/gmail-oauth/connect" hidden>Reconnect Gmail</a><button data-act="connect" id="connectButton">Connect backend</button><button id="refreshCases" data-act="refresh" hidden>Refresh cases</button><button id="resetButton" class="quiet">Reset demo</button></div></header><main id="app"></main><footer>Connected case lifecycle · Front Office → Back Office → Disputes / Collection → Reconciliation → AP Posting</footer></div></div><dialog id="modal"></dialog><div id="toast" role="status" aria-live="polite"></div>
 
@@ -705,16 +709,23 @@ function note(c,kind,title,text){const a=c.autopilot;a.notices=(a.notices||[]).s
 function record(c,move,{by,title,detail,taskId,stage=c.stage,stepId=move.stepId}={}){
  c.autopilot.trail.push({move:move.id,stage,stepId,by:by||move.by,title:title||steps.find(stepId)?.name||move.id,detail:detail||'',taskId:taskId||null,at:now()});
 }
+// The intake agent reads the email when it arrives; these moves put what it found on the case one step at a time.
+const INTAKE=Object.freeze({classify:{id:'classify',stepId:'classify',by:'Intake agent'},extract:{id:'extract',stepId:'extract',by:'Intake agent'}});
+const REQUEST_LABEL={NEW_PROGRAM:'New programme',NEW:'New programme',AMENDMENT:'Amendment',EXTENSION:'Extension'};
+function classifyText(c){const f=model.fo(c)||{},t=REQUEST_LABEL[f.requestType]||String(f.requestType||'New programme').replace(/_/g,' ').toLowerCase();return t.charAt(0).toUpperCase()+t.slice(1)+' request from a PM/GTM sender'+(f.amendmentIntent?' ('+String(f.amendmentIntent).replace(/_/g,' ').toLowerCase()+')':'')+'.';}
+function extractText(c){return 'Read '+(c.readLines?.length||c.frontOffice?.requestedLines?.length||0)+' SKU line(s) for '+(c.program||'the programme')+(c.vendor?' from '+c.vendor:'')+'.';}
+function completenessText(c){const req=model.foChecks(c),ok=req.filter(x=>x.status==='VALID').length,bad=req.filter(x=>x.status!=='VALID'&&x.status!=='NA');return bad.length?ok+' of '+req.length+' checks pass. Open: '+bad[0].reason:'Required fields, vendor and SKUs found. '+ok+' of '+req.length+' checks pass.';}
+function calculateText(c){return 'Funding worked out for '+(c.frontOffice?.requestedLines?.length||1)+' line(s): '+model.totals(c).authorized+' '+c.currency+'.';}
 function start(c,{actor='Workflow orchestrator',text,stepMode}={}){
  if(c.stage===4)throw Error('Closed case is read-only');
  if(c.operational)throw Error('AUTOPILOT_NOT_SUPPORTED');
  const t=tags(text??subjectOf(c)),a=c.autopilot=c.autopilot||{policy:POLICY,trail:[],failed:{},notices:[]};
  a.on=true;if(stepMode!==undefined)a.stepMode=!!stepMode;a.vendorScenario=t.vendorScenario||a.vendorScenario||'CREDIT_NOTE';if(t.failAt)a.failAt=t.failAt;a.startedAt=a.startedAt||now();
  // Work done before the autopilot started stays on the record as done.
+ // Step by step records only the opened case, so each later step, reading and checks included, gets its own press.
  if(c.stage===0&&!a.trail.length&&c.origin==='EMAIL'){
   record(c,{id:'receive',stepId:'receive',by:'Email agent'},{detail:'Email saved and case '+c.id+' opened.'});
-  record(c,{id:'classify',stepId:'classify',by:'Intake agent'},{detail:'New programme request from a PM/GTM sender.'});
-  record(c,{id:'extract',stepId:'extract',by:'Intake agent'},{detail:'Read '+(c.readLines?.length||c.frontOffice?.requestedLines?.length||0)+' SKU line(s) for '+(c.program||'the programme')+'.'});
+  if(!a.stepMode){record(c,INTAKE.classify,{detail:classifyText(c)});record(c,INTAKE.extract,{detail:extractText(c)});}
  }
  model.event(c,a.stepMode?'Step by step on':'Autopilot on',(a.stepMode?'Each step runs when you press Run next step, under demo policy '+POLICY+'.':'Agents run each step under demo policy '+POLICY+'.')+' A person is asked only when an agent fails or is unsure.'+(c.stage>=1?' Vendor reply to simulate at Collection: '+label(a.vendorScenario)+'.':'')+(a.failAt?' Demo failure planned at: '+steps.find(a.failAt).name+'.':''),actor);
  return c;
@@ -753,7 +764,7 @@ function settle(c){
 }
 function sequence(c){
  const s=c.stage;
- if(s===0)return [{kind:'AGENT',id:'quality',stepId:'quality',by:'Program validation agent'},{kind:'ACT',id:'verify',stepId:'verify',by:'Program validation agent',policy:true},{kind:'ACT',id:'sap',stepId:'sap',by:'SAP connector'}];
+ if(s===0)return [...(c.origin==='EMAIL'?[{kind:'ACT',...INTAKE.classify},{kind:'ACT',...INTAKE.extract}]:[]),{kind:'ACT',id:'completeness',stepId:'completeness',by:'Program validation agent'},{kind:'ACT',id:'calculate',stepId:'calculate',by:'Program validation agent'},{kind:'AGENT',id:'quality',stepId:'quality',by:'Program validation agent'},{kind:'ACT',id:'verify',stepId:'verify',by:'Program validation agent',policy:true},{kind:'ACT',id:'sap',stepId:'sap',by:'SAP connector'}];
  if(s===1)return [{kind:'ACT',id:'sales',stepId:'sales',by:'SAP connector'},{kind:'ACT',id:'claim',stepId:'claim',by:'Claim agent'},{kind:'AGENT',id:'claimqa',stepId:'claimqa',by:'Claim agent'},{kind:'ACT',id:'approve',stepId:'approve',by:'Claim agent',policy:true},{kind:'ACT',id:'issue',stepId:'issue',by:'Email agent'}];
  if(s===2)return [{kind:'ACT',id:'response',stepId:'response',by:'Vendor · simulated'},{kind:'AGENT',id:'review',stepId:'response',by:'Collection agent'},{kind:'SETTLE',id:'settle',stepId:'match'},{kind:'ACT',id:'confirm',stepId:'confirm',by:'Collection agent',policy:true},{kind:'ACT',id:'route',stepId:'route',by:'AP connector'}];
  if(s===3)return [{kind:'AGENT',id:'reconcile',stepId:'reconcile',by:'Reconciliation agent'},{kind:'AGENT',id:'postqa',stepId:'postqa',by:'Quality check agent'},{kind:'ACT',id:'post',stepId:'post',by:'AP connector'},{kind:'ACT',id:'clear',stepId:'clear',by:'Reconciliation agent',policy:true},{kind:'ACT',id:'close',stepId:'close',by:'Quality check agent'}];
@@ -809,11 +820,16 @@ function step(c,{expected,actor='Workflow orchestrator',simulateAgents=false}={}
   if(!t&&simulateAgents)t=simulatedTask(c,m);
   if(!t)throw Error('AUTOPILOT_AGENT_NOT_READY');
   const by=t.status==='MANUAL'?(c.manualSteps?.[m.stepId]?.by||'You'):steps.agentName(t.agentId);
-  if(m.id==='quality'){const checks=model.foChecks(c);record(c,{id:'completeness',stepId:'completeness',by:'Program validation agent'},{detail:'Required fields, vendor and SKUs found.'});record(c,{id:'calculate',stepId:'calculate',by:'Program validation agent'},{detail:'Funding worked out for '+(c.frontOffice?.requestedLines?.length||1)+' line(s): '+model.totals(c).authorized+' '+c.currency+'. '+checks.filter(x=>x.status==='VALID').length+' of '+checks.length+' checks pass.'});}
+  // Cases started before completeness and calculation were moves of their own still get both on the record.
+  if(m.id==='quality'){if(!did(c,'completeness'))record(c,{id:'completeness',stepId:'completeness',by:'Program validation agent'},{detail:completenessText(c)});if(!did(c,'calculate'))record(c,{id:'calculate',stepId:'calculate',by:'Program validation agent'},{detail:calculateText(c)});}
   record(c,m,{by,taskId:t.taskId,detail:(t.status==='MANUAL'?'Done by hand. ':'')+(t.output?.summary||'')});
   return {move:m,case:c};
  }
  switch(m.id){
+  case 'classify':record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:classifyText(c)});break;
+  case 'extract':record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:extractText(c)});break;
+  case 'completeness':{const checks=model.foChecks(c);model.event(c,'Completeness checked',completenessText(c),who,{checks});record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:completenessText(c)});break;}
+  case 'calculate':model.event(c,'Funding calculated',calculateText(c),who);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:calculateText(c)});break;
   case 'verify':c.reviewed=true;model.event(c,'Verified under demo policy',policy,hand?who:m.by+' · '+POLICY);record(c,m,{by:who,detail:hand?'Done by hand: '+hand.reason:policy});break;
   case 'sap':{c.reviewed=true;model.advance(c,{actor:who});if(c.stage!==1){record(c,m,{detail:'SAP rejected the load (simulated).'});break;}record(c,m,{stage:0,by:who,detail:'Agreement '+c.frontOffice.loadReceipt.id+' loaded · '+c.approved+' units · '+model.totals(c).authorized+' '+c.currency+' authorised.'});note(c,'loaded','Programme loaded','Agreement '+c.frontOffice.loadReceipt.id+' is in SAP (simulated). Running the commercial simulation next.');break;}
   case 'sales':{const b=model.backOffice(c),lines=b.preparedLines,units=lines.reduce((n,l)=>n+l.quantity,0),value=model.totals(c).claim;model.event(c,'Commercial simulation generated · simulated',units+' units sold on '+lines.length+' line(s) against '+c.program+' (invoice '+c.invoice+'). The programme is now eligible for a claim of '+value+' '+c.currency+'.',who,{sales:lines.map(l=>({id:l.id,sku:l.sku,quantity:l.quantity,rate:l.rate}))});record(c,m,{by:who,detail:units+' units sold on '+lines.length+' line(s), invoice '+c.invoice+'.'});note(c,'sales','Commercial simulation generated',units+' units sold against '+c.program+'. The programme is now eligible for a claim of '+value+' '+c.currency+'.');break;}
@@ -1190,7 +1206,7 @@ function stepStrip(c,stage,h,live){
  // On autopilot the steps show who did each one and what it produced; the handover sits in the autopilot panel above.
  if(c.autopilot&&root.LifecycleAutopilotUI&&root.LifecycleAutopilot){const x=root.LifecycleAutopilotUI.stepItems(c,stage,h),done=x.list.filter(s=>s.status==='done').length;return `<div class="steps ap"><div class="eyebrow">${h.esc(h.STAGES[stage])} steps · ${done} of ${x.list.length} done</div>${x.html}<small>${h.esc(label.note)}</small></div>`;}
  const list=h.steps.view(c,stage,{blocked:live&&h.blockers(c).length>0,waiting:live&&(!!c.clarificationPending||/^Awaiting/.test(h.status(c)))}),failed=list.find(s=>s.status==='failed'),done=list.filter(s=>s.status==='done').length;
- return `<div class="steps"><div class="eyebrow">Steps · ${done} of ${list.length} done</div><ol>${list.map(s=>`<li class="${s.status}" title="${h.esc(s.note||s.name)}"><i>${MARK[s.status]}</i><span>${h.esc(s.name)}</span><em class="kind ${label.kind(s)==='Rule'?'RULE':s.kind}">${label.kind(s)}</em>${s.by?`<b class="by">${h.esc(s.by)}</b>`:''}</li>`).join('')}</ol><small>${h.esc(label.note)}</small>${failed&&live?handover(c,list,failed,h):''}${list.filter(s=>s.note&&s.status!=='failed').map(s=>`<small>${h.esc(s.note)}</small>`).join('')}</div>`;
+ return `<div class="steps"><div class="eyebrow">Steps · ${done} of ${list.length} done</div><ol>${list.map(s=>`<li class="${s.status}${h.picked===s.id?' picked':''}" title="${h.esc(s.note||s.name)}"><button class="step-tile" data-stepout="${h.esc(s.id)}"><i>${MARK[s.status]}</i><span>${h.esc(s.name)}</span><em class="kind ${label.kind(s)==='Rule'?'RULE':s.kind}">${label.kind(s)}</em>${s.by?`<b class="by">${h.esc(s.by)}</b>`:''}</button></li>`).join('')}</ol><small>${h.esc(label.note)}</small>${failed&&live?handover(c,list,failed,h):''}${list.filter(s=>s.note&&s.status!=='failed').map(s=>`<small>${h.esc(s.note)}</small>`).join('')}</div>`;
 }
 function teamLoad(cases,h){
  const open=cases.filter(c=>c.stage<4),row=(name,list)=>{const late=list.filter(c=>h.tat(c).state==='breached').length,oldest=Math.max(0,...list.map(c=>h.tat(c).inQueue));return `<tr><td>${name}</td><td>${list.length}</td><td>${list.filter(c=>h.bucket(c)==='needs').length}</td><td>${list.filter(c=>h.bucket(c)==='waiting').length}</td><td class="${late?'late':''}">${late}</td><td>${list.length?h.span(oldest):'—'}</td></tr>`;};
@@ -1239,6 +1255,7 @@ function controls(c,h){
  return `<div class="ap-controls"><label>How it runs<select data-apset="stepMode"><option value="auto"${a.stepMode?'':' selected'}>Autopilot</option><option value="step"${a.stepMode?' selected':''}>Step by step</option></select></label>`
   +(c.stage>=1?`<label>Vendor's reply at Collection (simulated)<select data-apset="vendorScenario"${replied(c)?' disabled':''}>${options(M.VENDOR_REPLIES,a.vendorScenario,k=>h.esc(M.VENDOR_REPLY_LABELS[k]))}</select></label>`:'')
   +`<label>Demo failure<select data-apset="failAt"><option value="">None</option>${options(AP().FAILABLE,a.failAt,k=>h.esc(steps.find(k).name+' · '+h.model.STAGES[steps.find(k).stage]))}</select></label>`
+  +(a.stepMode?'':`<label>Pace<select data-appace="1">${[[3,'Fast · about 3 s a step'],[8,'Presenter · about 8 s a step'],[15,'Slow · about 15 s a step']].map(([v,l])=>`<option value="${v}"${(h.pace||8)===v?' selected':''}>${l}</option>`).join('')}</select></label>`)
   +(a.on?`<button class="small" data-act="apstop">Pause autopilot</button>`:`<button class="small primary" data-act="apstart">Resume autopilot</button>`)+`</div>`;
 }
 /** The handover: the step that needs a person, what it is for, what was done before it, the evidence, and what happens after. */
@@ -1291,7 +1308,7 @@ function panel(c,h){
  if(!c.autopilot)return c.stage<4?`<div class="ap-bar off"><div><strong>Autopilot</strong><small>Agents run every step to AP close. A person is asked only when an agent fails or is unsure. Step by step runs one step each time you press Run next step and shows what it did.</small></div><div class="ap-controls"><button class="primary" data-act="apstart">Run on autopilot</button><button data-act="apstartstep">Run step by step</button></div></div>`:'';
  const move=AP().nextMove(c),e=h.esc,a=c.autopilot,stepper=a.on&&a.stepMode&&c.stage<4&&['ACT','AGENT','FAIL'].includes(move.kind);
  const state=move.kind==='DONE'?['done','Finished: every step done and the case is closed.']:move.kind==='OFF'?['off','Paused. Steps wait for a person until you resume.']:move.kind==='STOP'?[move.failed?'failed':'review',move.paused?'Paused while you have control.':'Waiting for you on '+(h.steps.find(move.stepId)?.name||'this step')+'.']
-  :['run','Next: '+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(a.stepMode?'. Press Run next step.':move.kind==='AGENT'?' (agent working)':'')];
+  :['run','Next: '+(move.title||h.steps.find(move.stepId)?.name||move.id)+' · '+(move.kind==='FAIL'?h.steps.OWNER[move.stepId]:move.by)+(a.stepMode?'. Press Run next step.':(move.kind==='AGENT'?' (agent working)':'')+'. Each result stays on screen about '+(h.pace||8)+' s.')];
  const done=(a.trail||[]).length;
  return `<div class="ap-bar ${state[0]}"><div><strong>${a.stepMode?'Step by step':'Autopilot'} · demo policy ${e(a.policy||AP().POLICY)}</strong><small>${e(state[1])} ${done} step${done===1?'':'s'} recorded.${e(vendorLine(c,h))}</small></div>${c.stage<4?controls(c,h):''}</div>`
   +(stepper?`<div class="ap-stepper"><button class="primary" data-act="apnext">Run next step</button><small>Runs ${e(h.steps.find(move.stepId)?.name||move.title||'the next step')} only, then shows what it checked and produced.</small></div>`:'')
@@ -1301,7 +1318,8 @@ function panel(c,h){
 /** The step list on autopilot: who did each step and what it produced. */
 function stepItems(c,stage,h){
  const v=AP().view(c,stage),MARK={done:'✓',current:'●',waiting:'…',failed:'✕',pending:'○'};
- return {list:v,html:`<ol class="ap-steps">${v.map((s,i)=>`<li class="${s.status}"><i>${MARK[s.status]}</i><span>${i+1}. ${h.esc(s.name)}</span><b class="by">${h.esc(s.by)}</b>${s.note?`<small>${h.esc(s.note)}</small>`:''}</li>`).join('')}</ol>`};
+ const pick=h.picked||'';
+ return {list:v,html:`<ol class="ap-steps">${v.map((s,i)=>`<li class="${s.status}${pick===s.id?' picked':''}"><button class="step-tile" data-stepout="${h.esc(s.id)}" title="Show what this step did"><i>${MARK[s.status]}</i><span>${i+1}. ${h.esc(s.name)}</span><b class="by">${h.esc(s.by)}</b>${s.note?`<small>${h.esc(s.note)}</small>`:''}</button></li>`).join('')}</ol>`};
 }
 /** Dual screen: the source on the left, our record on the right, for a person to validate. */
 function compare(c,move,h){
@@ -1334,6 +1352,161 @@ function notify(doc,n,c){
 }
 const API={panel,stepItems,compare,trailTable,notify,describe,lastRun,LABEL};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleAutopilotUI=API;
+})(typeof window!=='undefined'?window:globalThis);
+;
+/* What each workbench step produced on this case, shown when a person clicks the step's tile.
+   Reads only what the case already records: the source email, the Front Office record, SAP and AP receipts,
+   the claim, the debit note, the vendor's reply, agent results and the history. */
+(function(root){
+'use strict';
+const arr=v=>Array.isArray(v)?v:[];
+const when=at=>{if(!at)return '';const d=new Date(at);return isNaN(d)?String(at):d.toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});};
+// Agent results are stored by their own step names; these are the workbench steps they belong to.
+const TASK_FOR={quality:'program-validation',claimqa:'claim-preparation',response:'collection-review',reconcile:'reconciliation',postqa:'closure-quality'};
+// History entries that belong to each step, for cases run by hand as well as on autopilot.
+const HISTORY={
+ receive:/^Email received|^Reply received/,classify:/^Source authority/,extract:/^Fields prepared|^Email read/,completeness:/^Completeness checked|^Fields prepared|^Email read/,
+ calculate:/^Funding calculated|^Email read|^Fields prepared/,quality:/policy_analysis/,verify:/^Verified/,sap:/^ERP adapter|^Execution acknowledgement|^Program loaded/,
+ sales:/^Commercial simulation|^Sales and claim/,claim:/^Claim built|^Sales and claim/,claimqa:/debit_preparation/,approve:/^Debit approved/,
+ issue:/^Debit documents|^Debit issued/,send:/emailed to vendor|^Follow-up/,response:/^Vendor (credit|reply|dispute)|vendor_response|^No vendor reply/,
+ match:/^Recovery matched/,confirm:/^Recovery confirmed/,route:/^AP instruction|^AP action/,reconcile:/exposure_analysis|^Recovery matched/,
+ postqa:/quality_control/,post:/^AP posting/,clear:/^Clearing|^Ledger cleared/,close:/^Case closed/};
+
+function tasks(c){return arr(c.agentWorkflow?.tasks);}
+function agentResult(c,stepId,entries){
+ const ids=new Set(entries.map(e=>e.taskId).filter(Boolean));
+ const list=tasks(c).filter(t=>ids.has(t.taskId)||t.stepId===TASK_FOR[stepId]);
+ return list.at(-1)||null;
+}
+function stepList(c,stage,h){
+ if(c.autopilot&&root.LifecycleAutopilot)return root.LifecycleAutopilot.view(c,stage);
+ return h.steps.view(c,stage,{}).map(s=>({...s,entries:[]}));
+}
+/** The step to show when nobody has picked one: the latest finished step, else the one being worked on. */
+function defaultStep(list){
+ const stuck=list.find(s=>s.status==='failed'||s.status==='waiting'||s.status==='current');
+ const done=list.filter(s=>s.status==='done');
+ return (stuck&&!done.length?stuck:done.at(-1)||stuck||list[0])||null;
+}
+
+// Each section: {title, rows:[[label,value]], table:{head,rows}, text, pre, list}
+function facts(c,stepId,h){
+ const m=h.model,e=v=>v==null||v===''?'—':String(v),money=v=>h.money(c,v||0),S=[];
+ const fo=c.frontOffice||{},lines=arr(fo.requestedLines).length?arr(fo.requestedLines):arr(c.readLines);
+ const msg=c.sourceEmail||arr(c.messages)[0]||null,bo=c.backOffice||{},r=c.recovery||{},ap=r.ap||{};
+ const lineTable=(list,withFunding)=>({head:['SKU','Reseller','Qty','Cost','Discount','Funding'].slice(0,withFunding?6:5),rows:list.map(l=>[e(l.sku),e(l.reseller),e(l.quantity),l.base==null?'—':money(l.base),l.discountLabel||l.rule||(l.rate!=null?money(l.rate)+' / unit':'—'),...(withFunding?[l.rate!=null&&l.quantity!=null?money(l.quantity*l.rate):'—']:[])])});
+ const checks=list=>({list:arr(list).map(x=>({ok:x.status?x.status==='VALID':!!x.ok,na:x.status==='NOT_APPLICABLE'||x.status==='NA',text:x.reason||x.label||x.text||x.key||x.id}))});
+ switch(stepId){
+  case 'receive':
+   S.push({title:'Case',rows:[['Case number',c.id],['Opened',when(c.receivedAt||c.history?.[0]?.at)],['Queue',c.queue],['Owner',c.owner],['Turnaround',c.tatType||'']]});
+   if(msg)S.push({title:'Email received',rows:[['From',msg.sender||msg.from],['Subject',msg.subject],['Received',when(msg.at||msg.receivedAt)],['Message',msg.messageId||msg.id],['Attachments',arr(c.attachments).map(a=>a.filename||a.name).join(', ')||'None']],pre:msg.body?String(msg.body).slice(0,1500):''});
+   else S.push({text:'This case was loaded from the scenario library, so there is no email. The programme request came with the case: '+e(c.program)+' for '+e(c.vendor)+'.'});
+   break;
+  case 'classify':
+   S.push({title:'How the request was classified',rows:[['Request type',fo.requestType||(c.version>1?'AMENDMENT':'NEW')],['Change type',fo.amendmentIntent],['Pricing mode',fo.pricingMode||c.pricingMode],['Sender',msg?(msg.sender||msg.from):'Scenario library'],['Vendor',c.vendor+(c.vendorCode?' · '+c.vendorCode:'')],['Country and currency',e(c.country)+' / '+e(c.currency)]]});
+   break;
+  case 'extract':{
+   const read=c.readFields||{};
+   S.push({title:'Programme details read',rows:[['Programme',c.program],['Vendor',read.vendor||c.vendor],['Approval',read.approval||c.approval],['Valid from',read.validFrom||fo.validFrom],['Valid to',read.validTo||fo.validTo],['Pricing mode',fo.pricingMode||c.pricingMode],['Company code',fo.companyCode],['Read by',c.extractionRun?.mode==='LIVE_MODEL'?'AI model '+e(c.extractionRun.model):c.extractionRun?.mode==='RULE_READER'?'Rules reader':c.extractionRun?.mode||'Prepared with the case']]});
+   if(lines.length)S.push({title:'SKU lines read · '+lines.length,table:lineTable(lines,false)});
+   const ex=c.extraction?.fields;if(ex&&typeof ex==='object')S.push({title:'Where each value came from',table:{head:['Field','Value','Quote in the email','Confidence'],rows:Object.entries(ex).map(([k,v])=>[k,e(v?.value),e(v?.source?.quote||v?.quote),v?.confidence!=null?Math.round(v.confidence*100)+'%':'—'])}});
+   break;}
+  case 'completeness':{
+   const all=m.foChecks?m.foChecks(c):[],need=['program','approval','currency','dates','vendor','sku','lines'];
+   const pick=all.filter(x=>need.some(k=>String(x.key).toLowerCase().includes(k)));
+   S.push({title:'Required details',...checks(pick.length?pick:all.slice(0,6))});
+   if(c.failure)S.push({text:'Still missing: '+e(c.failure.reason||c.failure.code)});
+   break;}
+  case 'calculate':{
+   const t=h.totals(c);
+   if(lines.length)S.push({title:'Discount calculated per line',table:lineTable(lines,true)});
+   S.push({rows:[['Units approved',e(c.approved)],['Total funding',money(t.authorized)]]});
+   const all=m.foChecks?m.foChecks(c):[];if(all.length)S.push({title:'Checks · '+all.filter(x=>x.status==='VALID').length+' of '+all.length+' pass',...checks(all)});
+   break;}
+  case 'verify':S.push({rows:[['Programme',c.program],['Total funding',money(h.totals(c).authorized)],['Requested by',msg?(msg.sender||msg.from):'Scenario library'],['Approval evidence',fo.approvalEvidence?.name||arr(c.attachments)[0]?.filename||'—']]});break;
+  case 'sap':{
+   const rec=c.erp?.receipt||fo.loadReceipt;
+   if(rec)S.push({title:'SAP agreement',rows:[['Receipt',rec.id],['Agreement',rec.agreement+(rec.version?' · v'+rec.version:'')],['Status',rec.status],['Lines',e(rec.lineCount)],['Units',e(rec.quantity)],['Authorised',money(rec.authorizedValue)],['Mode',rec.mode==='SIMULATED_ERP'?'Simulated SAP':rec.mode]]});
+   const tries=arr(c.erp?.attempts);if(tries.length)S.push({title:'Attempts',table:{head:['Try','Status','By','Error'],rows:tries.map(a=>[e(a.attempt),e(a.status),e(a.actor),e(a.error)])}});
+   if(!rec)S.push({text:'No SAP receipt on this case yet.'});
+   break;}
+  case 'sales':{
+   const src=arr(bo.sourceLines);
+   if(src.length)S.push({title:'Sales pulled from SAP · '+src.reduce((n,l)=>n+(l.quantity||0),0)+' units',table:{head:['Invoice','SKU','Date','Qty','Eligible'],rows:src.map(l=>[e(l.invoice),e(l.sku),e(l.date),e(l.quantity),l.eligible===false?'No':'Yes'])}});
+   S.push({rows:[['Approved in the programme',e(c.approved)+' units'],['Sold against it',e(c.sold)+' units'],['Not sold, not claimed',Math.max(0,(c.approved||0)-(c.sold||0))+' units']]});
+   break;}
+  case 'claim':{
+   const prep=arr(bo.preparedLines),t=h.totals(c);
+   if(prep.length)S.push({title:'Claim lines',table:{head:['Invoice line','SKU','Qty','Rate','Amount'],rows:prep.map(l=>[e(l.id),e(l.sku),e(l.quantity),money(l.rate),money((l.quantity||0)*(l.rate||0))])}});
+   S.push({rows:[['Claim amount',money(t.claim)],['Excluded lines',e(arr(bo.excluded).length)],['Claimed before',e(bo.previouslyClaimed)],['Returns',e(bo.returns)],['Claim type',bo.claimType]]});
+   if(m.boChecks){const list=m.boChecks(c);if(list.length)S.push({title:'Checks · '+list.filter(x=>x.ok).length+' of '+list.length+' pass',...checks(list)});}
+   break;}
+  case 'approve':S.push({rows:[['Claim amount',money(h.totals(c).claim)],['Vendor',c.vendor],['Payee',bo.payee||c.payee]]});break;
+  case 'issue':{
+   const notes=arr(c.debitNotes).length?arr(c.debitNotes):arr(r.documents);
+   if(notes.length)S.push({title:'Debit notes',table:{head:['Debit note','Units','Amount','Status'],rows:notes.map(d=>[e(d.id),e(d.quantity),money(d.amount),e(d.status)])}});
+   else S.push({text:'No debit note issued yet.'});
+   break;}
+  case 'send':{
+   const mail=c.debitNoteEmail;
+   if(mail)S.push({title:'Email to the vendor',rows:[['From',mail.from],['To',mail.to],['Subject',mail.subject],['Status',mail.status==='SENT_SIMULATED'?'Sent (simulated)':mail.status]],pre:String(mail.body||'').slice(0,1500)});
+   const f=arr(r.followups);if(f.length)S.push({title:'Follow-ups',table:{head:['When','Note'],rows:f.map(x=>[when(x.at),e(x.note||x.reason||x.id)])}});
+   if(!mail&&!f.length)S.push({text:'Nothing sent to the vendor yet.'});
+   break;}
+  case 'response':case 'match':{
+   const cr=arr(r.credits);
+   if(cr.length)S.push({title:'Vendor credit notes',table:{head:['Credit note','Quotes debit note','Units','Amount','Matched'],rows:cr.map(x=>[e(x.id),e(arr(x.debitRefs).join(', ')||x.quotedRef),e(x.quantity),money(x.amount),x.matched?'Yes':'No'])}});
+   if(r.dispute)S.push({title:'Vendor dispute',rows:[['Dispute',r.dispute.id],['Units disputed',e(r.dispute.disputedUnits)],['Amount',money(r.dispute.amount)],['Reason',r.dispute.reason]]});
+   if(r.noResponse)S.push({text:'The vendor has not replied.'});
+   if(stepId==='match'&&arr(r.allocations).length)S.push({title:'Credit matched to debit',table:{head:['Credit','Debit','Amount'],rows:r.allocations.map(a=>[e(a.creditId),e(a.debitId),money(a.amount)])}});
+   if(!cr.length&&!r.dispute&&!r.noResponse)S.push({text:'No reply from the vendor yet.'});
+   break;}
+  case 'confirm':case 'reconcile':{
+   const t=h.totals(c);S.push({rows:[['Claimed',money(t.claim)],['Credited',money(t.credit)],['Adjustment',money(t.adjustment)],['Open balance',money(t.residual)]]});
+   if(m.recoveryChecks){const list=m.recoveryChecks(c);if(list.length)S.push({title:'Checks · '+list.filter(x=>x.ok).length+' of '+list.length+' pass',...checks(list)});}
+   break;}
+  case 'route':case 'postqa':{
+   const i=ap.instruction;if(i)S.push({title:'AP instruction',rows:[['Instruction',i.id],['Route',i.route],['Payee',i.payee],['Original claim',money(i.originalClaim)],['Credit',money(i.credit)],['Adjustment',money(i.adjustment)],['Debit notes',arr(i.debitRefs).join(', ')],['Mapping',i.mapping]]});
+   else S.push({text:'No AP instruction yet.'});
+   break;}
+  case 'post':{const a=ap.ack;S.push(a?{title:'AP posting',rows:[['Posting',a.id],['For instruction',a.instructionId],['Company code',a.companyCode],['Status',a.status||'Acknowledged (simulated)']]}:{text:'Not posted yet.'});break;}
+  case 'clear':{const k=ap.clearing||r.clearing;S.push({rows:[['Cleared',c.cleared?'Yes':'No'],['Clearing receipt',k?.id||'—'],['Open balance',money(h.totals(c).residual)]]});break;}
+  case 'close':S.push({rows:[['Closed',c.stage===4?'Yes':'Not yet'],['Closed at',when(arr(c.history).filter(x=>/Case closed/.test(x.title)).at(-1)?.at)],['History entries',e(arr(c.history).length)]]});break;
+ }
+ return S;
+}
+
+function render(sections,h){
+ const e=h.esc;
+ return sections.map(s=>`<section class="so-sec">${s.title?`<h4>${e(s.title)}</h4>`:''}${s.text?`<p>${e(s.text)}</p>`:''}`
+  +(s.rows?`<dl class="so-rows">${s.rows.filter(([,v])=>v!==undefined&&v!==null&&v!=='').map(([k,v])=>`<div><dt>${e(k)}</dt><dd>${e(v)}</dd></div>`).join('')}</dl>`:'')
+  +(s.table&&s.table.rows.length?`<div class="table-scroll"><table class="so-table"><thead><tr>${s.table.head.map(x=>`<th>${e(x)}</th>`).join('')}</tr></thead><tbody>${s.table.rows.map(r=>`<tr>${r.map(x=>`<td>${e(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'')
+  +(s.list?`<ul class="so-checks">${s.list.map(x=>`<li class="${x.ok?'ok':x.na?'na':'bad'}"><i>${x.ok?'✓':x.na?'–':'✕'}</i>${e(x.text)}</li>`).join('')}</ul>`:'')
+  +(s.pre?`<pre class="so-pre">${e(s.pre)}</pre>`:'')+'</section>').join('');
+}
+
+/** The panel under the step tiles: what the chosen step did on this case. */
+function panel(c,stage,h,focus){
+ const list=stepList(c,stage,h);if(!list.length)return '';
+ const picked=(focus&&list.find(s=>s.id===focus))||defaultStep(list);if(!picked)return '';
+ const i=list.indexOf(picked),entries=arr(picked.entries),last=entries.at(-1),e=h.esc;
+ const STATUS={done:'Done',current:'Working on it',waiting:'Waiting',failed:'Failed',pending:'Not started'};
+ const hist=arr(c.history).filter(x=>HISTORY[picked.id]?.test((x.title||'')+' '+(x.detail||'')));
+ const task=agentResult(c,picked.id,entries);
+ let body='';
+ if(picked.status==='pending')body=`<p class="so-empty">This step has not run yet. ${e(h.steps.OWNER?.[picked.id]||'The team')} does it after ${e(list[i-1]?.name||'the case opens')}.</p>`;
+ else{
+  const top=[];if(last?.detail)top.push(`<p class="so-said">${e(last.detail)}</p>`);
+  if(task?.output){const o=task.output;top.push(`<section class="so-sec so-agent"><h4>${e(h.steps.agentName?h.steps.agentName(task.agentId):task.agentId)} · result</h4><p>${e(o.summary||'')}</p>${arr(o.findings).length?`<h5>Findings</h5><ul>${o.findings.map(f=>`<li>${e(f)}</li>`).join('')}</ul>`:''}${arr(o.nextActions).length?`<h5>Suggested next</h5><ul>${o.nextActions.map(f=>`<li>${e(f)}</li>`).join('')}</ul>`:''}<small>${e(task.execution?.mode==='SIMULATED_AGENT'?'Simulated agent in this demo':[task.execution?.provider,task.execution?.model].filter(Boolean).join(' · ')||task.execution?.mode||'')}${task.finishedAt?' · '+e(when(task.finishedAt)):''}${task.attempt>1?' · try '+task.attempt:''}</small></section>`);}
+  body=top.join('')+render(facts(c,picked.id,h),h);
+  if(hist.length)body+=`<details class="so-hist"><summary>Recorded on the case · ${hist.length}</summary><ul>${hist.map(x=>`<li><strong>${e(x.title)}</strong> ${e(x.detail||'')} <small>${e(x.actor||'')} · ${e(when(x.at))}</small></li>`).join('')}</ul></details>`;
+ }
+ const by=last?.by||picked.by||'',at=last?.at||task?.finishedAt||hist.at(-1)?.at;
+ return `<div class="step-output" data-step-output="${e(picked.id)}"><div class="so-head"><div><span class="eyebrow">${e(h.STAGES[stage])} · step ${i+1} of ${list.length}</span><h3>${e(picked.name)}</h3><small>${e(STATUS[picked.status]||picked.status)}${by?' · '+e(by):''}${at?' · '+e(when(at)):''}</small></div>`
+  +`<div class="so-nav">${i>0?`<button class="small" data-stepout="${e(list[i-1].id)}">← Step ${i}</button>`:''}${i<list.length-1?`<button class="small" data-stepout="${e(list[i+1].id)}">Step ${i+2} →</button>`:''}${focus?`<button class="small" data-stepout="">Follow the latest step</button>`:'<span class="so-follow">Following the latest step</span>'}</div></div>${body}</div>`;
+}
+const API={panel,facts,defaultStep,stepList,TASK_FOR};
+if(typeof module!=='undefined'&&module.exports)module.exports=API;root.LifecycleStepOutput=API;
 })(typeof window!=='undefined'?window:globalThis);
 ;
 (function(root){
@@ -1440,7 +1613,7 @@ root.LifecycleGuidedUI={picker,player,shot,highlight,follow,sheet,library};
 (function(root){
 'use strict';
 const EVERY=60*1000;
-/** ctx: fetch, headers() , connected(), refresh(), show(text) */
+/** ctx: fetch, headers() , connected(), refresh(), show(text), run() → 'step' or 'auto' for new cases */
 function create(ctx){
  let timer=null,busy=false,mailbox='';
  const clock=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
@@ -1452,7 +1625,7 @@ function create(ctx){
   if(busy||!ctx.connected())return;busy=true;
   try{
    if(!mailbox){const s=await call('status');mailbox=s.mailbox||s.mailboxes?.[0]?.mailbox||'';if(!mailbox)throw Object.assign(Error('GMAIL_NOT_CONNECTED'),{status:401});}
-   const data=await call('sync',{mailbox,max:20});
+   const data=await call('sync',{mailbox,max:20,...(ctx.run?{run:ctx.run()}:{})});
    const held=(data.results||[]).filter(x=>x.status==='INGEST_FAILED'||x.lifecycle?.status==='PROCESSING_HELD').length;
    await ctx.refresh();
    ctx.show('Mail checked '+clock()+(held?' · '+held+' not added, see Pull emails':' · every minute'));
@@ -1516,7 +1689,7 @@ const reason=c=>c.pendingChange?'⚠ Changed terms in a reply':c.postCloseNotice
 function metrics(list=cases){const open=list.filter(c=>c.stage<4),human=open.filter(c=>!c.clarificationPending&&(c.mode==='Assisted'||c.control==='HUMAN'||c.paused||status(c)==='Human review')),waiting=open.filter(c=>/Awaiting/.test(status(c)));return `<div class="metrics"><div class="metric"><span>Active cases</span><strong>${open.length}</strong><small>Across the complete lifecycle</small></div><div class="metric"><span>Ready for your attention</span><strong>${human.length}</strong><small>Prepared work and exceptions</small></div><div class="metric"><span>Waiting on a dependency</span><strong>${waiting.length}</strong><small>Source, vendor, delivery or AP</small></div><div class="metric"><span>Completed</span><strong>${list.length-open.length}</strong><small>With recovery and clearing history</small></div></div>`;}
 function table(list){return `<div class="panel"><div class="table-scroll"><table class="work-table"><thead><tr><th>TAT</th><th>Case</th><th>Program type</th><th>Value</th><th>Received</th><th>In queue</th><th>${queueTab==='ai'?'What happens next':'Why it is here'}</th><th>Stage / owner</th></tr></thead><tbody>${list.map(c=>{const t=tat(c),f=model.fo(c),lines=f.requestedLines?.length||1;return `<tr class="clickable ${t.state}" data-open="${c.id}"><td class="nowrap">${tatBadge(c)}<small>${TAT_LABEL[t.type]} TAT</small></td><td><button class="case-link" data-open="${c.id}">${c.id}</button> <strong>${esc(c.vendor)}</strong><small>${esc(c.name)}</small></td><td>${PROGRAM_TYPE[f.pricingMode]||f.pricingMode}<small>${lines} SKU line${lines>1?'s':''} · ${c.country}</small></td><td class="nowrap">${money(c,c.stage===0?totals(c).authorized:amount(c))}</td><td class="nowrap">${hhmm(t.received)}</td><td class="nowrap">${c.stage===4?'—':span(t.inQueue)}</td><td>${esc(reason(c))}</td><td>${STAGES[c.stage]}<small>${esc(c.owner)} · ${c.mode}</small></td></tr>`;}).join('')||'<tr><td colspan="8" class="empty">Nothing here right now.</td></tr>'}</tbody></table></div></div>`;}
 function queue(){const scope=cases.filter(inScope),count=k=>k==='all'?scope.length:scope.filter(c=>bucket(c)===k).length,list=filtered().filter(c=>queueTab==='all'||bucket(c)===queueTab).sort(byDue),next=scope.filter(c=>bucket(c)==='needs').sort(byDue)[0],open=scope.filter(c=>c.stage<4);
- return `<div class="intro"><div class="sla-strip"><span class="tat breached">${open.filter(c=>tat(c).state==='breached').length} breached</span><span class="tat risk">${open.filter(c=>tat(c).state==='risk').length} at risk</span><span class="tat ok">${open.filter(c=>tat(c).state==='ok').length} on time</span></div><div>${remote&&!cases.length?'<button data-act="initialize" class="primary">Initialize demo cases</button> ':''}${remote||viewingRun?'':'<button data-act="newcase">Create case</button> <button data-act="newemail">Receive an email</button> '}${remote&&!viewingRun?'<button data-act="demoinbox">Receive an email</button> ':''}${remote&&!viewingRun&&remoteReadiness?.boDirectEntry?'<button data-act="boadmit">Admit registered BO source</button> ':''}${next?`<button data-open="${next.id}" class="primary">Take next case · ${next.id}</button>`:''}</div></div><div class="queue-tabs">${BUCKETS.map(([k,n])=>`<button data-queue="${k}" class="${queueTab===k?'active':''}">${n} <b>${count(k)}</b></button>`).join('')}</div><div class="toolbar"><input id="search" type="search" placeholder="Search case, vendor or program" value="${esc(search)}" aria-label="Search cases"><select id="scenarioFilter" aria-label="Filter scenario"><option value="all">All scenarios</option>${SCENARIOS.map(s=>`<option value="${s.id}">${s.id} · ${s.name}</option>`).join('')}</select><small class="right">Most urgent first · sample TAT targets</small></div>${table(list)}`;}
+ return `<div class="intro"><div class="sla-strip"><span class="tat breached">${open.filter(c=>tat(c).state==='breached').length} breached</span><span class="tat risk">${open.filter(c=>tat(c).state==='risk').length} at risk</span><span class="tat ok">${open.filter(c=>tat(c).state==='ok').length} on time</span></div><div>${remote&&!cases.length?'<button data-act="initialize" class="primary">Initialize demo cases</button> ':''}${remote||viewingRun?'':'<button data-act="newcase">Create case</button> <button data-act="newemail">Receive an email</button> '}${remote&&!viewingRun?'<label class="run-pref" title="How new cases from Receive an email and the Gmail pull start">New cases run<select id="newRunMode"><option value="step"'+(newRunMode()==='step'?' selected':'')+'>Step by step</option><option value="auto"'+(newRunMode()==='auto'?' selected':'')+'>Autopilot</option></select></label> <button data-act="demoinbox">Receive an email</button> ':''}${remote&&!viewingRun&&remoteReadiness?.boDirectEntry?'<button data-act="boadmit">Admit registered BO source</button> ':''}${next?`<button data-open="${next.id}" class="primary">Take next case · ${next.id}</button>`:''}</div></div><div class="queue-tabs">${BUCKETS.map(([k,n])=>`<button data-queue="${k}" class="${queueTab===k?'active':''}">${n} <b>${count(k)}</b></button>`).join('')}</div><div class="toolbar"><input id="search" type="search" placeholder="Search case, vendor or program" value="${esc(search)}" aria-label="Search cases"><select id="scenarioFilter" aria-label="Filter scenario"><option value="all">All scenarios</option>${SCENARIOS.map(s=>`<option value="${s.id}">${s.id} · ${s.name}</option>`).join('')}</select><small class="right">Most urgent first · sample TAT targets</small></div>${table(list)}`;}
 function library(){const G=root.LifecycleGuided,U=root.LifecycleGuidedUI;return (G&&U?.library?U.library(G)+`<div class="gd-group"><div class="eyebrow">Case families in the work queue</div><p>The demo work queue holds three sample cases for each of these ten families. Open one to work it by hand.</p></div>`:`<div class="intro"><div><div class="eyebrow">Ten business situations</div><h2>One lifecycle. Different decisions.</h2><p>Each scenario includes three vendor cases, prepared sources, field checks and a resolution path.</p></div></div>`)+`<div class="scenario-grid">${SCENARIOS.map(s=>`<article class="scenario-card"><span class="eyebrow">${s.id}</span><h3>${s.name}</h3><p>${s.story}</p><div>${pill(s.mode,'blue')} ${pill(s.issue?'Exception + resolution':'Clean path',s.issue?'amber':'green')}</div>${cases.some(c=>c.scenario===s.id)?`<button data-open="${cases.find(c=>c.scenario===s.id).id}" class="primary">Open first available case →</button>`:'<small>No case in this workspace.</small>'} <button data-scenario="${s.id}">View all 3 cases</button></article>`).join('')}</div>`;}
 function valueDashboard(){if(!remote)return '';const v=root.LifecycleValue.aggregate(cases),minutes=n=>n===null?'Not measured':(n/60000).toFixed(1)+' min';return `<div class="panel"><div class="panel-head"><h3>Transformation value · recorded execution</h3><span>${v.instrumentedCases}/${v.cases} instrumented cases</span></div><div class="panel-body"><div class="metrics"><div class="metric"><span>Human decision actions</span><strong>${v.humanDecisions}</strong><small>Committed instrumented decisions</small></div><div class="metric"><span>Specialist completions</span><strong>${v.completedSpecialists}</strong><small>${v.failedSpecialists} failed tasks</small></div><div class="metric"><span>Autonomous stage transitions</span><strong>${v.automaticStageTransitions}</strong><small>${v.policyStageTransitions} manual policy transitions</small></div><div class="metric"><span>Observed specialist duration</span><strong>${minutes(v.observedAgentMs)}</strong><small>Per-case interval union, summed</small></div></div><p>Observed dependency intervals: ${minutes(v.waitingMs)} (${v.waitingIntervals} recorded intervals). These are time between recorded dependency-state snapshots, not measured human effort or complete waiting time. ${v.completeClosedCases} closed cases tracked from intake.</p><div class="notice blue">Manual comparison is illustrative only. Human effort and FTE savings are not measured.</div><label>Assumed manual decision actions per comparable completed case <input id="manualDecisionBaseline" type="number" min="0" step="1" placeholder="Enter assumption" value="${esc(manualDecisionBaseline)}"></label><p id="valueComparison">${baselineSummary(v)}</p></div></div>`;}
 function baselineSummary(v){const n=Number(manualDecisionBaseline);if(manualDecisionBaseline.trim()===''||!Number.isInteger(n)||n<0)return 'No manual baseline assumed.';const eligible=v.rows.filter(r=>r.closed&&r.coverage==='FROM_INTAKE');if(!eligible.length)return 'No comparable closed cases tracked from intake.';const actual=eligible.reduce((a,r)=>a+r.humanDecisions,0),assumed=n*eligible.length;return 'Illustrative baseline: '+assumed+' assumed decisions vs '+actual+' recorded decisions across '+eligible.length+' closed cases. Difference: '+(assumed-actual)+' decisions (not measured effort savings).';}
@@ -1565,6 +1738,8 @@ function agents(c){if(c.operational)return operationalAgents(c);const tasks=c.ag
 
 function output(c){if(c.operational)return '<div class="panel"><div class="panel-head"><h3>Operational execution receipts</h3></div><div class="panel-body"><pre>'+esc(JSON.stringify({execution:c.operational.execution,verification:c.operational.verification,directEntry:c.operational.directEntry,commercialActivity:c.operational.commercialActivity,boAdmission:c.operational.boAdmission,boClaim:c.operational.boClaim,boPayment:c.operational.boPayment,boMatch:c.operational.boMatch,boSettlement:c.operational.boSettlement,boRecoveryResponse:c.operational.boRecoveryResponse,boRecoveryFunds:c.operational.boRecoveryFunds,boMatchHistory:c.operational.boMatchHistory,boSettlementHistory:c.operational.boSettlementHistory},null,2))+'</pre><p>Fictional operational database records only; no real ERP posting or vendor communication.</p></div></div>';const t=totals(c);return `<div class="panel"><div class="panel-head"><h3>Case outputs</h3><button data-act="export">Export case JSON</button></div><div class="panel-body"><div class="output"><div class="eyebrow">${c.stage===4?'Reconciliation statement':'Debit preparation'}</div><h2>${c.outputIssued?'Vendor debit note':'Draft vendor debit'}</h2><div class="source-data">${c.debit} · ${esc(c.vendor)}<br>Program ${c.program} · invoice ${c.invoice}<br>SKU ${c.sku} · quantity ${c.sold}<br>Funding per unit ${money(c,c.rate)}</div><div class="total">${money(c,t.claim)}</div><p style="font-size:12px">${c.issue==='duplicate'?model.boDocuments(c).map(d=>d.id+' · '+money(c,d.amount)).join(' / '):c.outputIssued?'Issued and submitted through simulated adapters.':'Not issued. Required work must complete first.'}</p>${(c.debitNotes||[]).map(d=>`<div class="calc"><h3>${esc(d.id)}</h3><p>${esc(d.payee)} · ${esc(d.companyCode)} · ${esc(d.currency)} · ${esc(d.period)}<br>${esc(d.program)} v${d.programVersion} · ${d.quantity} units · ${money(c,d.amount)}</p>${d.lines.map(l=>`<p>${esc(l.id)} · ${esc(l.sku)} · ${l.quantity} × ${money(c,l.rate)} = ${money(c,model.moneyProduct(l.quantity,l.rate))}</p>`).join('')}</div>`).join('')}${allocationTable(c)}${c.recovery?.ap?.ack?`<p>Posting ${esc(c.recovery.ap.ack.id)} · clearing ${esc(c.recovery.ap.clearing?.id||'Pending')}</p>`:''}${calculation(c,3)}<small style="margin-top:16px">${c.stage===4?'Closed with simulated clearing reference CLR-'+c.id:'Open · no financial settlement claimed'}. No live ERP transaction.</small></div></div></div>`;}
 let showChecks=false;
+// The step a person clicked on each case and workbench; none means the panel follows the latest step.
+const stepFocus={};
 const priceBasisPending=c=>model.fo(c).pricingMode==='PERCENT'&&c.issue==='clarification'&&!c.clarified;
 function emailChecks(c){
  if(c.failure?.stage===0)return '';const checks=model.foChecks(c),bad=checks.filter(x=>x.status!=='VALID');
@@ -1583,7 +1758,14 @@ function keyFacts(c,st){
  else rows=[['Claimed',money(c,t.claim)],['Credited',money(c,t.credit)],['Adjustment',money(c,t.adjustment)],['Open balance',money(c,t.residual)]];
  return `<dl class="key-facts">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
-const screenHelpers=()=>({model,steps:root.LifecycleSteps,blockers,esc,money,totals,tat,span,bucket,STAGES,status,lastStep:id=>apLast.get(id)});
+// Demo pace: how long the autopilot leaves each step's result on screen before it runs the next one. Kept in this browser only.
+const PACE_KEY='vd-ap-pace',PACES=[3,8,15];
+let apPace=(()=>{try{const v=Number(root.localStorage?.getItem(PACE_KEY));return PACES.includes(v)?v:8;}catch{return 8;}})(),apLastRun=0;
+// How new cases from Receive an email and the Gmail pull start: step by step unless the presenter picks autopilot.
+const RUN_KEY='vd-new-run';
+const newRunMode=()=>{try{return root.localStorage?.getItem(RUN_KEY)==='auto'?'auto':'step';}catch{return 'step';}};
+const setNewRunMode=v=>{try{root.localStorage?.setItem(RUN_KEY,v==='auto'?'auto':'step');}catch{}};
+const screenHelpers=()=>({model,steps:root.LifecycleSteps,blockers,esc,money,totals,tat,span,bucket,STAGES,status,lastStep:id=>apLast.get(id),pace:apPace});
 function lineTable(c){const f=model.fo(c),src=f.requestedLines||[],prep=f.preparedLines||[],pending=priceBasisPending(c);if(!src.length&&!c.readLines?.length)return '';
  const unread=(c.failure?c.readLines||[]:[]).filter(l=>!src.some(x=>x.sku===l.sku)).map(l=>`<tr><td><strong>${esc(l.sku)}</strong></td><td>${l.quantity}</td><td>—</td><td>${esc(l.rule)}</td><td>—</td><td><strong>Not calculated</strong></td><td>${pill('!','amber')}</td></tr>`).join('');
  const cost=l=>f.pricingMode==='PERCENT'?Number(c.basis||l.base):Number(l.base),rule=l=>l.discountLabel?l.discountLabel:f.pricingMode==='PERCENT'?`${c.percent}% off MRP ${pending?'(to confirm)':money(c,cost(l))}`:f.pricingMode==='NEW_COST'?`New net cost`:f.pricingMode==='RETURN'?'Return value':'Fixed amount';
@@ -1721,7 +1903,7 @@ function operationalAgents(c){
 function caseScreen(c){const st=c.viewStage??c.stage,displayStage=c.closedEarly?0:Math.min(st,3),shown=st<c.stage&&c.snapshots?.[st]?{...c.snapshots[st],history:c.history,readOnly:true}:{...c,readOnly:st<c.stage},t=tat(c),current=st===c.stage;
  const notice=c.closedEarly?`<div class="notice amber">Closed early: ${esc(c.closedEarly.reason)}.<p>${esc(c.closedEarly.note||'No agreement, claim or posting was created.')}</p></div>`:c.stage===4?'<div class="notice green">✓ Recovery and simulated clearing are complete.</div>':c.clarificationPending&&c.origin!=='EMAIL'?`<div class="notice amber">Waiting for the source to confirm unresolved information.<p>${esc(c.pendingClarification?.body||'Please confirm the approved price basis. Reply to this email; the same case resumes.')}</p><small>${c.pendingClarification?.status==='SENT'?'Sent; provider receipt recorded.':c.pendingClarification?.status==='SENT_SIMULATED'?'Simulated request recorded.':'Queued; delivery not confirmed.'}</small></div>`:'';
  const fieldsHtml=shown.operational?'':shown.origin==='EMAIL'&&displayStage===0?emailChecks(shown):groupedFields(fields(shown,displayStage)),urgent=fieldsHtml.includes('Needs attention');
- const work=shown.operational?operationalPanel(shown,displayStage):`${current&&!viewingRun&&root.LifecycleAutopilotUI?root.LifecycleAutopilotUI.panel(c,screenHelpers()):''}${current?keyFacts(c,c.closedEarly?0:st):''}${c.stage<4?root.LifecycleScreens.stepStrip(current?c:shown,displayStage,screenHelpers(),current):''}${mailHolds(c)}${notice}${displayStage?root.LifecycleScreens.stagePanel(current?c:shown,displayStage,workbenchName(c,st),screenHelpers()):''}${urgent?fieldsHtml:''}${displayStage===0?lineTable(shown)+(c.closedEarly?'':sapPanel(c)):''}${urgent?'':fieldsHtml}${displayStage?calculation(shown,displayStage):''}`;
+ const work=shown.operational?operationalPanel(shown,displayStage):`${current&&!viewingRun&&root.LifecycleAutopilotUI?root.LifecycleAutopilotUI.panel(c,screenHelpers()):''}${current?keyFacts(c,c.closedEarly?0:st):''}${c.closedEarly&&displayStage>0?'':root.LifecycleScreens.stepStrip(current?c:shown,displayStage,{...screenHelpers(),picked:stepFocus[c.id+':'+displayStage]||''},current&&c.stage<4)}${root.LifecycleStepOutput&&!c.closedEarly?root.LifecycleStepOutput.panel(c,displayStage,screenHelpers(),stepFocus[c.id+':'+displayStage]||''):''}${mailHolds(c)}${notice}${displayStage?root.LifecycleScreens.stagePanel(current?c:shown,displayStage,workbenchName(c,st),screenHelpers()):''}${urgent?fieldsHtml:''}${displayStage===0?lineTable(shown)+(c.closedEarly?'':sapPanel(c)):''}${urgent?'':fieldsHtml}${displayStage?calculation(shown,displayStage):''}`;
  return `<div class="case-bar"><button class="small" data-act="back">← Queue</button><div class="case-id"><h2>${c.id} · ${esc(c.vendor)}</h2><small>${demoInbox(c)?'<span class="pill blue demo-inbox">Demo inbox</span> ':''}${c.scenario} · ${esc(c.name)} · ${esc(c.program)} · ${esc(c.country)} / ${esc(c.currency)} · ${esc(c.owner)}</small></div><div class="case-clock">${tatBadge(c)}<small>${TAT_LABEL[t.type]} TAT · received ${hhmm(t.received)} · ${c.stage===4?'closed':span(t.inQueue)+' in queue'}</small></div><button class="small" data-act="mode">${c.mode} ⇄</button><button class="small" data-act="assign">Reassign</button></div><div class="flow slim">${STAGES.map((n,i)=>`<button data-stage="${i}" class="${st===i?'current':''} ${i<c.stage&&!c.closedEarly?'done':''}" ${i>c.stage?'disabled':''}>${i<c.stage&&!c.closedEarly?'✓':i+1} ${n}</button>`).join('')}</div><div class="view-tabs">${[['work','Case'],['history','Case 360'],['agents','Agent work'],['output','Outputs']].map(([k,n])=>`<button data-tab="${k}" class="${tab===k?'active':''}">${n}</button>`).join('')}<span class="split-tools">${[['source','Wider source'],['even','Equal'],['work','Wider work']].map(([k,n])=>`<button data-split="${k}" class="small ${splitMode===k?'active':''}">${n}</button>`).join('')}</span></div>${tab==='history'?root.LifecycleScreens.case360(c,screenHelpers())+history(c):tab==='agents'?agents(c):tab==='output'?output(c):`<div class="split ${splitMode} ${sourceClosed?'nosource':''}">${sourceClosed?'<button class="source-rail" data-panel="source" title="Show case source">› <span>Case source</span></button>':source(shown,displayStage)}<div class="panel work-pane"><div class="panel-head"><h3>${workbenchName(c,st)}</h3>${pill('v'+(c.version+1),'grey')}</div><div class="panel-body">${work}</div></div></div>${current&&c.stage<4?handoffBrief(c):actions(c,st)}`}`;}
 
 function highlightSource(c,body){if(!focusedField)return esc(body);const key=focusedField==='mode'?'pricingMode':focusedField,found=c.extraction?.fields?.[key],facts=model.foFacts(c),term=found?.source?.quote??String(facts[key]??({invoice:c.invoice}[key])??'');let i=found?.source?body.indexOf(term):body.indexOf(key+': '+term);if(!found?.source&&i>=0)i+=key.length+2;if(i<0&&term)i=body.indexOf(term);if(!term||i<0)return '<div class="source-locator">This check uses the approval/system reference pane; no matching phrase in this email.</div>'+esc(body);const locator=found?.source?.messageId?'<div class="source-locator">Email '+esc(found.source.messageId)+' · exact cited text</div>':'';return locator+esc(body.slice(0,i))+'<mark class="source-hit">'+esc(term)+'</mark>'+esc(body.slice(i+term.length));}
@@ -1750,7 +1932,7 @@ async function loadRemote(){
 const REMEMBER='vd-queue-gmail';
 const remember=on=>{try{on?root.localStorage.setItem(REMEMBER,'1'):root.localStorage.removeItem(REMEMBER);}catch{}};
 const mailPull=root.LifecycleAutoPull?.create({
- fetch:(...a)=>fetch(...a),connected:()=>!!remote,headers:()=>remote?.token?{'x-demo-operator-token':remote.token}:{},
+ fetch:(...a)=>fetch(...a),connected:()=>!!remote,run:()=>newRunMode(),headers:()=>remote?.token?{'x-demo-operator-token':remote.token}:{},
  show:text=>{if($('mailStatus'))$('mailStatus').textContent=text;},
  // New mail shows up without disturbing whatever is being typed or confirmed.
  async refresh(){const data=await remoteRequest(null,'?view=lifecycle');if(!remote||JSON.stringify(data.cases)===JSON.stringify(cases))return;
@@ -1841,7 +2023,7 @@ function demoInboxModal(){
   +'<label>Reply on a case (optional)<select id="demoReply"><option value="">No, a new email</option>'+open.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.id+' · '+c.vendor+' · '+c.program)+'</option>').join('')+'</select></label>'
   +'<label>Scenario<select id="demoSample">'+groups.map(g=>'<optgroup label="'+esc(g)+'">'+samples.filter(s=>s.group===g).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.label)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'
   +'<label>Planned step failure<select id="demoFail">'+opt(DEMO_FAILS,'')+'</select></label>'
-  +'<label>How the case runs<select id="demoRun"><option value="auto">Autopilot: agents run every step by themselves</option><option value="step">Step by step: you press Run next step for each one</option></select></label>'
+  +'<label>How the case runs<select id="demoRun"><option value="step"'+(newRunMode()==='step'?' selected':'')+'>Step by step: you press Run next step for each one</option><option value="auto"'+(newRunMode()==='auto'?' selected':'')+'>Autopilot: agents run every step by themselves</option></select></label>'
   +'<label>From<input id="demoFrom" value="'+esc(DEMO_FROM)+'"></label><label>Subject<input id="demoSubject"></label><label>Email<textarea id="demoBody" rows="14"></textarea></label>'
   +'<div class="modal-actions"><button id="cancelModal">Cancel</button><button id="demoSend" class="primary">Receive it</button></div>';
  const tagged=base=>{const f=$('demoFail').value;return base.replace(/\s*\[fail:[a-z]+\]/gi,'')+(f?' [fail:'+f+']':'');};
@@ -1851,7 +2033,7 @@ function demoInboxModal(){
  $('demoReply').onchange=()=>{$('demoRun').disabled=!!$('demoReply').value;fill();};$('demoSample').onchange=fill;$('demoFail').onchange=()=>{$('demoSubject').value=tagged($('demoSubject').value);};fill();
  $('modal').showModal();$('cancelModal').onclick=()=>$('modal').close();
  $('demoSend').onclick=async()=>{const button=$('demoSend');button.disabled=true;button.textContent='Reading the email…';
-  try{const replyTo=$('demoReply').value||undefined,run=$('demoRun').value,result=await remoteRequest({type:'LIFECYCLE_DEMO_EMAIL',from:$('demoFrom').value,subject:$('demoSubject').value,body:$('demoBody').value,replyTo,run});
+  try{const replyTo=$('demoReply').value||undefined,run=$('demoRun').value;if(!replyTo)setNewRunMode(run);const result=await remoteRequest({type:'LIFECYCLE_DEMO_EMAIL',from:$('demoFrom').value,subject:$('demoSubject').value,body:$('demoBody').value,replyTo,run});
    const data=await remoteRequest(null,'?view=lifecycle');cases=data.cases;$('modal').close();$('modal').innerHTML='';
    const id=result.caseId,st=result.lifecycle?.status,msg={FIELDS_VALIDATED:run==='step'?'checks passed. Press Run next step to run each step.':'checks passed and the autopilot has started.',WAITING_INFORMATION:'something does not match the masters, so it is held for a person. Nothing was emailed.',SOURCE_REVIEW_REQUIRED:'a check failed, so the case is handed to a person.',REVIEW_REQUIRED:'it may belong to another case, so a person needs to link it.',PROCESSING_HELD:'the email is saved but processing paused ('+(result.lifecycle?.reason||'')+').'}[st]||'the email is saved.';
    if(id&&cases.some(c=>c.id===id)){view='case';openCase(id);}else render();
@@ -1913,13 +2095,15 @@ function autopilotSet(key,value){const c=cases.find(x=>x.id===selected),P=root.L
 async function autopilotTick(){
  const P=root.LifecycleAutopilot;if(!P||apBusy||viewingRun||$('modal')?.open)return;
  if(/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))return;
- const now=Date.now(),ready=c=>c.autopilot?.on&&!c.autopilot.stepMode&&c.stage<4&&!(apBackoff.get(c.id)>now)&&AUTOPILOT_RUN.includes(P.nextMove(c).kind);
+ const now=Date.now();if(now-apLastRun<apPace*1000)return;
+ const ready=c=>c.autopilot?.on&&!c.autopilot.stepMode&&c.stage<4&&!(apBackoff.get(c.id)>now)&&AUTOPILOT_RUN.includes(P.nextMove(c).kind);
  for(const c of cases)if(c.autopilot&&!apSeen.has(c.id))apSeen.set(c.id,new Set((c.autopilot.notices||[]).map(n=>n.id)));
  const c=cases.find(x=>x.id===selected&&ready(x))||cases.find(ready);if(!c)return;
  apBusy=true;
  try{
-  if(remote){const out=await remoteRequest({type:'LIFECYCLE_AUTOPILOT',caseId:c.id});if(!remote)return;const next=out.case;cases=cases.map(x=>x.id===next.id?next:x);apNotices(next);}
-  else{const move=P.nextMove(c);P.step(c,{expected:move.id,actor:apActor(),simulateAgents:true});c.version++;apNotices(c);save();}
+  // An agent run finishes nothing on screen by itself, so its step is recorded a second later rather than a full pace later.
+  if(remote){const out=await remoteRequest({type:'LIFECYCLE_AUTOPILOT',caseId:c.id});if(!remote)return;const next=out.case;cases=cases.map(x=>x.id===next.id?next:x);apNotices(next);apLastRun=out.did?.kind==='AGENT_RUN'?Date.now()-apPace*1000+1000:Date.now();}
+  else{const move=P.nextMove(c);P.step(c,{expected:move.id,actor:apActor(),simulateAgents:true});c.version++;apNotices(c);save();apLastRun=Date.now();}
   render();
  }catch(e){apBackoff.set(c.id,Date.now()+30000);toast('Autopilot paused on '+c.id+': '+e.message);if(remote){try{const fresh=await remoteRequest(null,'?view=lifecycle');cases=fresh.cases;render();}catch{}}}
  finally{apBusy=false;}
@@ -1945,7 +2129,7 @@ async function runNextStep(c){
  }catch(e){toast(S.reasonText(e.message));if(remote){try{const fresh=await remoteRequest(null,'?view=lifecycle');cases=fresh.cases;render();}catch{}}}
  finally{apBusy=false;}
 }
-if(root.setInterval&&document.querySelectorAll)root.setInterval(autopilotTick,3500);
+if(root.setInterval&&document.querySelectorAll)root.setInterval(autopilotTick,1000);
 // A decision button inside the compare view closes it first, so the decision can open its own dialog.
 document.addEventListener('click',e=>{const b=e.target.closest?.('.ap-decide');if(b&&$('modal').open)$('modal').close();},true);
 /* Guided scenario player: a fixed script played on the real workbench screens. No AI, mailbox or server calls. */
@@ -1971,8 +2155,8 @@ document.addEventListener('click',e=>{const btn=e.target.closest('button,[data-o
  if(!remote||!current?.operational||viewingRun||current.stage!==0)return;
  const sourceKind=btn.dataset.reviewSource,field=btn.dataset.reviewField;
  modal('Confirm cited source value','<p>Confirm the displayed source value without changing it. Independent commercial validation will still run.</p><label>Review reason<textarea id="opConfirmReason"></textarea></label>',()=>remoteRequest({type:'LIFECYCLE_FO_CONFIRM',caseId:current.id,expectedVersion:current.version,sourceKind,field,reason:$('opConfirmReason').value.trim()}).then(result=>{cases=cases.map(x=>x.id===current.id?result:x);render();toast('Source confirmation recorded and applicable checks rerun.');}).catch(e=>toast(e.message)));return;
- }if(btn.dataset.reviewFoField){confirmFoField(btn.dataset.reviewFoField);return;}if(btn.dataset.pdf){showPdf(btn.dataset.pdf);return;}if(btn.dataset.open){openCase(btn.dataset.open);return;}if(btn.dataset.scenario){scenarioFilter=btn.dataset.scenario;view='queue';persona='supervisor';$('persona').value=persona;$('personName').textContent='Morgan Lee';$('personRole').textContent='Operations supervisor';selected=null;render();return;}if(btn.dataset.evidence){showChecks=!!btn.closest?.('details.checked');focusedField=btn.dataset.evidence;sourceTab='email';render();return;}if(btn.dataset.panel){if(btn.dataset.panel==='menu'){menuClosed=!menuClosed;setPref('menu',menuClosed);}else{sourceClosed=!sourceClosed;setPref('source',sourceClosed);}render();return;}if(sourceClosed&&(btn.dataset.evidence||btn.dataset.source||btn.dataset.split)){sourceClosed=false;setPref('source',false);}if(btn.dataset.queue){queueTab=btn.dataset.queue;render();return;}if(btn.dataset.split){splitMode=btn.dataset.split;render();return;}if(btn.dataset.tab){tab=btn.dataset.tab;render();return;}if(btn.dataset.source){sourceTab=btn.dataset.source;render();return;}if(btn.dataset.stage!==undefined){const c=cases.find(c=>c.id===selected);if(Number(btn.dataset.stage)<=c.stage)c.viewStage=Number(btn.dataset.stage);render();return;}if(btn.dataset.act){lastVr=btn.dataset.vr||null;doAction(btn.dataset.act);}});
-document.addEventListener('change',e=>{if(e.target.dataset?.apset){autopilotSet(e.target.dataset.apset,e.target.value);return;}if(e.target.id==='queueFilter'){queueFilter=e.target.value;render();}if(e.target.id==='scenarioFilter'){scenarioFilter=e.target.value;render();}if(e.target.dataset.field){if(remote){const current=cases.find(c=>c.id===selected);sendRemote(current,{type:'EDIT',field:e.target.dataset.field,value:e.target.value});return;}const c=cases.find(c=>c.id===selected);c.edits[e.target.dataset.field]=e.target.value;c.reviewed=false;c.version++;event(c,'Field correction captured',`${e.target.dataset.field}: ${e.target.value}; dependent validation must rerun.`,persona==='supervisor'?'Morgan Lee':'Aisha Shah');save();render();}});
+ }if(btn.dataset.reviewFoField){confirmFoField(btn.dataset.reviewFoField);return;}if(btn.dataset.pdf){showPdf(btn.dataset.pdf);return;}if(btn.dataset.open){openCase(btn.dataset.open);return;}if(btn.dataset.scenario){scenarioFilter=btn.dataset.scenario;view='queue';persona='supervisor';$('persona').value=persona;$('personName').textContent='Morgan Lee';$('personRole').textContent='Operations supervisor';selected=null;render();return;}if(btn.dataset.evidence){showChecks=!!btn.closest?.('details.checked');focusedField=btn.dataset.evidence;sourceTab='email';render();return;}if(btn.dataset.panel){if(btn.dataset.panel==='menu'){menuClosed=!menuClosed;setPref('menu',menuClosed);}else{sourceClosed=!sourceClosed;setPref('source',sourceClosed);}render();return;}if(sourceClosed&&(btn.dataset.evidence||btn.dataset.source||btn.dataset.split)){sourceClosed=false;setPref('source',false);}if(btn.dataset.queue){queueTab=btn.dataset.queue;render();return;}if(btn.dataset.split){splitMode=btn.dataset.split;render();return;}if(btn.dataset.tab){tab=btn.dataset.tab;render();return;}if(btn.dataset.source){sourceTab=btn.dataset.source;render();return;}if(btn.dataset.stepout!==undefined){const c=cases.find(x=>x.id===selected);if(c){const st=c.viewStage??c.stage,ds=c.closedEarly?0:Math.min(st,3);stepFocus[c.id+':'+ds]=btn.dataset.stepout;render();}return;}if(btn.dataset.stage!==undefined){const c=cases.find(c=>c.id===selected);if(Number(btn.dataset.stage)<=c.stage)c.viewStage=Number(btn.dataset.stage);render();return;}if(btn.dataset.act){lastVr=btn.dataset.vr||null;doAction(btn.dataset.act);}});
+document.addEventListener('change',e=>{if(e.target.dataset?.apset){autopilotSet(e.target.dataset.apset,e.target.value);return;}if(e.target.dataset?.appace){apPace=PACES.includes(Number(e.target.value))?Number(e.target.value):8;try{root.localStorage?.setItem(PACE_KEY,String(apPace));}catch{}render();toast('The autopilot now leaves each step on screen for about '+apPace+' seconds.');return;}if(e.target.id==='newRunMode'){setNewRunMode(e.target.value);toast(e.target.value==='step'?'New cases start step by step. Press Run next step to run each one.':'New cases start on autopilot.');return;}if(e.target.id==='queueFilter'){queueFilter=e.target.value;render();}if(e.target.id==='scenarioFilter'){scenarioFilter=e.target.value;render();}if(e.target.dataset.field){if(remote){const current=cases.find(c=>c.id===selected);sendRemote(current,{type:'EDIT',field:e.target.dataset.field,value:e.target.value});return;}const c=cases.find(c=>c.id===selected);c.edits[e.target.dataset.field]=e.target.value;c.reviewed=false;c.version++;event(c,'Field correction captured',`${e.target.dataset.field}: ${e.target.value}; dependent validation must rerun.`,persona==='supervisor'?'Morgan Lee':'Aisha Shah');save();render();}});
 document.addEventListener('input',e=>{if(e.target.id==='search'){search=e.target.value;const pos=e.target.selectionStart;render();$('search').focus();$('search').setSelectionRange(pos,pos);}});
 $('persona').onchange=e=>{persona=e.target.value;$('personName').textContent=persona==='processor'?'Aisha Shah':'Morgan Lee';$('personRole').textContent=persona==='processor'?'Operations processor':'Operations supervisor';navigate(persona==='supervisor'?'supervisor':'queue');};
 $('resetButton').onclick=()=>{if(viewingRun){toast('Go back to the current run first.');return;}modal('Reset the demonstration?',(remoteReadiness?.operationalMode?'<p>A fresh reference workspace is prepared. Existing cases and transactions are preserved, and switching to it is a separate setup step. The mailbox is not touched.</p>':'<p>The current cases are archived, not deleted. You can open them again from Supervisor overview. The mailbox is not touched: send a real email again if you want to reuse it.</p>')+'<label>Start the next run with<select id="resetMode"><option value="ready">Ready scenario set</option>'+(remote?'':'<option value="empty">Empty queue</option>')+'</select></label>',()=>{const mode=$('resetMode').value;stopRun();selected=null;view='queue';queueTab='needs';queueFilter='all';scenarioFilter='all';search='';if(remote){resetRemote();return;}archiveRun();cases=mode==='empty'?[]:makeCases();for(const c of cases)model.upgradeFo(c);anchorMemo=null;try{localStorage.removeItem(KEY+'-clock');}catch{}});};

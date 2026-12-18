@@ -21,16 +21,33 @@ function plan(c){
  if(c.stage===2&&c.recovery?.dispute&&!c.recovery.dispute.state.startsWith('RESOLVED'))return [{id:'dispute-investigation',agent:'vendor_response',stage:2,kind:'PROPOSAL',objective:'Compare original debit, vendor credit and approved FO source; prepare discrepancy and escalation evidence. Never create credit receipts or approve an adjustment.'},{id:'fo-correction-review',agent:'policy_analysis',stage:2,kind:'PROPOSAL',objective:'Prepare a version-preserving FO source correction or contest brief. Human or configured demo policy controls the financial decision.'}];
  return WORKFLOW.filter(s=>s.stage===c.stage).map(s=>({...s,kind:'PROPOSAL'}));
 }
-// The agent gateway refuses inputs over 12,000 characters, so keep the handoff under that:
-// first shorten what earlier agents said, then drop the oldest of them. The case facts are never cut.
+// The agent gateway refuses inputs over 12,000 characters, so keep the handoff under that.
+// A case that came in by email and has been through several workbenches carries the whole email thread,
+// the extraction with its quotes, ERP, Back Office and recovery records. Later agents need the facts,
+// not the full text, so cut in this order and stop as soon as it fits:
+// 1 the copies of each email body kept per message, 2 what earlier agents said, 3 the extraction quotes,
+// 4 the email body down to an excerpt, 5 the oldest earlier outputs, 6 long text and long lists anywhere.
+// The terms, totals, checks and recovery figures are kept whole unless step 6 is reached.
 const HANDOFF_LIMIT=11500;
+const cutText=(v,n)=>typeof v==='string'&&v.length>n?v.slice(0,n)+'…':v;
+function slimMessages(src){if(!src||!Array.isArray(src.messages))return src;return {...src,messages:src.messages.map(m=>({messageId:m?.messageId??null,sender:m?.sender??null,subject:cutText(m?.subject,160)??null,bodyLength:typeof m?.body==='string'?m.body.length:0}))};}
+function slimExtraction(x){if(!x||typeof x!=='object'||!x.fields)return x;const fields={};for(const [k,f] of Object.entries(x.fields))fields[k]=f&&typeof f==='object'?{value:f.value??null,status:f.status??null,...(f.confidence!=null?{confidence:f.confidence}:{})}:f;return {schemaVersion:x.schemaVersion,complete:x.complete,reviewRequired:x.reviewRequired,...(x.execution?{execution:x.execution}:{}),fields,quotesOmitted:true};}
+function excerptBody(src,n){if(!src||typeof src.body!=='string'||src.body.length<=n)return src;return {...src,body:src.body.slice(0,n)+'…',bodyLength:src.body.length,bodyExcerpt:true};}
+function shrinkDeep(v,text,list,depth=0){if(typeof v==='string')return cutText(v,text);if(Array.isArray(v))return v.slice(-list).map(x=>shrinkDeep(x,text,list,depth+1));if(v&&typeof v==='object'&&depth<12){const o={};for(const [k,x] of Object.entries(v))o[k]=shrinkDeep(x,text,list,depth+1);return o;}return v;}
 function fitHandoff(objective,input){
  const size=x=>JSON.stringify({objective:objective||'',handoff:x}).length;if(size(input)<=HANDOFF_LIMIT)return input;
- const cut=(v,n)=>typeof v==='string'&&v.length>n?v.slice(0,n)+'…':v;
- let upstream=(input.upstream||[]).map(u=>({...u,output:u.output&&{summary:cut(u.output.summary,300),findings:(u.output.findings||[]).slice(0,4).map(x=>cut(x,160)),nextActions:(u.output.nextActions||[]).slice(0,2).map(x=>cut(x,160))}}));
- let out={...input,upstream,upstreamTrimmed:true};
- while(size(out)>HANDOFF_LIMIT&&upstream.length){upstream=upstream.slice(1);out={...input,upstream,upstreamTrimmed:true};}
- return out;
+ const trimmed=[];let out={...input};const done=()=>size(out)<=HANDOFF_LIMIT;const finish=()=>(out.upstream!==input.upstream&&(out.upstreamTrimmed=true),trimmed.length&&(out.trimmed=trimmed),out);
+ if(out.source?.messages){out={...out,source:slimMessages(out.source)};trimmed.push('source.messages');if(done())return finish();}
+ let upstream=(input.upstream||[]).map(u=>({...u,output:u.output&&{summary:cutText(u.output.summary,300),findings:(u.output.findings||[]).slice(0,4).map(x=>cutText(x,160)),nextActions:(u.output.nextActions||[]).slice(0,2).map(x=>cutText(x,160))}}));
+ out={...out,upstream};if(done())return finish();
+ if(out.extraction?.fields){out={...out,extraction:slimExtraction(out.extraction)};trimmed.push('extraction');if(done())return finish();}
+ for(const n of [1500,600]){if(typeof out.source?.body==='string'&&out.source.body.length>n){out={...out,source:excerptBody(out.source,n)};if(!trimmed.includes('source.body'))trimmed.push('source.body');if(done())return finish();}}
+ while(!done()&&upstream.length){upstream=upstream.slice(1);out={...out,upstream};}
+ if(done())return finish();
+ // Last resort: shorten every long text and long list, keeping the newest entries of each list.
+ for(const [text,list] of [[400,20],[200,10],[120,6],[60,3]]){out=shrinkDeep(out,text,list);if(!trimmed.includes('long text and lists'))trimmed.push('long text and lists');if(done())return finish();}
+ for(const k of ['extraction','source','edits','erp']){if(out[k]!=null){out={...out,[k]:null};trimmed.push(k);if(done())return finish();}}
+ return finish();
 }
 // A failure keeps its own code (UNSUPPORTED_PROVIDER, MODEL_NOT_ALLOWLISTED, ...) so the step can say why in plain words.
 function failureCode(e){const m=String(e?.message||'');if(/^(AGENT_|LIFECYCLE_|INVALID_)[A-Z0-9_]{1,80}$/.test(m))return m;if(/^[A-Z][A-Z0-9_]{2,60}$/.test(m))return 'AGENT_'+m;return 'AGENT_EXECUTION_FAILED';}

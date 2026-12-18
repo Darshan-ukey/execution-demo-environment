@@ -4,6 +4,8 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const m=require('../core/lifecycle-model'),ap=require('../core/lifecycle-autopilot'),{applyAction}=require('../core/lifecycle-store');
 const fresh=(scenario='LC-S01')=>JSON.parse(JSON.stringify(m.makeCases().find(c=>c.scenario===scenario&&c.stage===0)));
 const RUN=['ACT','AGENT','FAIL'];
+const mail=require('../core/lifecycle-mail');
+const emailed=()=>mail.receive([],{...mail.sample('clean'),at:'2026-12-12T09:00:00.000Z',messageId:'clean'}).case;
 function run(c,{through=false}={}){let mv,n=0;while(n++<80){mv=ap.nextMove(c);if(!RUN.includes(mv.kind))return mv;if(through)applyAction(c,{type:'AUTOPILOT',step:mv.id,simulate:true},{actor:'Workflow orchestrator',autopilot:true});else ap.step(c,{expected:mv.id,simulateAgents:true});}throw Error('autopilot did not settle');}
 test('subject tags choose the vendor reply and a planned failure',()=>{
  assert.deepEqual(ap.tags('Load PRG-AST-1 [dispute] [fail:sap]'),{vendorScenario:'DISPUTE',failAt:'sap'});
@@ -63,4 +65,21 @@ test('the autopilot is refused when it is switched off, and a stale step is refu
 test('the step view credits who did each step and what it produced',()=>{
  const c=fresh();ap.start(c,{});run(c);const v=ap.view(c,0);
  assert.ok(v.every(s=>s.status==='done'));assert.equal(v.find(s=>s.id==='sap').by,'SAP connector');assert.match(v.find(s=>s.id==='sap').note,/loaded/);
+});
+// Step by step from an email: nothing but the opened case is recorded up front, so a person can walk every step.
+test('step by step on an emailed case shows each Front Office step on its own press, reading and checks included',()=>{
+ const c=emailed();applyAction(c,{type:'AUTOPILOT_START',stepMode:true},{actor:'QA',autopilot:true});
+ assert.deepEqual(c.autopilot.trail.map(t=>t.move),['receive']);
+ const v=ap.view(c,0);assert.equal(v.find(s=>s.id==='receive').status,'done');assert.equal(v.find(s=>s.id==='classify').status,'current');
+ assert.ok(['extract','completeness','calculate','quality'].every(id=>v.find(s=>s.id===id).status==='pending'),v.map(s=>s.id+':'+s.status).join());
+ const pressed=[];for(let i=0;i<5;i++){const mv=ap.nextMove(c);pressed.push(mv.id);ap.step(c,{expected:mv.id,simulateAgents:true});}
+ assert.deepEqual(pressed,['classify','extract','completeness','calculate','quality']);
+ assert.match(c.autopilot.trail.find(t=>t.move==='completeness').detail,/checks pass/);assert.match(c.autopilot.trail.find(t=>t.move==='calculate').detail,/Funding worked out/);
+ assert.ok(c.history.some(h=>h.title==='Completeness checked')&&c.history.some(h=>h.title==='Funding calculated'));
+});
+test('autopilot on an emailed case still records reading at start, then runs checks and funding as steps',()=>{
+ const c=emailed();applyAction(c,{type:'AUTOPILOT_START'},{actor:'QA',autopilot:true});
+ assert.deepEqual(c.autopilot.trail.map(t=>t.move),['receive','classify','extract']);
+ assert.equal(ap.nextMove(c).id,'completeness');run(c);assert.equal(c.stage,4);
+ const moves=c.autopilot.trail.filter(t=>t.stage===0).map(t=>t.move);assert.deepEqual(moves.slice(0,6),['receive','classify','extract','completeness','calculate','quality']);
 });
