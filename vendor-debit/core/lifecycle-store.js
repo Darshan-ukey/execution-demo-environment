@@ -575,7 +575,52 @@ class LifecycleStore{
   const result=await this.act({caseId:c.id,expectedVersion:c.version,key:'sim-'+crypto.randomUUID(),action:{type:'SIMULATE_REPLY',kind:plan.kind,outcome:plan.outcome,mail}},actor);
   return {mail,plan:{kind:plan.kind,outcome:plan.outcome||null},aiNote,case:result};
  }
- async act({caseId,expectedVersion,key,action},actor,{automated=false}={}){if(!text(caseId)||!text(key,100)||!Number.isSafeInteger(expectedVersion)||!action||JSON.stringify(action).length>6000)throw Error('INVALID_LIFECYCLE_REQUEST');
+ /** Back Office step 5: after the debit is issued, the debit note goes out once through the connected Gmail.
+  *  Demo and library cases go to the demo mailbox standing in for the vendor; a real Gmail-intake case goes back
+  *  to its authorized sender. If Gmail is off or the send fails, the simulated send stands and the case says so. */
+ async act(args,actor,opts={}){
+  const c=await this._act(args,actor,opts);
+  const issueActs=['AUTOPILOT','AUTOPILOT_BY_HAND','SUBMIT','RUN_NEXT','HAND_STEP','MANUAL_STEP'];
+  const justIssued=c&&!c.idempotent&&c.outputIssued&&!c.debitNoteDelivery&&issueActs.includes(args?.action?.type)&&(c.history||[]).slice(-12).some(h=>/^Debit issued/.test(h.title||'')&&Date.now()-Date.parse(h.at||0)<120000);
+  if(!justIssued)return c;
+  try{return (await this.sendDebitNote(c.id,actor))||c;}catch{return c;}
+ }
+ async sendDebitNote(caseId,actor,{gmail=this.gmail||require('./gmail-oauth')}={}){
+  const c=await this.get(caseId);if(!c||c.debitNoteDelivery||!c.outputIssued)return c;
+  const m=c.debitNoteEmail||model.debitNoteEmail(c),mailbox=String(this.env.GMAIL_ALLOWED_MAILBOX||'').toLowerCase();
+  const demo=require('./lifecycle-demo-inbox').isDemoMessage(c.sourceEmail?.messageId);
+  const sender=String(c.sourceEmail?.senderAddress||c.sourceEmail?.sender||'').match(/[^\s<>"]+@[^\s<>"]+/)?.[0]||'';
+  const realIntake=!demo&&c.origin==='EMAIL'&&sender&&intake.authorized(sender,c,this.env);
+  const recipient=realIntake?sender:mailbox;
+  const subject=String(m.subject||('Vendor debit note '+c.debit)).replace(/[\r\n]+/g,' ').slice(0,280);
+  const body=('[Demo] This debit note was sent to '+recipient+' standing in for '+c.vendor+'.\n\n'+String(m.body||'')).slice(0,11000);
+  const approvalId='dn-'+hash([c.id,(c.debitNotes||[]).map(d=>d.id),'debit-note']).slice(0,48);
+  let delivery;
+  const fallback=why=>({channel:'SIMULATED',recipient:m.to||recipient||'demo vendor address',subject,gmailMessageId:null,note:why,at:new Date().toISOString()});
+  if(this.env.GMAIL_OUTBOUND_ENABLED!=='true'||!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(mailbox))delivery=fallback('Gmail sending is not switched on, so the send was simulated.');
+  else{
+   try{
+    const prior=await this.pool.query('SELECT status,gmail_message_id FROM vd_gmail_outbox WHERE workspace_id=$1 AND approval_id=$2',[this.workspace,approvalId]);let status=prior.rows[0]?.status;
+    if(status==='SENT')delivery={channel:'GMAIL',recipient,subject,gmailMessageId:prior.rows[0].gmail_message_id,note:'Sent through Gmail earlier; not sent again.',at:new Date().toISOString()};
+    else if(['FAILED','SENDING'].includes(status))delivery=fallback('An earlier Gmail send has an unknown outcome, so it was not sent again. Simulated send recorded.');
+    else{
+     if(!status){await gmail.prepareReply({mailbox,recipient,subject,body,caseId:c.id,approvalId},this.env);status='PENDING_APPROVAL';}
+     if(status==='PENDING_APPROVAL'){await gmail.approveReply({approvalId,reviewer:'Back Office debit approval',rationale:'Debit approved at Back Office step 4; demo send of the debit note'},this.env);}
+     const r=await gmail.sendApproved({approvalId,approvalRationale:'Debit approved at Back Office step 4',approver:String(actor||'Email agent').slice(0,100),expectedMailbox:mailbox},this.env);
+     delivery={channel:'GMAIL',recipient,subject,gmailMessageId:r.gmailMessageId,note:'Sent through the connected Gmail'+(realIntake?' as a reply to the requester.':' to the demo mailbox standing in for the vendor.'),at:new Date().toISOString()};
+    }
+   }catch(e){delivery=fallback('Gmail send did not go through ('+String(e.message||'error').slice(0,60)+'), so the send was simulated.');}
+  }
+  return this.ledger._tx(async db=>{
+   const r=await db.query('SELECT state FROM vd_task_snapshots WHERE workspace_id=$1 AND case_id=$2 FOR UPDATE',[this.workspace,c.id]);const state=r.rows[0]?.state;
+   if(!state?.lifecycle||state.lifecycle.debitNoteDelivery)return state?.lifecycle||c;
+   const l=state.lifecycle;l.debitNoteDelivery=delivery;l.version++;
+   model.event(l,delivery.channel==='GMAIL'?'Debit note emailed to vendor · Gmail':'Debit note emailed to vendor · simulated',delivery.note+' To '+delivery.recipient+' · '+delivery.subject+(delivery.gmailMessageId?' · Gmail message id '+delivery.gmailMessageId:''),actor||'Email agent',{execution:delivery.channel==='GMAIL'?'GMAIL_PROVIDER_CONFIRMED':'SIMULATED',debitNoteDelivery:delivery});
+   await db.query('UPDATE vd_task_snapshots SET state=$3::jsonb,version=version+1,updated_at=now() WHERE workspace_id=$1 AND case_id=$2',[this.workspace,c.id,JSON.stringify(state)]);
+   return l;
+  });
+ }
+ async _act({caseId,expectedVersion,key,action},actor,{automated=false}={}){if(!text(caseId)||!text(key,100)||!Number.isSafeInteger(expectedVersion)||!action||JSON.stringify(action).length>6000)throw Error('INVALID_LIFECYCLE_REQUEST');
   if(['BO_RECOVERY_REFRESH','BO_RECOVERY_ACK','BO_RECOVERY_FUNDS','BO_RECOVERY_MATCH_SUBMIT'].includes(action.type))return this.actBoRecovery({caseId,expectedVersion,key,action},actor,{automated});
   if(['BO_SETTLEMENT_PREPARE','BO_SETTLEMENT_SUBMIT','BO_CLOSE_SIMULATED'].includes(action.type))return this.actBoSettlement({caseId,expectedVersion,key,action},actor,{automated});
   if(action.type==='SIMULATE_COMMERCIAL_ACTIVITY')return this.simulateCommercialActivity({caseId,expectedVersion,key,action},actor,{automated});

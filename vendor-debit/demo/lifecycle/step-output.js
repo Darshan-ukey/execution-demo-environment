@@ -13,7 +13,7 @@ const HISTORY={
  calculate:/^Funding calculated/,quality:/policy_analysis|^Commercial validation/,verify:/^Verified/,sap:/^ERP adapter|^ERP load rejected|^Create SAP agreement/,
  readback:/^Read back from SAP|^Execution acknowledgement|^Program loaded|^Return source context/,
  sales:/^Eligible sales pulled|^Commercial simulation|^Commercial activity|^Sales and claim/,claim:/^Claim built|^Sales and claim/,claimqa:/debit_preparation/,approve:/^Debit approved/,
- issue:/^Debit documents|^Debit issued/,send:/emailed to vendor|^Follow-up/,response:/^Vendor (credit|reply|dispute)|vendor_response|^No vendor reply/,
+ issue:/^Debit documents|^Debit issued|^Debit note emailed/,send:/emailed to vendor|^Follow-up/,response:/^Vendor (credit|reply|dispute)|vendor_response|^No vendor reply/,
  match:/^Recovery matched/,confirm:/^Recovery confirmed/,route:/^AP instruction|^AP action/,reconcile:/exposure_analysis|^Recovery matched/,
  postqa:/quality_control/,post:/^AP posting/,clear:/^Clearing|^Ledger cleared/,close:/^Case closed/};
 

@@ -505,7 +505,7 @@ function byHandModal(c){
  const what=review?'<p>The agents were not sure of a value read from the email. Check it against the email and confirm it.</p>':st.id==='issue'?'<p>This creates the debit note and emails it to the vendor. In this demo the email goes only to the vendor\'s demo address and is simulated: nothing leaves the app.</p>':'<p>You do this step yourself, on the same screen the agent uses. Change any value that is wrong, then mark it complete. Anything this step sends is still simulated.</p>';
  modal('Step '+(S.STEPS[st.stage].findIndex(x=>x.id===st.id)+1)+' · '+st.name+' · '+(review?'confirm values':'by hand'),intro+what+(U?.stepValues?U.stepValues(c,st.id,h,{form:true}):'')
   +'<label>Your note for the case<textarea id="manualReason">'+(review?'Checked the value against the email.':'Checked the values and completed the step by hand.')+'</textarea></label>',()=>send(false));
- const ok=$('confirmModal');if(ok)ok.textContent=review?'Confirm':st.id==='issue'?'Send (simulated) and mark complete':held?'Mark complete · I keep the case':'Mark complete';
+ const ok=$('confirmModal');if(ok)ok.textContent=review?'Confirm':st.id==='issue'?(remote?'Send debit note and mark complete':'Send (simulated) and mark complete'):held?'Mark complete · I keep the case':'Mark complete';
  if(held&&ok&&!review){const back=document.createElement('button');back.textContent='Mark complete · hand the next step to the autopilot';back.onclick=()=>{try{send(true);$('modal').close();save();render();}catch(e){$('modalError').textContent=e.message;}};ok.before(back);}
 }
 /** Simulate reply: the rules pick what the vendor or requester says, an agent writes it (template if the agent fails). */
